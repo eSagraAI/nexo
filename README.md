@@ -34,9 +34,9 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 - Puente ACP por WebSocket (`/acp`) en el servidor y paquete `@nexo/acp` para conectar agentes locales por stdio desde otro proceso u otra máquina, con adaptadores listos para Claude Code, Codex y un agente de demostración local gratuito.
 - Herramientas y control de agentes: llamadas visibles en el canal, aprobaciones humanas con botones cuando el agente pide permiso, botón **Detener turno**, panel **Agentes** con presencia, aprobaciones y auditoría, y rotación de tokens.
 - Control y seguridad de agentes: límites por agente (turnos por hora y por día, tokens y coste diario si el adaptador informa uso, tiempo máximo por turno) con aviso en el canal y en el panel **Agentes**; modo de prueba que simula acciones con efecto sin ejecutarlas; políticas de aprobación por agente y canal; defensa ante instrucciones maliciosas en mensajes, historial, archivos y nombres; bloqueo de menciones cruzadas entre agentes; todo auditado.
-- Notas colaborativas (Canvas) por canal, tema de foro y DM: documento por bloques (títulos, párrafos, listas, casillas, código, citas, enlaces, tablas simples e imágenes), panel lateral, edición concurrente con merge de tres vías por WebSocket, cursores y presencia, historial de versiones con ver y restaurar.
+- Notas colaborativas (Canvas) por canal, tema de foro y DM: documento por bloques (títulos, párrafos, listas, casillas, código, citas, enlaces, tablas simples e imágenes), panel lateral, edición concurrente con merge de texto por bloque (tres vías, sin CRDT) por WebSocket, cursores y presencia, historial de versiones con ver y restaurar; las imágenes son enlaces URL.
 - Listas por canal: columnas configurables (texto, persona, fecha, estado, etiqueta), plantillas (en blanco, tareas, proyecto, reunión), asignación de filas, filtro, orden, comentarios y vencimiento por fila; vista de lista o nota insertada en un mensaje.
-- Mensajes programados y recordatorios: envío a una hora concreta, recordatorio sobre un mensaje, panel propio y cancelación.
+- Mensajes programados y recordatorios: envío a una hora concreta, recordatorio sobre un mensaje, panel propio y cancelación; el ticker corre en un solo proceso.
 - Enlaces internos con tarjeta: al pegar `/notes/:id`, `/lists/:id` o `/forum/topics/:id` en el chat se muestra una tarjeta con título y contexto; también se puede insertar una nota o lista como vista previa.
 - Interfaz adaptable: en móvil la conversación ocupa el ancho, la navegación es un cajón lateral y los paneles se abren a pantalla completa.
 - Listas largas con pintado diferido (`content-visibility`), paneles pesados con carga perezosa y componentes de mensaje memoizados.
@@ -44,7 +44,7 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 
 ## Lo que todavía no está
 
-Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: Huddles y vídeo, Clips, workflows, SDK y MCP para agentes, SSO/SCIM, auditoría general (los foros y los agentes ya tienen la suya) y retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. Canvas y Listas ya tienen una primera versión propia; faltan automatizaciones de listas y edición colaborativa con Yjs/TipTap si la carga lo pide. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
+Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: Huddles y vídeo, Clips, workflows, SDK y MCP para agentes, SSO/SCIM, auditoría general (los foros y los agentes ya tienen la suya) y retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. Canvas y Listas ya tienen una primera versión propia; faltan automatizaciones de listas y edición colaborativa con Yjs/TipTap si la carga lo pide. El merge de notas es por bloque de texto, sin CRDT; las imágenes son enlaces URL; y los programados y recordatorios usan un ticker en un solo proceso. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
 
 ## Empezar
 
@@ -206,6 +206,8 @@ Las **listas** viven en un canal: pulsa el icono de listas de la cabecera, crea 
 
 Programa un mensaje con el reloj del compositor o ponte un recordatorio desde el menú de un mensaje (**Recordarme**). Ambos aparecen en **Programados** (barra lateral) y se pueden cancelar. Al pegar un enlace interno `/notes/:id`, `/lists/:id` o `/forum/topics/:id` en un mensaje, el chat muestra una tarjeta con su vista previa.
 
+Límites actuales: la edición concurrente de notas usa merge de texto por bloque (tres vías) sin CRDT, las imágenes de las notas son enlaces URL y el ticker de mensajes programados y recordatorios corre en el proceso del servidor.
+
 Pruebas del hito:
 
 ```bash
@@ -214,7 +216,7 @@ pnpm --filter @nexo/web test -- notes.test.ts lists.test.ts schedule.test.ts app
 pnpm build && pnpm perf   # incluye notas, listas, programados y recordatorios
 ```
 
-Capturas revisadas en escritorio (1280×720) y móvil (390×720): [chat con tarjetas](docs/screenshots/notas-chat-escritorio.png), [nota con presencia](docs/screenshots/notas-panel-escritorio.png), [historial](docs/screenshots/notas-historial-escritorio.png), [lista](docs/screenshots/listas-escritorio.png), [programados](docs/screenshots/programados-escritorio.png), [recordatorios](docs/screenshots/recordatorios-escritorio.png), [nota móvil](docs/screenshots/notas-panel-movil.png), [lista móvil](docs/screenshots/listas-movil.png) y [programados móvil](docs/screenshots/programados-movil.png).
+Capturas revisadas en escritorio (1280×720) y móvil (390×720): [chat con tarjetas](docs/screenshots/notas-chat-escritorio.png), [nota con presencia](docs/screenshots/notas-panel-escritorio.png), [historial](docs/screenshots/notas-historial-escritorio.png), [lista](docs/screenshots/listas-escritorio.png), [programados](docs/screenshots/programados-escritorio.png), [recordatorios](docs/screenshots/recordatorios-escritorio.png), [chat móvil con tarjetas](docs/screenshots/notas-chat-movil.png), [nota móvil](docs/screenshots/notas-panel-movil.png), [lista móvil](docs/screenshots/listas-movil.png), [programados móvil](docs/screenshots/programados-movil.png) y [recordatorios móvil](docs/screenshots/recordatorios-movil.png).
 
 ## Stack
 
@@ -281,9 +283,9 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 
 | Medida                                      | Resultado                           | Presupuesto |
 | ------------------------------------------- | ----------------------------------- | ----------- |
-| Bundle JS (gzip)                            | 151,79 KB (sin comprimir 514,11 KB) | 155 KB      |
-| Bundle CSS (gzip)                           | 28,62 KB (sin comprimir 147,89 KB)  | 30 KB       |
-| JS + CSS (gzip)                             | 180,40 KB                           | 185 KB      |
+| Bundle JS (gzip)                            | 151,77 KB (sin comprimir 514,11 KB) | 155 KB      |
+| Bundle CSS (gzip)                           | 28,64 KB (sin comprimir 147,99 KB)  | 30 KB       |
+| JS + CSS (gzip)                             | 180,41 KB                           | 185 KB      |
 | Acuse del servidor al enviar (p95, n=40)    | 1,23 ms                             | < 200 ms    |
 | Carga de mensajes del canal (p95, n=20)     | 3,90 ms                             | < 150 ms    |
 | Búsqueda local (p95, n=10)                  | 11,20 ms                            | < 300 ms    |
@@ -301,7 +303,7 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 | Programar mensaje (p95, n=10)               | 1,23 ms                             | < 200 ms    |
 | Crear recordatorio (p95, n=10)              | 1,04 ms                             | < 200 ms    |
 
-El presupuesto del bundle subió de 135/26/161 KB a 155/30/185 KB en el hito de notas y listas. Los paneles nuevos se cargan con `React.lazy` (`NotePanel` 7,24 KB gzip, `ListsPanel` 5,18 KB, `ScheduledPanel` 2,00 KB y `RemindModal` 1,17 KB); el trozo principal queda en 120,93 KB gzip, por debajo del límite anterior de 135 KB. El total incluye los trozos perezosos y crece ~21 KB de JS y ~3,4 KB de CSS por las funciones nuevas; el margen es de ~3,2 KB JS, ~1,4 KB CSS y ~4,6 KB total. La justificación completa está en [docs/PLAN.md](docs/PLAN.md).
+El presupuesto del bundle subió de 135/26/161 KB a 155/30/185 KB en el hito de notas y listas. Los paneles nuevos se cargan con `React.lazy` (`NotePanel` 7,24 KB gzip, `ListsPanel` 5,18 KB, `ScheduledPanel` 2,00 KB y `RemindModal` 1,17 KB); el trozo principal queda en 120,92 KB gzip, por debajo del límite anterior de 135 KB. El total incluye los trozos perezosos y crece ~21 KB de JS y ~3,4 KB de CSS por las funciones nuevas; el margen es de ~3,2 KB JS, ~1,4 KB CSS y ~4,6 KB total. La justificación completa está en [docs/PLAN.md](docs/PLAN.md).
 
 Medidas de interfaz en Chromium local con `window.__nexoPerf.summary()` (escritorio 1360×860, build de producción y pocos mensajes):
 

@@ -76,13 +76,13 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 
 **Estado: completado.**
 
-- [x] Notas compartidas por canal, tema de foro y DM con bloques de título, párrafo, lista, casilla, código, cita, enlace, tabla simple e imagen.
-- [x] Edición concurrente por WebSocket con merge de texto de tres vías en el servidor, cursores y presencia de quién mira o escribe.
+- [x] Notas compartidas por canal, tema de foro y DM con bloques de título, párrafo, lista, casilla, código, cita, enlace, tabla simple e imagen; las imágenes son enlaces URL.
+- [x] Edición concurrente por WebSocket con merge de texto de tres vías por bloque (sin CRDT) en el servidor, cursores y presencia de quién mira o escribe.
 - [x] Historial de versiones con vista previa, restauración (crea versión nueva) y guardado manual o automático.
 - [x] Listas por canal con columnas de texto, persona, fecha, estado y etiqueta; plantillas en blanco, tareas, proyecto y reunión.
 - [x] Asignación de filas, filtro, orden, comentarios y vencimiento por fila; borrado permitido al creador o a administradores.
 - [x] Inserción de una vista de nota o de lista en un mensaje del chat.
-- [x] Mensajes programados a hora concreta y recordatorios sobre mensajes, con ticker en el servidor, panel propio y cancelación.
+- [x] Mensajes programados a hora concreta y recordatorios sobre mensajes, con ticker en un solo proceso del servidor, panel propio y cancelación.
 - [x] Tarjetas de vista previa al pegar enlaces internos a notas, listas y temas de foro.
 - [x] Paneles nuevos con carga perezosa, presupuesto de bundle revisado con justificación escrita, pruebas de servidor y cliente con dos usuarios reales en edición concurrente, mediciones y capturas de escritorio y móvil.
 

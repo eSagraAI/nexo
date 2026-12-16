@@ -55,9 +55,9 @@ Agente ACP de demostración local, determinista y sin red. Interpreta el prompt 
 - `security.ts`: `scrypt`, sesiones, cookies y colores de avatar.
 - `store.ts`: consultas, serialización, no leídos, hilos, búsqueda y bootstrap.
 - `forums.ts`: temas, respuestas, permisos de foro, suscripciones, moderación, auditoría y serialización.
-- `notes.ts`, `notes-collab.ts`: notas por ámbito (canal o tema), bloques, versiones, merge de texto de tres vías, operaciones y presencia por WebSocket.
+- `notes.ts`, `notes-collab.ts`: notas por ámbito (canal o tema), bloques, versiones, merge de texto de tres vías por bloque (sin CRDT), operaciones y presencia por WebSocket; las imágenes son enlaces URL.
 - `lists.ts`: listas por canal, plantillas, columnas, filas, celdas, filtros, orden y comentarios por fila.
-- `scheduled.ts`: mensajes programados y recordatorios, ticker del servidor y entrega reutilizando `createMessage`.
+- `scheduled.ts`: mensajes programados y recordatorios, ticker del servidor en un solo proceso y entrega reutilizando `createMessage`.
 - `embeds.ts`, `message-service.ts`: creación de mensajes con adjuntos, citas y embeds; extracción y resolución de tarjetas de enlaces internos.
 - `workspace-service.ts`: creación de espacios, canales y DMs.
 - `realtime.ts`: hub de WebSocket, presencia y escritura, con hooks para notas.
@@ -121,7 +121,7 @@ Decisiones importantes:
 - El borrado del mensaje raíz de un tema delega en `deleteForumTopic` y borra el tema completo. Mover un tema cambia `channel_id` y reasigna `seq` en el canal destino, con auditoría en origen y destino.
 - Los moderadores de un foro son `owner`/`admin` del espacio o el creador del canal. Publicar requiere permiso (`everyone` o `moderators`); cerrar, reabrir, mover y cambiar ajustes es solo de moderadores; aceptar solución/fijar respuesta es del autor del tema o un moderador; borrar un tema, del autor o un moderador.
 - La migración v5 añade el control de agentes: `test_mode` y límites en `agents`, columnas de uso en `agent_turns`, `simulated` en `agent_approvals` y la tabla `agent_approval_rules` (canal vacío = todos los canales, `UNIQUE` por agente, canal y herramienta). Las ventanas de uso son móviles (1 hora y 24 horas) y se calculan con `created_at` de `agent_turns`.
-- La migración v6 añade notas, versiones, listas, columnas, filas, celdas, comentarios de fila, mensajes programados y recordatorios, además de `embed_type`/`embed_id` en `messages` y `scheduled_messages`. Las notas se guardan como JSON `{ blocks: [...] }`; la edición concurrente aplica merge de texto de tres vías (`baseText`, texto actual y entrante) por bloque y emite la operación canónica por WebSocket. Las versiones se crean a mano o tras ~700 ms de inactividad; restaurar crea una versión nueva y emite `note.replaced`. Los programados y recordatorios se procesan con un ticker del servidor (`schedulerIntervalMs`, 1 s por defecto) y la entrega reutiliza `createMessage`. Los enlaces internos se resuelven en el servidor con permisos del visor y se guardan como `linkPreviews`/`embed` en el mensaje.
+- La migración v6 añade notas, versiones, listas, columnas, filas, celdas, comentarios de fila, mensajes programados y recordatorios, además de `embed_type`/`embed_id` en `messages` y `scheduled_messages`. Las notas se guardan como JSON `{ blocks: [...] }`; la edición concurrente aplica merge de texto de tres vías (`baseText`, texto actual y entrante) por bloque y emite la operación canónica por WebSocket. Las versiones se crean a mano o tras ~700 ms de inactividad; restaurar crea una versión nueva y emite `note.replaced`. Las imágenes de las notas se guardan como enlaces URL, no como archivos. Los programados y recordatorios se procesan con un ticker del servidor en un solo proceso (`schedulerIntervalMs`, 1 s por defecto) y la entrega reutiliza `createMessage`. Los enlaces internos se resuelven en el servidor con permisos del visor y se guardan como `linkPreviews`/`embed` en el mensaje.
 
 ## 4. Autenticación y sesiones
 

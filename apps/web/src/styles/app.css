@@ -2113,6 +2113,11 @@
   border-bottom: 1px solid var(--line);
 }
 
+.panel-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
 .panel-head-text h2 {
   font-size: 15px;
   font-weight: 750;
@@ -3245,6 +3250,12 @@
   }
 
   .chat-head-hash {
+    display: none;
+  }
+
+  /* En pantallas estrechas, miembros y fijados ya están en las acciones del canal. */
+  .chat-head-actions .head-pinned,
+  .chat-head-actions .head-members {
     display: none;
   }
 
