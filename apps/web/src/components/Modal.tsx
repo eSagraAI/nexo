@@ -8,7 +8,7 @@ interface ModalProps {
   onClose: () => void
   children: ReactNode
   footer?: ReactNode
-  size?: 'sm' | 'md' | 'lg'
+  size?: 'sm' | 'md' | 'lg' | 'xl'
 }
 
 export function Modal({ title, subtitle, onClose, children, footer, size = 'md' }: ModalProps) {

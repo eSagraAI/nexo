@@ -23,6 +23,7 @@ import type {
   WorkspaceSummary,
 } from '@nexo/shared'
 import { all, type Db, get, run } from './db.js'
+import { extractLinkPreviews, serializeEmbed } from './embeds.js'
 import { HttpError } from './errors.js'
 
 export interface UserRow {
@@ -74,6 +75,8 @@ export interface MessageRow {
   created_at: string
   edited_at: string | null
   deleted_at: string | null
+  embed_type?: string | null
+  embed_id?: string | null
 }
 
 export interface FileRow {
@@ -547,6 +550,8 @@ export function serializeMessage(
     lastReplyAt,
     pinned,
     saved,
+    linkPreviews: row.deleted_at ? [] : extractLinkPreviews(db, row.content, viewerId),
+    embed: row.deleted_at ? null : serializeEmbed(db, row.embed_type, row.embed_id, viewerId),
     status: 'sent',
   }
 }

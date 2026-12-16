@@ -3,6 +3,7 @@ import {
   Bell,
   Bookmark,
   Bot,
+  CalendarClock,
   ChevronDown,
   Compass,
   Hash,
@@ -101,6 +102,7 @@ interface SidebarProps {
   onOpenPalette: () => void
   onOpenActivity: () => void
   onOpenSaved: () => void
+  onOpenScheduled: () => void
   onOpenAgents: () => void
   onCreateAgent: () => void
   canManageAgents: boolean
@@ -134,6 +136,7 @@ export function Sidebar({
   onOpenPalette,
   onOpenActivity,
   onOpenSaved,
+  onOpenScheduled,
   onOpenAgents,
   onCreateAgent,
   canManageAgents,
@@ -387,6 +390,17 @@ export function Sidebar({
           >
             <Bookmark size={15} aria-hidden="true" />
             <span>Guardados</span>
+          </button>
+          <button
+            type="button"
+            className="sidebar-quick-btn"
+            onClick={() => {
+              onOpenScheduled()
+              onCloseMobile()
+            }}
+          >
+            <CalendarClock size={15} aria-hidden="true" />
+            <span>Programados</span>
           </button>
           <button
             type="button"

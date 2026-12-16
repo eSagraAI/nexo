@@ -52,8 +52,10 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Rediseño de la interfaz: barra lateral con secciones y favoritos, cabecera con miembros y búsqueda, mensajes agrupados, separadores de día, compositor con menciones y formato, paneles de hilo y búsqueda, paleta, menús contextuales, esqueletos y modo compacto real.
 - [x] Compositor con formato (negrita, cursiva, tachado, código, bloque de código, citas, títulos, enlaces), autocompletado de menciones y atajos de teclado.
 - [ ] Mensajes directos de grupo.
-- [ ] Enlaces permanentes y vista previa de enlaces.
-- [ ] Borradores, envío programado y recordatorios.
+- [x] Enlaces permanentes a notas, listas y temas de foro con tarjeta de vista previa en el chat.
+- [ ] Enlaces permanentes a mensajes concretos.
+- [x] Envío programado y recordatorios con panel propio y cancelación.
+- [ ] Borradores.
 - [ ] Emojis personalizados, comandos de barra y grupos de usuarios.
 - [ ] Editor enriquecido con barra completa y vista previa.
 
@@ -69,6 +71,20 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Auditoría del foro (`forum_audit`): creación del canal, temas, respuestas aceptadas o fijadas, cambios de estado, movimientos, borrados, suscripciones y permisos, visible en **Ajustes y auditoría**.
 - [x] Agentes de tipo foro: un agente miembro del foro responde dentro del tema cuando se le menciona, con streaming y aprobaciones humanas, sin rehacer el puente ACP.
 - [x] Pruebas de integración del servidor y unitarias del cliente, presupuesto de bundle y latencias propias del foro en `pnpm perf`.
+
+## Hito — Notas, listas, programados y enlaces (fases 2 y 5)
+
+**Estado: completado.**
+
+- [x] Notas compartidas por canal, tema de foro y DM con bloques de título, párrafo, lista, casilla, código, cita, enlace, tabla simple e imagen.
+- [x] Edición concurrente por WebSocket con merge de texto de tres vías en el servidor, cursores y presencia de quién mira o escribe.
+- [x] Historial de versiones con vista previa, restauración (crea versión nueva) y guardado manual o automático.
+- [x] Listas por canal con columnas de texto, persona, fecha, estado y etiqueta; plantillas en blanco, tareas, proyecto y reunión.
+- [x] Asignación de filas, filtro, orden, comentarios y vencimiento por fila; borrado permitido al creador o a administradores.
+- [x] Inserción de una vista de nota o de lista en un mensaje del chat.
+- [x] Mensajes programados a hora concreta y recordatorios sobre mensajes, con ticker en el servidor, panel propio y cancelación.
+- [x] Tarjetas de vista previa al pegar enlaces internos a notas, listas y temas de foro.
+- [x] Paneles nuevos con carga perezosa, presupuesto de bundle revisado con justificación escrita, pruebas de servidor y cliente con dos usuarios reales en edición concurrente, mediciones y capturas de escritorio y móvil.
 
 ## Fase 3 — Búsqueda, archivos y retención
 
@@ -87,10 +103,14 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 
 ## Fase 5 — Canvas y Listas
 
-- [ ] Canvas colaborativo con Yjs y TipTap.
-- [ ] Listas con campos, vistas y automatizaciones sencillas.
-- [ ] Comentarios y menciones dentro de Canvas y Listas.
-- [ ] Historial de versiones y permisos por elemento.
+**Estado: parcial, con una primera versión propia funcionando de extremo a extremo.**
+
+- [x] Canvas colaborativo con editor propio por bloques, WebSocket, merge de texto de tres vías, presencia y cursores.
+- [x] Listas con columnas configurables, plantillas, asignación, filtro, orden, comentarios y vencimiento por fila.
+- [x] Historial de versiones con ver y restaurar, y permisos por canal.
+- [ ] Comentarios y menciones dentro de Canvas (las listas ya tienen comentarios por fila).
+- [ ] Automatizaciones sencillas de listas y vistas guardadas.
+- [ ] Migrar el editor a Yjs + TipTap si la edición colaborativa necesita más precisión.
 
 ## Fase 6 — Workflows
 
@@ -158,6 +178,7 @@ Las metas se medirán en CI y en pruebas de carga antes de una 1.0:
 - **Escala de SQLite.** Suficiente para un equipo pequeño; el camino a Postgres está documentado, pero no implementado.
 - **Búsqueda.** `LIKE` es simple y predecible; un índice dedicado llegará con la fase 3.
 - **Tiempo real.** Un solo proceso con hub en memoria; no hay puente entre réplicas todavía.
-- **Seguridad.** Faltan verificación de correo, recuperación de contraseña, auditoría general del espacio y límites distribuidos. Los foros tienen auditoría propia (`forum_audit`) y permisos de publicación/moderación; los agentes tienen auditoría propia (`agent_audit`), aprobaciones humanas y permisos por canal, pero no presupuesto, modo de prueba ni defensa completa ante inyección de instrucciones.
+- **Seguridad.** Faltan verificación de correo, recuperación de contraseña, auditoría general del espacio y límites distribuidos. Los foros tienen auditoría propia (`forum_audit`) y permisos de publicación/moderación; los agentes tienen auditoría propia (`agent_audit`), aprobaciones humanas, límites, modo de prueba y defensa básica ante inyección. Las notas y listas comprueban pertenencia al canal, pero no tienen auditoría propia ni cifrado en reposo.
+- **Programados y notas.** El ticker de mensajes programados y recordatorios corre en el proceso del servidor; con varias réplicas hará falta un coordinador o cola persistente. La edición concurrente de notas usa merge de texto por bloque, no CRDT, y las imágenes son enlaces externos.
 - **Agentes.** El puente y el flujo ACP funcionan y están medidos en loopback; la calidad y la latencia con Claude Code o Codex dependen de sus adaptadores y de sus modelos externos, que no se incluyen en el repositorio.
 - **Clientes nativos.** La app de escritorio de Windows (Tauri 2) se compila y funciona; la app móvil con Expo y las compilaciones firmadas para distribuir quedan pendientes.

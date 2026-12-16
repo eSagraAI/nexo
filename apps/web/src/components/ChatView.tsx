@@ -7,8 +7,11 @@ import type {
   UserSummary,
 } from '@nexo/shared'
 import {
+  CalendarClock,
   ChevronUp,
+  FileText,
   Hash,
+  ListChecks,
   LoaderCircle,
   Lock,
   Menu,
@@ -19,6 +22,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
+import type { AppLinkType } from '../lib/app-links'
 import { cn } from '../lib/format'
 import { formatDayLabel, formatFullDate, isSameDay } from '../lib/time'
 import { AgentStream, type AgentStreamState } from './AgentStream'
@@ -47,8 +51,23 @@ interface ChatViewProps {
   onOpenSidebar: () => void
   onOpenMembers: () => void
   onOpenPinned: () => void
+  onOpenNote: () => void
+  onOpenLists: () => void
+  onOpenScheduled: () => void
   onSearchInChannel: () => void
-  onSend: (content: string, files: File[]) => Promise<boolean>
+  onSend: (
+    content: string,
+    files: File[],
+    embed?: { type: 'note' | 'list'; id: string } | null,
+  ) => Promise<boolean>
+  onScheduleMessage: (
+    content: string,
+    scheduledFor: string,
+    embed?: { type: 'note' | 'list'; id: string } | null,
+    parentId?: string | null,
+  ) => Promise<boolean>
+  onRemind: (message: Message) => void
+  onOpenAppLink: (type: AppLinkType, id: string) => void
   onLoadOlder: () => void
   onReact: (messageId: string, emoji: string) => void
   onOpenThread: (messageId: string) => void
@@ -82,8 +101,14 @@ export function ChatView({
   onOpenSidebar,
   onOpenMembers,
   onOpenPinned,
+  onOpenNote,
+  onOpenLists,
+  onOpenScheduled,
   onSearchInChannel,
   onSend,
+  onScheduleMessage,
+  onRemind,
+  onOpenAppLink,
   onLoadOlder,
   onReact,
   onOpenThread,
@@ -330,6 +355,8 @@ export function ChatView({
           onDelete={onDelete}
           onPin={onPin}
           onSave={onSave}
+          onRemind={onRemind}
+          onOpenAppLink={onOpenAppLink}
           onToast={onToast}
         />,
       )
@@ -411,6 +438,33 @@ export function ChatView({
           </div>
         </div>
         <div className="chat-head-actions">
+          <button
+            type="button"
+            className="icon-btn head-feature"
+            onClick={onOpenNote}
+            aria-label="Abrir nota del canal"
+            title="Nota del canal"
+          >
+            <FileText size={17} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn head-feature"
+            onClick={onOpenLists}
+            aria-label="Abrir listas del canal"
+            title="Listas del canal"
+          >
+            <ListChecks size={17} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn head-feature"
+            onClick={onOpenScheduled}
+            aria-label="Abrir mensajes programados y recordatorios"
+            title="Programados y recordatorios"
+          >
+            <CalendarClock size={17} />
+          </button>
           <button
             type="button"
             className={cn('icon-btn head-pinned', channel.pinnedCount > 0 && 'has-pins')}
@@ -551,7 +605,11 @@ export function ChatView({
           draftKey={`channel-${channel.id}`}
           members={boot.members}
           currentUserId={me.id}
+          channelId={channel.id}
           onSend={onSend}
+          onSchedule={(content, scheduledFor, embed) =>
+            onScheduleMessage(content, scheduledFor, embed)
+          }
           onTyping={onTyping}
           onStopTyping={onStopTyping}
         />

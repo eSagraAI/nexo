@@ -297,6 +297,129 @@ const migrations: Migration[] = [
       CREATE INDEX idx_agent_approval_rules_agent ON agent_approval_rules(agent_id);
     `,
   },
+  {
+    version: 6,
+    sql: `
+      ALTER TABLE messages ADD COLUMN embed_type TEXT;
+      ALTER TABLE messages ADD COLUMN embed_id TEXT;
+
+      CREATE TABLE notes (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+        scope_type TEXT NOT NULL CHECK (scope_type IN ('channel', 'topic')),
+        scope_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1,
+        created_by TEXT NOT NULL REFERENCES users(id),
+        updated_by TEXT REFERENCES users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE (scope_type, scope_id)
+      );
+      CREATE INDEX idx_notes_channel ON notes(channel_id);
+
+      CREATE TABLE note_versions (
+        id TEXT PRIMARY KEY,
+        note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        author_id TEXT NOT NULL REFERENCES users(id),
+        created_at TEXT NOT NULL,
+        UNIQUE (note_id, version)
+      );
+      CREATE INDEX idx_note_versions_note ON note_versions(note_id, version DESC);
+
+      CREATE TABLE lists (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        template TEXT NOT NULL DEFAULT 'blank',
+        created_by TEXT NOT NULL REFERENCES users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_lists_channel ON lists(channel_id, updated_at DESC);
+
+      CREATE TABLE list_columns (
+        id TEXT PRIMARY KEY,
+        list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('text', 'person', 'date', 'status', 'tag')),
+        options TEXT NOT NULL DEFAULT '[]',
+        position INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_list_columns_list ON list_columns(list_id, position);
+
+      CREATE TABLE list_rows (
+        id TEXT PRIMARY KEY,
+        list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        due_date TEXT,
+        created_by TEXT REFERENCES users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_list_rows_list ON list_rows(list_id, position);
+
+      CREATE TABLE list_cells (
+        row_id TEXT NOT NULL REFERENCES list_rows(id) ON DELETE CASCADE,
+        column_id TEXT NOT NULL REFERENCES list_columns(id) ON DELETE CASCADE,
+        value TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (row_id, column_id)
+      );
+
+      CREATE TABLE list_row_comments (
+        id TEXT PRIMARY KEY,
+        row_id TEXT NOT NULL REFERENCES list_rows(id) ON DELETE CASCADE,
+        author_id TEXT NOT NULL REFERENCES users(id),
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_list_row_comments_row ON list_row_comments(row_id, created_at);
+
+      CREATE TABLE scheduled_messages (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        parent_id TEXT,
+        content TEXT NOT NULL,
+        embed_type TEXT,
+        embed_id TEXT,
+        scheduled_for TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'sent', 'cancelled', 'failed')),
+        error TEXT,
+        sent_message_id TEXT,
+        created_at TEXT NOT NULL,
+        sent_at TEXT,
+        cancelled_at TEXT
+      );
+      CREATE INDEX idx_scheduled_user ON scheduled_messages(user_id, scheduled_for);
+      CREATE INDEX idx_scheduled_due ON scheduled_messages(status, scheduled_for);
+
+      CREATE TABLE reminders (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+        message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        remind_at TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'sent', 'cancelled')),
+        created_at TEXT NOT NULL,
+        sent_at TEXT,
+        cancelled_at TEXT
+      );
+      CREATE INDEX idx_reminders_user ON reminders(user_id, remind_at);
+      CREATE INDEX idx_reminders_due ON reminders(status, remind_at);
+    `,
+  },
 ]
 
 export function openDatabase(dbPath: string): Db {

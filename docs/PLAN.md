@@ -92,8 +92,9 @@ Metas p95 para la 1.0: eco local < 50 ms, acuse < 200 ms, entrega < 300 ms, camb
 
 En esta etapa se mide lo que se puede repetir en local:
 
-- `pnpm bundle:check` falla si el bundle web supera 135 KB de JS gzip, 26 KB de CSS gzip o 161 KB en total. Medido: 106,25 KB JS, 17,28 KB CSS y 123,53 KB en total (gzip).
-- `pnpm perf` arranca el servidor compilado con una base temporal y mide un flujo real. Medido (p95): acuse 1,64 ms, carga de mensajes 5,11 ms, búsqueda 22,74 ms, actividad 2,95 ms y bootstrap 3,06 ms.
+- `pnpm bundle:check` falla si el bundle web supera 155 KB de JS gzip, 30 KB de CSS gzip o 185 KB en total. Medido el 16 de diciembre de 2026: 151,79 KB JS (514,11 KB sin comprimir), 28,62 KB CSS (147,89 KB sin comprimir) y 180,40 KB en total (gzip).
+  - **Justificación del cambio (antes 135/26/161 KB):** el hito de notas, listas, programados y recordatorios añade ~21 KB de JS y ~3,4 KB de CSS gzip. Los paneles nuevos se separan con `React.lazy`: `NotePanel` 7,24 KB, `ListsPanel` 5,18 KB, `ScheduledPanel` 2,00 KB y `RemindModal` 1,17 KB (gzip). El trozo principal queda en 120,93 KB gzip, por debajo del límite anterior de 135 KB, así que la carga inicial no crece por encima del presupuesto previo; el total solo sube al sumar los trozos que se descargan al abrir esos paneles. El margen nuevo es de ~3,2 KB JS, ~1,4 KB CSS y ~4,6 KB total.
+- `pnpm perf` arranca el servidor compilado con una base temporal y mide un flujo real. Medido (p95): acuse 1,23 ms, carga de mensajes 3,90 ms, búsqueda 11,20 ms, actividad 1,94 ms, bootstrap 2,40 ms, guardar nota 1,47 ms, cargar nota 0,68 ms, cargar lista 0,81 ms, actualizar fila 1,42 ms, programar mensaje 1,23 ms y crear recordatorio 1,04 ms.
 - En el navegador, `window.__nexoPerf.summary()` registra cambio de canal desde caché (p95 14,3–27 ms), acuse de envío (p95 7,3 ms) y carga inicial (20,8–54,4 ms) en mediciones locales con pocos datos.
 - El cliente evita volver a pedir canales ya cacheados, pinta las listas con `content-visibility`, carga los paneles pesados con `React.lazy` y memoiza los mensajes.
 
@@ -111,22 +112,22 @@ Un agente tendrá:
 - Defensa ante instrucciones maliciosas dentro de mensajes, archivos o Canvas.
 - Entrega a una persona cuando no pueda resolver.
 
-La interfaz será REST, eventos, WebSocket, SDK TypeScript/Python y MCP. No se implementa todavía.
+La interfaz será REST, eventos, WebSocket, SDK TypeScript/Python y MCP. Hay una primera implementación ACP con agentes como miembros, límites, modo de prueba, políticas de aprobación y auditoría; faltan SDK y MCP.
 
 ## 12. Fases
 
-| Fase | Resultado                                         | Estado               |
-| ---- | ------------------------------------------------- | -------------------- |
-| F0   | Definición, marca, licencias, paridad y ADR       | Hecha en lo esencial |
-| F1   | Monorepo, CI, diseño, cuentas, espacios, roles    | Parcial              |
-| F2   | Mensajería, archivos, búsqueda, invitaciones      | Alpha local          |
-| F3   | Búsqueda dedicada, cuotas, retención, exportación | Pendiente            |
-| F4   | Huddles, Clips, voz y vídeo                       | Pendiente            |
-| F5   | Canvas y Listas                                   | Pendiente            |
-| F6   | Workflows                                         | Pendiente            |
-| F7   | Agentes, SDK y MCP                                | Pendiente            |
-| F8   | SSO/SCIM, auditoría, federación, importador       | Pendiente            |
-| F9   | Escritorio, móvil, escala y alta disponibilidad   | Pendiente            |
+| Fase | Resultado                                         | Estado                    |
+| ---- | ------------------------------------------------- | ------------------------- |
+| F0   | Definición, marca, licencias, paridad y ADR       | Hecha en lo esencial      |
+| F1   | Monorepo, CI, diseño, cuentas, espacios, roles    | Parcial                   |
+| F2   | Mensajería, archivos, búsqueda, invitaciones      | Alpha local               |
+| F3   | Búsqueda dedicada, cuotas, retención, exportación | Pendiente                 |
+| F4   | Huddles, Clips, voz y vídeo                       | Pendiente                 |
+| F5   | Canvas y Listas                                   | Parcial (primera versión) |
+| F6   | Workflows                                         | Pendiente                 |
+| F7   | Agentes, SDK y MCP                                | Parcial (ACP y control)   |
+| F8   | SSO/SCIM, auditoría, federación, importador       | Pendiente                 |
+| F9   | Escritorio, móvil, escala y alta disponibilidad   | Pendiente                 |
 
 ## 13. Riesgos
 

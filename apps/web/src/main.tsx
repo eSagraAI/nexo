@@ -9,6 +9,7 @@ import './styles/auth.css'
 import './styles/app.css'
 import './styles/overlays.css'
 import './styles/redesign.css'
+import './styles/features.css'
 
 function applyInitialPreferences() {
   try {

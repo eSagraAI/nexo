@@ -43,6 +43,7 @@ import { ThreadPanel, type ThreadState } from './components/ThreadPanel'
 import { type ToastItem, Toasts } from './components/Toasts'
 import { WorkspaceRail } from './components/WorkspaceRail'
 import { useRealtime } from './hooks/useRealtime'
+import { type AppLink, type AppLinkType, parseAppLink, parseLocationTarget } from './lib/app-links'
 import {
   ensureNotificationPermission,
   initDesktopBridge,
@@ -51,6 +52,8 @@ import {
 import { messagesMentionUser } from './lib/format'
 import { isForumChannel } from './lib/forum'
 import { recordPerf } from './lib/perf'
+import { emitRealtimeEvent } from './lib/realtime-bus'
+import { formatScheduleDate } from './lib/schedule'
 
 const ActivityPanel = lazy(() => import('./components/ActivityPanel'))
 const SavedPanel = lazy(() => import('./components/SavedPanel'))
@@ -58,6 +61,10 @@ const PinnedPanel = lazy(() => import('./components/PinnedPanel'))
 const AgentsPanel = lazy(() => import('./components/AgentsPanel'))
 const AgentSettingsModal = lazy(() => import('./components/AgentSettingsModal'))
 const ForumView = lazy(() => import('./components/ForumView'))
+const NotePanel = lazy(() => import('./components/NotePanel'))
+const ListsPanel = lazy(() => import('./components/ListsPanel'))
+const ScheduledPanel = lazy(() => import('./components/ScheduledPanel'))
+const RemindModal = lazy(() => import('./components/RemindModal'))
 
 type Theme = 'light' | 'dark'
 type Density = 'comfortable' | 'compact'
@@ -69,6 +76,15 @@ type PanelState =
   | { type: 'saved' }
   | { type: 'pinned' }
   | { type: 'agents' }
+  | {
+      type: 'note'
+      noteId?: string
+      scopeType?: 'channel' | 'topic'
+      scopeId?: string
+      topicId?: string | null
+    }
+  | { type: 'lists'; listId?: string | null }
+  | { type: 'scheduled' }
   | null
 type ModalState =
   | { type: 'create-channel' }
@@ -318,6 +334,7 @@ export function App() {
   } | null>(null)
   const [favorites, setFavorites] = useState<string[]>([])
   const [notifyEnabled, setNotifyEnabled] = useState<boolean>(readNotifyPref)
+  const [remindMessage, setRemindMessage] = useState<Message | null>(null)
 
   const favoritesKey =
     me && activeWorkspaceId ? `nexo.favorites.${me.id}.${activeWorkspaceId}` : null
@@ -339,6 +356,7 @@ export function App() {
   const activityTimerRef = useRef<number | null>(null)
   const forumNonceRef = useRef(0)
   const initialLoadRecordedRef = useRef(false)
+  const initialTargetRef = useRef<AppLink | null>(parseLocationTarget())
 
   activeWorkspaceRef.current = activeWorkspaceId
   activeChannelRef.current = activeChannelId
@@ -970,6 +988,71 @@ export function App() {
     [commitThread, loadChannelApprovals, scheduleActivityRefresh, toast],
   )
 
+  const openAppLink = useCallback(
+    async (type: AppLinkType, id: string) => {
+      try {
+        if (type === 'note') {
+          const note = await api.note(id)
+          await activateChannel(note.channelId, bootRef.current, { closePanels: true })
+          const next: PanelState = { type: 'note', noteId: id }
+          panelRef.current = next
+          setPanel(next)
+          window.history.replaceState(null, '', `/notes/${encodeURIComponent(id)}`)
+          return
+        }
+        if (type === 'list') {
+          const detail = await api.list(id)
+          await activateChannel(detail.list.channelId, bootRef.current, { closePanels: true })
+          const next: PanelState = { type: 'lists', listId: id }
+          panelRef.current = next
+          setPanel(next)
+          window.history.replaceState(null, '', `/lists/${encodeURIComponent(id)}`)
+          return
+        }
+        const detail = await api.forumTopic(id)
+        await activateChannel(detail.topic.channelId, bootRef.current, { closePanels: true })
+        forumNonceRef.current += 1
+        setForumOpenTopic({ topicId: id, nonce: forumNonceRef.current })
+        window.history.replaceState(null, '', `/forum/topics/${encodeURIComponent(id)}`)
+      } catch (error) {
+        toast(error instanceof ApiError ? error.message : 'No se pudo abrir el enlace.', 'error')
+      }
+    },
+    [activateChannel, toast],
+  )
+
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return
+      }
+      const target = event.target as Element | null
+      const anchor = target?.closest?.('a[href]') as HTMLAnchorElement | null
+      if (!anchor) return
+      const link = parseAppLink(anchor.getAttribute('href') ?? '')
+      if (!link) return
+      event.preventDefault()
+      void openAppLink(link.type, link.id)
+    }
+    const onPopState = () => {
+      const link = parseLocationTarget()
+      if (link) void openAppLink(link.type, link.id)
+    }
+    document.addEventListener('click', onClick)
+    window.addEventListener('popstate', onPopState)
+    return () => {
+      document.removeEventListener('click', onClick)
+      window.removeEventListener('popstate', onPopState)
+    }
+  }, [openAppLink])
+
   const notifyIncoming = useCallback(
     (message: Message) => {
       if (!notifyEnabledRef.current) return
@@ -1009,6 +1092,7 @@ export function App() {
 
   const handleRealtimeEvent = useCallback(
     (event: ServerRealtimeEvent) => {
+      emitRealtimeEvent(event)
       const bumpForumIfActive = (channelId: string | null | undefined): void => {
         if (!channelId || activeChannelRef.current !== channelId) return
         const current = bootRef.current
@@ -1209,6 +1293,25 @@ export function App() {
         }
         case 'message.saved': {
           applySavedLocal(event.messageId, event.saved)
+          break
+        }
+        case 'reminder.due': {
+          const reminder = event.reminder
+          const channelLabel =
+            reminder.channel.kind === 'dm' ? reminder.channel.name : `#${reminder.channel.name}`
+          const body = reminder.message
+            ? `${reminder.message.authorName}: ${reminder.message.content.replace(/\s+/g, ' ').slice(0, 120)}`
+            : 'Mensaje eliminado'
+          toast(`Recordatorio en ${channelLabel} · ${body}`, 'info')
+          break
+        }
+        case 'scheduled.refresh':
+        case 'lists.refresh':
+        case 'note.sync':
+        case 'note.op':
+        case 'note.replaced':
+        case 'note.presence':
+        case 'note.version': {
           break
         }
         case 'message.created': {
@@ -1472,6 +1575,11 @@ export function App() {
         } else {
           setActiveChannelId(null)
         }
+        const target = initialTargetRef.current
+        if (target) {
+          initialTargetRef.current = null
+          await openAppLink(target.type, target.id)
+        }
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
           setMe(null)
@@ -1483,7 +1591,7 @@ export function App() {
         setBootLoading(false)
       }
     },
-    [activateChannel, commitThread, refreshActivity, toast],
+    [activateChannel, commitThread, openAppLink, refreshActivity, toast],
   )
 
   const refreshAll = useCallback(async () => {
@@ -1583,6 +1691,7 @@ export function App() {
     setAgentTurns({})
     setApprovals({})
     setAgentsVersion(0)
+    setRemindMessage(null)
     setMe(session.user)
     setMyWorkspaces(session.workspaces)
     setSessionChecked(true)
@@ -1621,6 +1730,8 @@ export function App() {
     setAgentTurns({})
     setApprovals({})
     setAgentsVersion(0)
+    setRemindMessage(null)
+    initialTargetRef.current = null
     bootRef.current = null
     activeWorkspaceRef.current = null
     activeChannelRef.current = null
@@ -1648,6 +1759,18 @@ export function App() {
     commitThread(null)
     setHighlightMessageId(null)
     setSearchSeed(null)
+    if (
+      window.location.pathname.startsWith('/notes/') ||
+      window.location.pathname.startsWith('/lists/') ||
+      window.location.pathname.startsWith('/forum/topics/')
+    ) {
+      const channelId = activeChannelRef.current
+      window.history.replaceState(
+        null,
+        '',
+        channelId ? `/?c=${encodeURIComponent(channelId)}` : '/',
+      )
+    }
   }, [commitThread])
 
   const openMembers = useCallback(() => {
@@ -1768,6 +1891,45 @@ export function App() {
     setAgentsVersion((version) => version + 1)
   }, [commitThread])
 
+  const openNote = useCallback(
+    (options: {
+      noteId?: string
+      scopeType?: 'channel' | 'topic'
+      scopeId?: string
+      topicId?: string | null
+    }) => {
+      threadRequestRef.current += 1
+      commitThread(null)
+      const next: PanelState = { type: 'note', ...options }
+      panelRef.current = next
+      setPanel(next)
+      setSidebarOpen(false)
+    },
+    [commitThread],
+  )
+
+  const openLists = useCallback(
+    (listId?: string | null) => {
+      if (!listId && !activeChannelRef.current) return
+      threadRequestRef.current += 1
+      commitThread(null)
+      const next: PanelState = { type: 'lists', listId: listId ?? null }
+      panelRef.current = next
+      setPanel(next)
+      setSidebarOpen(false)
+    },
+    [commitThread],
+  )
+
+  const openScheduled = useCallback(() => {
+    threadRequestRef.current += 1
+    commitThread(null)
+    const next: PanelState = { type: 'scheduled' }
+    panelRef.current = next
+    setPanel(next)
+    setSidebarOpen(false)
+  }, [commitThread])
+
   const navigateChannel = useCallback(
     (direction: 1 | -1) => {
       const current = bootRef.current
@@ -1853,7 +2015,12 @@ export function App() {
   ])
 
   const sendMessage = useCallback(
-    async (content: string, files: File[], parentId?: string): Promise<boolean> => {
+    async (
+      content: string,
+      files: File[],
+      parentId?: string,
+      embed?: { type: 'note' | 'list'; id: string } | null,
+    ): Promise<boolean> => {
       const currentBoot = bootRef.current
       const currentMe = meRef.current
       const channelId = activeChannelRef.current
@@ -1892,6 +2059,8 @@ export function App() {
         lastReplyAt: null,
         pinned: false,
         saved: false,
+        linkPreviews: [],
+        embed: null,
         status: 'sending',
       }
 
@@ -1924,6 +2093,7 @@ export function App() {
           clientMsgId,
           parentId,
           fileIds: uploaded.map((file) => file.id),
+          embed: embed ?? null,
         })
         recordPerf('send-ack', performance.now() - echoStartedAt)
         const normalized = normalizeIncomingMessage(saved, currentMe.id)
@@ -2031,6 +2201,36 @@ export function App() {
       }
     },
     [commitThread, toast],
+  )
+
+  const scheduleMessage = useCallback(
+    async (
+      content: string,
+      scheduledFor: string,
+      embed?: { type: 'note' | 'list'; id: string } | null,
+      parentId?: string | null,
+    ): Promise<boolean> => {
+      const channelId = activeChannelRef.current
+      if (!channelId) return false
+      try {
+        await api.createScheduledMessage({
+          channelId,
+          content: content || undefined,
+          parentId: parentId ?? null,
+          scheduledFor,
+          embed: embed ?? null,
+        })
+        toast(`Mensaje programado para ${formatScheduleDate(scheduledFor)}.`, 'success')
+        return true
+      } catch (error) {
+        toast(
+          error instanceof ApiError ? error.message : 'No se pudo programar el mensaje.',
+          'error',
+        )
+        return false
+      }
+    },
+    [toast],
   )
 
   const loadOlder = useCallback(async () => {
@@ -2644,6 +2844,7 @@ export function App() {
           onOpenPalette={() => setPaletteOpen(true)}
           onOpenActivity={handlers.onOpenActivity}
           onOpenSaved={handlers.onOpenSaved}
+          onOpenScheduled={openScheduled}
           onOpenAgents={handlers.onOpenAgents}
           onCreateAgent={handlers.onCreateAgent}
           canManageAgents={canManageAgents}
@@ -2699,6 +2900,15 @@ export function App() {
                   onToggleFavorite={() => toggleFavorite(activeChannel.id)}
                   onOpenSidebar={() => setSidebarOpen(true)}
                   onOpenMembers={openMembers}
+                  onOpenNote={() => openNote({ scopeType: 'channel', scopeId: activeChannel.id })}
+                  onOpenTopicNote={(topicId) =>
+                    openNote({ scopeType: 'topic', scopeId: topicId, topicId })
+                  }
+                  onOpenLists={() => openLists()}
+                  onOpenScheduled={openScheduled}
+                  onRemind={setRemindMessage}
+                  onOpenAppLink={openAppLink}
+                  onScheduleMessage={scheduleMessage}
                   onToast={toast}
                   onConfirm={(request) => setConfirm(request)}
                 />
@@ -2731,8 +2941,16 @@ export function App() {
                 onOpenSidebar={() => setSidebarOpen(true)}
                 onOpenMembers={openMembers}
                 onOpenPinned={openPinned}
+                onOpenNote={() =>
+                  openNote({ scopeType: 'channel', scopeId: activeChannelId ?? undefined })
+                }
+                onOpenLists={() => openLists()}
+                onOpenScheduled={openScheduled}
                 onSearchInChannel={() => openSearchPanel({ query: '', channelId: activeChannelId })}
-                onSend={(content, files) => sendMessage(content, files)}
+                onSend={(content, files, embed) => sendMessage(content, files, undefined, embed)}
+                onScheduleMessage={scheduleMessage}
+                onRemind={setRemindMessage}
+                onOpenAppLink={openAppLink}
                 onLoadOlder={() => {
                   void loadOlder()
                 }}
@@ -2768,9 +2986,14 @@ export function App() {
                 onDecideApproval={decideApproval}
                 onCancelTurn={cancelAgentTurn}
                 onClose={closePanel}
-                onSend={(content, files) =>
-                  thread ? sendMessage(content, files, thread.parent.id) : Promise.resolve(false)
+                onSend={(content, files, embed) =>
+                  thread
+                    ? sendMessage(content, files, thread.parent.id, embed)
+                    : Promise.resolve(false)
                 }
+                onScheduleMessage={scheduleMessage}
+                onRemind={setRemindMessage}
+                onOpenAppLink={openAppLink}
                 onTyping={sendTyping}
                 onStopTyping={stopTyping}
                 onReact={(messageId, emoji) => {
@@ -2862,6 +3085,51 @@ export function App() {
                 />
               </Suspense>
             )}
+
+            {panel?.type === 'note' && (
+              <Suspense fallback={<PanelFallback label="Abriendo nota" />}>
+                <NotePanel
+                  key={panel.noteId ?? `${panel.scopeType ?? 'channel'}:${panel.scopeId ?? ''}`}
+                  noteId={panel.noteId}
+                  scopeType={panel.scopeType}
+                  scopeId={panel.scopeId}
+                  channel={activeChannel}
+                  me={me}
+                  boot={boot}
+                  sendRealtime={sendRealtime}
+                  onClose={closePanel}
+                  onToast={toast}
+                />
+              </Suspense>
+            )}
+
+            {panel?.type === 'lists' && (
+              <Suspense fallback={<PanelFallback label="Abriendo listas" />}>
+                <ListsPanel
+                  key={panel.listId ?? activeChannelId ?? 'lists'}
+                  channel={activeChannel}
+                  me={me}
+                  boot={boot}
+                  initialListId={panel.listId ?? null}
+                  onClose={closePanel}
+                  onToast={toast}
+                />
+              </Suspense>
+            )}
+
+            {panel?.type === 'scheduled' && (
+              <Suspense fallback={<PanelFallback label="Abriendo programados" />}>
+                <ScheduledPanel
+                  boot={boot}
+                  me={me}
+                  onClose={closePanel}
+                  onOpenChannel={(channelId) => {
+                    void activateChannel(channelId, bootRef.current)
+                  }}
+                  onToast={toast}
+                />
+              </Suspense>
+            )}
           </>
         )}
       </div>
@@ -2924,6 +3192,19 @@ export function App() {
         </Suspense>
       )}
       {modal?.type === 'shortcuts' && <ShortcutsModal onClose={() => setModal(null)} />}
+      {remindMessage && (
+        <Suspense fallback={null}>
+          <RemindModal
+            message={remindMessage}
+            onClose={() => setRemindMessage(null)}
+            onCreated={(reminder) => {
+              setRemindMessage(null)
+              toast(`Recordatorio creado para ${formatScheduleDate(reminder.remindAt)}.`, 'success')
+            }}
+            onToast={toast}
+          />
+        </Suspense>
+      )}
       {modal?.type === 'add-members' && boot && activeChannel && activeChannel.kind !== 'dm' && (
         <AddMembersModal
           channel={activeChannel}

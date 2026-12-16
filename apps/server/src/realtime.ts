@@ -56,6 +56,10 @@ export class RealtimeHub {
     }
   }
 
+  sendToSocket(socket: WebSocket, event: ServerRealtimeEvent): void {
+    this.sendSerialized(socket, JSON.stringify(event))
+  }
+
   emitToUsers(userIds: string[], event: ServerRealtimeEvent): void {
     const serialized = JSON.stringify(event)
     const seen = new Set<WebSocket>()
@@ -132,7 +136,18 @@ export class RealtimeHub {
   }
 }
 
-export function registerRealtimeRoute(app: FastifyInstance, db: Db, hub: RealtimeHub): void {
+export interface RealtimeHooks {
+  attach?: (socket: WebSocket, userId: string) => void
+  handleMessage?: (socket: WebSocket, userId: string, message: Record<string, unknown>) => boolean
+  detach?: (socket: WebSocket) => void
+}
+
+export function registerRealtimeRoute(
+  app: FastifyInstance,
+  db: Db,
+  hub: RealtimeHub,
+  hooks: RealtimeHooks = {},
+): void {
   app.get('/ws', { websocket: true }, (socket, request) => {
     const cookies = parseCookieHeader(request.headers.cookie)
     const user = getUserBySessionToken(db, cookies[SESSION_COOKIE])
@@ -142,6 +157,7 @@ export function registerRealtimeRoute(app: FastifyInstance, db: Db, hub: Realtim
     }
 
     hub.add(user.id, socket)
+    hooks.attach?.(socket, user.id)
     socket.send(JSON.stringify({ type: 'hello', onlineUserIds: hub.onlineUserIds() }))
 
     socket.on('message', (raw) => {
@@ -152,7 +168,8 @@ export function registerRealtimeRoute(app: FastifyInstance, db: Db, hub: Realtim
         return
       }
       if (!parsed || typeof parsed !== 'object') return
-      const message = parsed as { type?: unknown; channelId?: unknown }
+      const message = parsed as Record<string, unknown>
+      if (hooks.handleMessage?.(socket, user.id, message)) return
       if (message.type !== 'typing' && message.type !== 'typing.stop') return
       if (typeof message.channelId !== 'string') return
       if (!isChannelMember(db, message.channelId, user.id)) return
@@ -167,7 +184,13 @@ export function registerRealtimeRoute(app: FastifyInstance, db: Db, hub: Realtim
       )
     })
 
-    const cleanup = () => hub.remove(user.id, socket)
+    let cleaned = false
+    const cleanup = () => {
+      if (cleaned) return
+      cleaned = true
+      hooks.detach?.(socket)
+      hub.remove(user.id, socket)
+    }
     socket.on('close', cleanup)
     socket.on('error', cleanup)
   })

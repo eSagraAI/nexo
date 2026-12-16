@@ -1,20 +1,12 @@
-import { randomUUID } from 'node:crypto'
 import { EMOJI_CHOICES, MESSAGE_MAX_LENGTH, type ReactionGroup } from '@nexo/shared'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { get, run, tx } from '../db.js'
 import { HttpError } from '../errors.js'
-import {
-  canPostInForum,
-  deleteForumTopic,
-  type ForumTopicRow,
-  getTopicRowByMessageId,
-  logForumAudit,
-} from '../forums.js'
+import { deleteForumTopic, getTopicRowByMessageId, logForumAudit } from '../forums.js'
 import { type AppDeps, numericQuery, param, parseBody, requireUser } from '../http.js'
+import { createMessage } from '../message-service.js'
 import {
-  type ChannelRow,
-  type FileRow,
   getMembership,
   getThread,
   listChannelMessages,
@@ -35,6 +27,13 @@ const sendMessageSchema = z.object({
   parentId: z.string().trim().max(80).nullable().optional(),
   fileIds: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
   quoteMessageId: z.string().trim().max(80).nullable().optional(),
+  embed: z
+    .object({
+      type: z.enum(['note', 'list']),
+      id: z.string().trim().min(1).max(80),
+    })
+    .nullable()
+    .optional(),
 })
 
 const editMessageSchema = z.object({
@@ -63,164 +62,17 @@ export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void
   app.post('/api/channels/:id/messages', async (request, reply) => {
     const user = requireUser(request, db)
     const channelId = param(request, 'id')
-    const channel = requireChannelMember(db, channelId, user.id)
     const input = parseBody(sendMessageSchema, request.body)
-    const content = (input.content ?? '').trim()
-    const fileIds = [...new Set(input.fileIds ?? [])]
-    if (!content && fileIds.length === 0) {
-      throw new HttpError(400, 'Escribe un mensaje o adjunta un archivo.')
-    }
-    if (fileIds.length > 5)
-      throw new HttpError(400, 'Puedes adjuntar hasta 5 archivos por mensaje.')
-    const isForum = channel.channel_type === 'forum'
-    if (isForum) {
-      if (!input.parentId) {
-        throw new HttpError(400, 'Para publicar en un foro, crea un tema nuevo.')
-      }
-      if (!canPostInForum(db, channel, user.id)) {
-        throw new HttpError(403, 'Solo los moderadores pueden publicar en este foro.')
-      }
-    }
-    const clientMsgId = input.clientMsgId?.trim() || null
-
-    if (clientMsgId) {
-      const existing = get<MessageRow>(
-        db,
-        'SELECT * FROM messages WHERE channel_id = ? AND user_id = ? AND client_msg_id = ?',
-        channelId,
-        user.id,
-        clientMsgId,
-      )
-      if (existing) return serializeMessage(db, existing, user.id)
-    }
-
-    const files: FileRow[] = []
-    for (const fileId of fileIds) {
-      const file = get<FileRow>(db, 'SELECT * FROM files WHERE id = ?', fileId)
-      if (
-        !file ||
-        file.workspace_id !== channel.workspace_id ||
-        file.uploader_id !== user.id ||
-        file.message_id !== null
-      ) {
-        throw new HttpError(400, 'Algún archivo adjunto no está disponible.')
-      }
-      files.push(file)
-    }
-
-    let parentId: string | null = null
-    if (input.parentId) {
-      const parent = get<MessageRow>(db, 'SELECT * FROM messages WHERE id = ?', input.parentId)
-      if (!parent || parent.channel_id !== channelId) {
-        throw new HttpError(400, 'El mensaje original no está en este canal.')
-      }
-      if (parent.deleted_at) throw new HttpError(400, 'No puedes responder a un mensaje eliminado.')
-      if (parent.parent_id) {
-        const root = get<MessageRow>(db, 'SELECT * FROM messages WHERE id = ?', parent.parent_id)
-        if (!root || root.deleted_at) {
-          throw new HttpError(400, 'No puedes responder a un mensaje eliminado.')
-        }
-        parentId = root.id
-      } else {
-        parentId = parent.id
-      }
-    }
-
-    let forumTopic: ForumTopicRow | null = null
-    let quoteMessageId: string | null = null
-    if (isForum && parentId) {
-      const topic = getTopicRowByMessageId(db, parentId)
-      if (!topic || topic.channel_id !== channelId) {
-        throw new HttpError(400, 'El tema no existe en este foro.')
-      }
-      forumTopic = topic
-      if (topic.state === 'closed') {
-        throw new HttpError(403, 'Este tema está cerrado. Reábrelo para responder.')
-      }
-      if (input.quoteMessageId) {
-        const quoted = get<{ message_id: string }>(
-          db,
-          `SELECT fm.message_id FROM forum_reply_meta fm
-           JOIN messages m ON m.id = fm.message_id
-           WHERE fm.message_id = ? AND fm.topic_id = ? AND m.deleted_at IS NULL`,
-          input.quoteMessageId,
-          topic.id,
-        )
-        if (!quoted) throw new HttpError(400, 'La respuesta citada no está en este tema.')
-        quoteMessageId = input.quoteMessageId
-      }
-    }
-
-    const messageId = randomUUID()
-    const now = new Date().toISOString()
-    tx(db, () => {
-      const freshChannel = get<ChannelRow>(db, 'SELECT * FROM channels WHERE id = ?', channelId)
-      if (!freshChannel) throw new HttpError(404, 'Canal no encontrado.')
-      const seq = freshChannel.last_seq + 1
-      run(db, 'UPDATE channels SET last_seq = ? WHERE id = ?', seq, channelId)
-      run(
-        db,
-        `INSERT INTO messages (id, channel_id, workspace_id, user_id, parent_id, content, client_msg_id, seq, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        messageId,
-        channelId,
-        channel.workspace_id,
-        user.id,
-        parentId,
-        content,
-        clientMsgId,
-        seq,
-        now,
-      )
-      for (const file of files) {
-        run(
-          db,
-          'UPDATE files SET message_id = ?, channel_id = ? WHERE id = ?',
-          messageId,
-          channelId,
-          file.id,
-        )
-      }
-      if (forumTopic) {
-        run(
-          db,
-          'INSERT INTO forum_reply_meta (message_id, topic_id, quote_message_id, created_at) VALUES (?, ?, ?, ?)',
-          messageId,
-          forumTopic.id,
-          quoteMessageId,
-          now,
-        )
-        run(db, 'UPDATE forum_topics SET last_activity_at = ? WHERE id = ?', now, forumTopic.id)
-        run(
-          db,
-          `INSERT OR IGNORE INTO forum_subscriptions (topic_id, user_id, mode, updated_at)
-           VALUES (?, ?, 'subscribed', ?)`,
-          forumTopic.id,
-          user.id,
-          now,
-        )
-      }
-      run(
-        db,
-        `UPDATE channel_members SET last_read_seq = ?
-         WHERE channel_id = ? AND user_id = ? AND last_read_seq < ?`,
-        seq,
-        channelId,
-        user.id,
-        seq,
-      )
+    const { message } = createMessage(db, hub, agents, {
+      channelId,
+      user,
+      content: input.content,
+      clientMsgId: input.clientMsgId,
+      parentId: input.parentId,
+      fileIds: input.fileIds,
+      quoteMessageId: input.quoteMessageId,
+      embed: input.embed,
     })
-
-    const row = get<MessageRow>(db, 'SELECT * FROM messages WHERE id = ?', messageId)
-    if (!row) throw new HttpError(500, 'No se pudo guardar el mensaje.')
-    const message = serializeMessage(db, row, user.id)
-    hub.emitToChannel(channelId, { type: 'message.created', message })
-    if (forumTopic) hub.emitToChannel(channelId, { type: 'forum.refresh', channelId })
-    try {
-      agents.onHumanMessage({ channel, message })
-    } catch (error) {
-      request.log.error(error)
-    }
     reply.code(201)
     return message
   })

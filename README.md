@@ -34,13 +34,17 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 - Puente ACP por WebSocket (`/acp`) en el servidor y paquete `@nexo/acp` para conectar agentes locales por stdio desde otro proceso u otra máquina, con adaptadores listos para Claude Code, Codex y un agente de demostración local gratuito.
 - Herramientas y control de agentes: llamadas visibles en el canal, aprobaciones humanas con botones cuando el agente pide permiso, botón **Detener turno**, panel **Agentes** con presencia, aprobaciones y auditoría, y rotación de tokens.
 - Control y seguridad de agentes: límites por agente (turnos por hora y por día, tokens y coste diario si el adaptador informa uso, tiempo máximo por turno) con aviso en el canal y en el panel **Agentes**; modo de prueba que simula acciones con efecto sin ejecutarlas; políticas de aprobación por agente y canal; defensa ante instrucciones maliciosas en mensajes, historial, archivos y nombres; bloqueo de menciones cruzadas entre agentes; todo auditado.
+- Notas colaborativas (Canvas) por canal, tema de foro y DM: documento por bloques (títulos, párrafos, listas, casillas, código, citas, enlaces, tablas simples e imágenes), panel lateral, edición concurrente con merge de tres vías por WebSocket, cursores y presencia, historial de versiones con ver y restaurar.
+- Listas por canal: columnas configurables (texto, persona, fecha, estado, etiqueta), plantillas (en blanco, tareas, proyecto, reunión), asignación de filas, filtro, orden, comentarios y vencimiento por fila; vista de lista o nota insertada en un mensaje.
+- Mensajes programados y recordatorios: envío a una hora concreta, recordatorio sobre un mensaje, panel propio y cancelación.
+- Enlaces internos con tarjeta: al pegar `/notes/:id`, `/lists/:id` o `/forum/topics/:id` en el chat se muestra una tarjeta con título y contexto; también se puede insertar una nota o lista como vista previa.
 - Interfaz adaptable: en móvil la conversación ocupa el ancho, la navegación es un cajón lateral y los paneles se abren a pantalla completa.
 - Listas largas con pintado diferido (`content-visibility`), paneles pesados con carga perezosa y componentes de mensaje memoizados.
 - Diseño propio con Manrope y Newsreader, sin recursos de Slack.
 
 ## Lo que todavía no está
 
-Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: Huddles y vídeo, Clips, Canvas, Listas, workflows, SDK y MCP para agentes, SSO/SCIM, auditoría general (los foros y los agentes ya tienen la suya) y retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
+Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: Huddles y vídeo, Clips, workflows, SDK y MCP para agentes, SSO/SCIM, auditoría general (los foros y los agentes ya tienen la suya) y retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. Canvas y Listas ya tienen una primera versión propia; faltan automatizaciones de listas y edición colaborativa con Yjs/TipTap si la carga lo pide. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
 
 ## Empezar
 
@@ -194,6 +198,24 @@ Un canal de tipo **foro** organiza las conversaciones en temas con título y eti
 
 Los temas y respuestas se guardan como mensajes normales (raíz y respuestas con `parent_id`) más metadatos de foro; por eso conservan edición, reacciones, archivos, menciones, búsqueda y el puente ACP. La API y el modelo están en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Notas, listas, programados y enlaces
+
+Cada canal, tema de foro y DM puede tener una **nota** compartida. Ábrela con el botón de nota de la cabecera (o crea una desde el panel **Notas**): se edita por bloques con títulos, párrafos, listas, casillas, código, citas, enlaces, tablas simples e imágenes. Varias personas pueden editarla a la vez: los cambios de texto se combinan con merge de tres vías en el servidor y se difunden por WebSocket; verás quién está mirando o escribiendo y su cursor. **Guardar versión** crea una instantánea e **Historial** permite ver y restaurar versiones anteriores (restaurar crea una versión nueva).
+
+Las **listas** viven en un canal: pulsa el icono de listas de la cabecera, crea una desde cero o con plantilla (Tareas, Proyecto, Reunión), añade columnas de texto, persona, fecha, estado o etiqueta, asigna filas, filtra, ordena y abre comentarios o vencimiento por fila. Desde el compositor puedes insertar una vista de nota o de lista en un mensaje.
+
+Programa un mensaje con el reloj del compositor o ponte un recordatorio desde el menú de un mensaje (**Recordarme**). Ambos aparecen en **Programados** (barra lateral) y se pueden cancelar. Al pegar un enlace interno `/notes/:id`, `/lists/:id` o `/forum/topics/:id` en un mensaje, el chat muestra una tarjeta con su vista previa.
+
+Pruebas del hito:
+
+```bash
+pnpm --filter @nexo/server test -- notes.test.ts lists.test.ts scheduled.test.ts
+pnpm --filter @nexo/web test -- notes.test.ts lists.test.ts schedule.test.ts app-links.test.ts
+pnpm build && pnpm perf   # incluye notas, listas, programados y recordatorios
+```
+
+Capturas revisadas en escritorio (1280×720) y móvil (390×720): [chat con tarjetas](docs/screenshots/notas-chat-escritorio.png), [nota con presencia](docs/screenshots/notas-panel-escritorio.png), [historial](docs/screenshots/notas-historial-escritorio.png), [lista](docs/screenshots/listas-escritorio.png), [programados](docs/screenshots/programados-escritorio.png), [recordatorios](docs/screenshots/recordatorios-escritorio.png), [nota móvil](docs/screenshots/notas-panel-movil.png), [lista móvil](docs/screenshots/listas-movil.png) y [programados móvil](docs/screenshots/programados-movil.png).
+
 ## Stack
 
 | Capa        | Tecnología                                           |
@@ -249,7 +271,7 @@ docs/            Plan, paridad, arquitectura, agentes y decisiones
 
 ## Rendimiento y presupuestos
 
-`pnpm check` ejecuta tres comprobaciones automáticas después del build:
+`pnpm check` ejecuta tres comprobaciones automáticas después del build (el presupuesto del bundle, las latencias locales del servidor y las de agentes):
 
 - **Presupuesto del bundle** (`scripts/check-bundle.mjs`): falla si el JavaScript o el CSS comprimidos con gzip superan su límite.
 - **Objetivos locales** (`scripts/perf-check.mjs`): arranca el servidor compilado con una base SQLite temporal, ejecuta un flujo real y falla si el p95 supera el objetivo indicado.
@@ -259,18 +281,27 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 
 | Medida                                      | Resultado                           | Presupuesto |
 | ------------------------------------------- | ----------------------------------- | ----------- |
-| Bundle JS (gzip)                            | 130,78 KB (sin comprimir 441,20 KB) | 135 KB      |
-| Bundle CSS (gzip)                           | 25,25 KB (sin comprimir 124,57 KB)  | 26 KB       |
-| JS + CSS (gzip)                             | 156,03 KB                           | 161 KB      |
-| Acuse del servidor al enviar (p95, n=40)    | 1,29 ms                             | < 200 ms    |
-| Carga de mensajes del canal (p95, n=20)     | 3,85 ms                             | < 150 ms    |
-| Búsqueda local (p95, n=10)                  | 5,04 ms                             | < 300 ms    |
-| Bandeja de actividad (p95, n=10)            | 2,18 ms                             | < 300 ms    |
-| Carga inicial o bootstrap (p95, n=10)       | 2,13 ms                             | < 2 s       |
-| Listado de temas del foro (p95, n=25)       | 8,19 ms                             | < 200 ms    |
-| Búsqueda dentro del foro (p95, n=12)        | 1,39 ms                             | < 300 ms    |
-| Carga de un tema con respuestas (p95, n=20) | 1,73 ms                             | < 150 ms    |
-| Acuse al responder en un tema (p95, n=12)   | 4,01 ms                             | < 200 ms    |
+| Bundle JS (gzip)                            | 151,79 KB (sin comprimir 514,11 KB) | 155 KB      |
+| Bundle CSS (gzip)                           | 28,62 KB (sin comprimir 147,89 KB)  | 30 KB       |
+| JS + CSS (gzip)                             | 180,40 KB                           | 185 KB      |
+| Acuse del servidor al enviar (p95, n=40)    | 1,23 ms                             | < 200 ms    |
+| Carga de mensajes del canal (p95, n=20)     | 3,90 ms                             | < 150 ms    |
+| Búsqueda local (p95, n=10)                  | 11,20 ms                            | < 300 ms    |
+| Bandeja de actividad (p95, n=10)            | 1,94 ms                             | < 300 ms    |
+| Carga inicial o bootstrap (p95, n=10)       | 2,40 ms                             | < 2 s       |
+| Listado de temas del foro (p95, n=25)       | 2,37 ms                             | < 200 ms    |
+| Búsqueda dentro del foro (p95, n=12)        | 1,47 ms                             | < 300 ms    |
+| Carga de un tema con respuestas (p95, n=20) | 1,76 ms                             | < 150 ms    |
+| Acuse al responder en un tema (p95, n=12)   | 3,52 ms                             | < 200 ms    |
+| Guardar documento de nota (p95, n=20)       | 1,47 ms                             | < 200 ms    |
+| Cargar nota (p95, n=20)                     | 0,68 ms                             | < 150 ms    |
+| Cargar lista con filas (p95, n=20)          | 0,81 ms                             | < 150 ms    |
+| Actualizar fila de lista (p95, n=20)        | 1,42 ms                             | < 200 ms    |
+| Assets del compositor (p95, n=20)           | 0,74 ms                             | < 150 ms    |
+| Programar mensaje (p95, n=10)               | 1,23 ms                             | < 200 ms    |
+| Crear recordatorio (p95, n=10)              | 1,04 ms                             | < 200 ms    |
+
+El presupuesto del bundle subió de 135/26/161 KB a 155/30/185 KB en el hito de notas y listas. Los paneles nuevos se cargan con `React.lazy` (`NotePanel` 7,24 KB gzip, `ListsPanel` 5,18 KB, `ScheduledPanel` 2,00 KB y `RemindModal` 1,17 KB); el trozo principal queda en 120,93 KB gzip, por debajo del límite anterior de 135 KB. El total incluye los trozos perezosos y crece ~21 KB de JS y ~3,4 KB de CSS por las funciones nuevas; el margen es de ~3,2 KB JS, ~1,4 KB CSS y ~4,6 KB total. La justificación completa está en [docs/PLAN.md](docs/PLAN.md).
 
 Medidas de interfaz en Chromium local con `window.__nexoPerf.summary()` (escritorio 1360×860, build de producción y pocos mensajes):
 
@@ -290,17 +321,17 @@ App de escritorio medida en Windows con el servidor local en marcha (pantalla de
 
 Agentes ACP medidos con el servidor compilado, el puente WebSocket real y el agente de demostración por stdio en loopback (`pnpm perf:agents`):
 
-| Medida                                                      | Resultado   | Presupuesto |
-| ----------------------------------------------------------- | ----------- | ----------- |
-| Acuse HTTP del mensaje (p95, n=13)                          | 11,61 ms    | < 200 ms    |
-| Envío → «escribiendo…» (p95, n=4)                           | 6,36 ms     | < 300 ms    |
-| Envío → primer texto en streaming (p95, n=4)                | 173,82 ms   | < 300 ms    |
-| Envío → respuesta completa del resumen (p95, n=4)           | 1.020,57 ms | < 3 s       |
-| Envío → solicitud de aprobación (p95, n=3)                  | 5,26 ms     | < 300 ms    |
-| Decisión humana → siguiente texto (p95, n=3)                | 4,61 ms     | < 500 ms    |
-| Detener turno → turno cancelado (p95, n=3)                  | 1,94 ms     | < 600 ms    |
-| Envío → aviso de límite alcanzado (p95, n=1)                | 11,64 ms    | < 500 ms    |
-| Conexión del agente (puente + ACP, una muestra)             | 134 ms      | —           |
+| Medida                                            | Resultado   | Presupuesto |
+| ------------------------------------------------- | ----------- | ----------- |
+| Acuse HTTP del mensaje (p95, n=13)                | 11,61 ms    | < 200 ms    |
+| Envío → «escribiendo…» (p95, n=4)                 | 6,36 ms     | < 300 ms    |
+| Envío → primer texto en streaming (p95, n=4)      | 173,82 ms   | < 300 ms    |
+| Envío → respuesta completa del resumen (p95, n=4) | 1.020,57 ms | < 3 s       |
+| Envío → solicitud de aprobación (p95, n=3)        | 5,26 ms     | < 300 ms    |
+| Decisión humana → siguiente texto (p95, n=3)      | 4,61 ms     | < 500 ms    |
+| Detener turno → turno cancelado (p95, n=3)        | 1,94 ms     | < 600 ms    |
+| Envío → aviso de límite alcanzado (p95, n=1)      | 11,64 ms    | < 500 ms    |
+| Conexión del agente (puente + ACP, una muestra)   | 134 ms      | —           |
 
 La latencia del primer texto incluye la pausa intencionada del agente demo para simular que «piensa»; no incluye modelos externos como Claude o Codex. Son mediciones locales con pocos datos; no equivalen a las metas de 10.000 usuarios concurrentes de la fase 9. Para repetirlas: `pnpm build && pnpm perf` para el servidor, `pnpm build && pnpm perf:agents` para agentes, y en la app abierta ejecuta `window.__nexoPerf.summary()` en la consola del navegador.
 

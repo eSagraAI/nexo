@@ -1,5 +1,6 @@
 import type { Attachment, Message, User, WorkspaceMember } from '@nexo/shared'
 import {
+  Bell,
   Bookmark,
   BookmarkCheck,
   Bot,
@@ -29,10 +30,12 @@ import {
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
+import type { AppLinkType } from '../lib/app-links'
 import { cn, formatBytes, messagesMentionUser } from '../lib/format'
 import { RichText } from '../lib/rich-text'
 import { formatFullDate, formatRelativeShort, formatTime } from '../lib/time'
 import { Avatar } from './Avatar'
+import { ChatEmbeds } from './ChatEmbeds'
 import { EmojiPicker } from './EmojiPicker'
 
 const INLINE_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
@@ -52,6 +55,8 @@ interface MessageItemProps {
   onDelete: (message: Message) => void
   onPin: (message: Message) => void
   onSave: (message: Message) => void
+  onRemind?: (message: Message) => void
+  onOpenAppLink?: (type: AppLinkType, id: string) => void
   onToast: (message: string, tone?: 'success' | 'error' | 'info') => void
 }
 
@@ -113,6 +118,8 @@ export const MessageItem = memo(function MessageItem({
   onDelete,
   onPin,
   onSave,
+  onRemind,
+  onOpenAppLink,
   onToast,
 }: MessageItemProps) {
   const [emojiOpen, setEmojiOpen] = useState(false)
@@ -267,6 +274,19 @@ export const MessageItem = memo(function MessageItem({
         )}
         {message.saved ? 'Quitar de guardados' : 'Guardar mensaje'}
       </button>
+      {onRemind && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            closeMenu()
+            onRemind(message)
+          }}
+        >
+          <Bell size={15} aria-hidden="true" />
+          Recordarme este mensaje
+        </button>
+      )}
       {isOwner && (
         <button type="button" role="menuitem" onClick={beginEdit}>
           <Pencil size={15} aria-hidden="true" />
@@ -412,6 +432,7 @@ export const MessageItem = memo(function MessageItem({
               </div>
             )}
             <AttachmentList attachments={message.attachments} />
+            <ChatEmbeds message={message} members={members} onOpenAppLink={onOpenAppLink} />
             {grouped && (message.editedAt || message.pinned || message.saved) && (
               <div className="msg-inline-meta">
                 {message.editedAt && <span className="msg-edited">editado</span>}

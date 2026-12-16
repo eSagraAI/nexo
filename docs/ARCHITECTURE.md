@@ -26,8 +26,8 @@ En esta etapa el servidor sirve el cliente compilado y la API desde el mismo ori
 
 Contratos que comparten servidor y cliente:
 
-- DTO de usuario, espacio, canal, mensaje, archivo, reacción, búsqueda y foros (temas, respuestas, permisos y auditoría).
-- Eventos de WebSocket del servidor y del cliente.
+- DTO de usuario, espacio, canal, mensaje, archivo, reacción, búsqueda, foros (temas, respuestas, permisos y auditoría), notas (bloques, operaciones, presencia y versiones), listas (columnas, filas, celdas, comentarios y plantillas), mensajes programados, recordatorios y tarjetas de enlace (`LinkPreview`, `MessageEmbed`).
+- Eventos de WebSocket del servidor y del cliente, incluidos `note.join/leave/op/presence/sync/replaced/version`, `lists.refresh`, `scheduled.refresh` y `reminder.due`.
 - Límites: 4.000 caracteres por mensaje, 10 MB por archivo, 5 archivos por mensaje.
 - Emojis permitidos y reacciones rápidas.
 
@@ -55,9 +55,13 @@ Agente ACP de demostración local, determinista y sin red. Interpreta el prompt 
 - `security.ts`: `scrypt`, sesiones, cookies y colores de avatar.
 - `store.ts`: consultas, serialización, no leídos, hilos, búsqueda y bootstrap.
 - `forums.ts`: temas, respuestas, permisos de foro, suscripciones, moderación, auditoría y serialización.
+- `notes.ts`, `notes-collab.ts`: notas por ámbito (canal o tema), bloques, versiones, merge de texto de tres vías, operaciones y presencia por WebSocket.
+- `lists.ts`: listas por canal, plantillas, columnas, filas, celdas, filtros, orden y comentarios por fila.
+- `scheduled.ts`: mensajes programados y recordatorios, ticker del servidor y entrega reutilizando `createMessage`.
+- `embeds.ts`, `message-service.ts`: creación de mensajes con adjuntos, citas y embeds; extracción y resolución de tarjetas de enlaces internos.
 - `workspace-service.ts`: creación de espacios, canales y DMs.
-- `realtime.ts`: hub de WebSocket, presencia y escritura.
-- `routes/*`: auth, espacios, canales, mensajes, archivos, búsqueda, foros y agentes.
+- `realtime.ts`: hub de WebSocket, presencia y escritura, con hooks para notas.
+- `routes/*`: auth, espacios, canales, mensajes, archivos, búsqueda, foros, agentes, notas, listas y programados/recordatorios.
 - `agents/*`: tokens de agente, repositorio SQLite (límites, uso y reglas), `security.ts` (detección y neutralización de inyección y menciones cruzadas), `context.ts` (prompt marcado como contenido no confiable), `manager.ts` (`AgentManager`: turnos, cola, límites, timeout, modo de prueba, políticas de aprobación, auditoría) y `routes/agents.ts`.
 - `app.ts`: plugins, cabeceras, límites, estáticos, ruta WebSocket `/acp` y manejo de errores.
 - `index.ts`: arranque y cierre ordenado.
@@ -66,11 +70,11 @@ Agente ACP de demostración local, determinista y sin red. Interpreta el prompt 
 
 - `App.tsx`: estado global, bootstrap, caché por canal, envío optimista, WebSocket y modales.
 - `hooks/useRealtime.ts`: conexión, reconexión y eventos.
-- `components/*`: rail, sidebar, chat, mensajes, compositor, paneles, modales, paleta, foros (`ForumView`, carga perezosa) y componentes de agentes (`AgentStream`, `AgentModal`, `AgentsPanel`, `AgentSettingsModal` con carga perezosa).
-- `styles/*`: tokens, base, autenticación, aplicación, `redesign.css` y overlays.
-- `lib/*`: formato, fechas, texto enriquecido, `agents.ts` (etiquetas y avisos de límite) y pruebas.
+- `components/*`: rail, sidebar, chat, mensajes, compositor, paneles, modales, paleta, foros (`ForumView`, carga perezosa), componentes de agentes (`AgentStream`, `AgentModal`, `AgentsPanel`, `AgentSettingsModal` con carga perezosa), notas (`NotePanel`), listas (`ListsPanel`), programados (`ScheduledPanel`, `RemindModal`) y tarjetas de enlace (`ChatEmbeds`), todos los paneles nuevos con carga perezosa.
+- `styles/*`: tokens, base, autenticación, aplicación, `redesign.css`, `features.css` y overlays.
+- `lib/*`: formato, fechas, texto enriquecido, `agents.ts`, `notes.ts` (merge y operaciones), `lists.ts`, `schedule.ts`, `app-links.ts`, `realtime-bus.ts` y pruebas.
 
-No hay router: la ruta `/invite/:code` se lee al arrancar y el resto es estado en memoria.
+No hay router de terceros: se leen `/invite/:code` y las rutas SPA `/notes/:id`, `/lists/:id` y `/forum/topics/:id` (o las query `?note=`, `?list=`, `?topic=`) al arrancar; al cerrar un panel se restaura `/?c=...` con `history.pushState`. El resto del estado vive en memoria.
 
 ## 3. Datos
 
@@ -89,13 +93,22 @@ SQLite en modo WAL. Las migraciones son secuencias SQL versionadas con `PRAGMA u
 | `workspace_members`    | Rol y fecha de entrada                                                                                                                                                                                 |
 | `channels`             | Canal público, privado o DM; `last_seq`, `channel_type` (`chat`/`forum`) y `post_permission` (`everyone`/`moderators`)                                                                                 |
 | `channel_members`      | Rol, `last_read_seq` y fecha de entrada                                                                                                                                                                |
-| `messages`             | Contenido, autor, `parent_id`, `seq`, `client_msg_id`, edición y borrado                                                                                                                               |
+| `messages`             | Contenido, autor, `parent_id`, `seq`, `client_msg_id`, edición, borrado y `embed_type`/`embed_id` para vistas de nota o lista                                                                          |
 | `reactions`            | Emoji por mensaje y usuario                                                                                                                                                                            |
 | `files`                | Metadatos, nombre, MIME, tamaño y clave local                                                                                                                                                          |
 | `forum_topics`         | Tema de foro: título, estado, etiquetas JSON, mensaje raíz, solución, respuesta fijada y última actividad                                                                                              |
 | `forum_reply_meta`     | Relación respuesta → tema y cita (`quote_message_id`)                                                                                                                                                  |
 | `forum_subscriptions`  | Suscripción o silencio de una persona en un tema                                                                                                                                                       |
 | `forum_audit`          | Registro de acciones de foro: canal, tema, actor, tipo y resumen                                                                                                                                       |
+| `notes`                | Nota por ámbito (`channel` o `topic`), título, documento JSON de bloques, versión y autor                                                                                                              |
+| `note_versions`        | Instantáneas de nota: versión, título, documento, autor y fecha                                                                                                                                        |
+| `lists`                | Lista por canal: título, descripción, plantilla y creador                                                                                                                                              |
+| `list_columns`         | Columnas configurables (`text`, `person`, `date`, `status`, `tag`), opciones JSON y posición                                                                                                           |
+| `list_rows`            | Filas de lista: posición, vencimiento, creador y fechas                                                                                                                                                |
+| `list_cells`           | Valor de cada celda por fila y columna                                                                                                                                                                 |
+| `list_row_comments`    | Comentarios por fila con autor y fecha                                                                                                                                                                 |
+| `scheduled_messages`   | Mensajes programados: canal, contenido, `parent_id`, `embed_type`/`embed_id`, hora, estado y error                                                                                                     |
+| `reminders`            | Recordatorios por persona y mensaje: hora, estado y fechas                                                                                                                                             |
 
 Decisiones importantes:
 
@@ -108,6 +121,7 @@ Decisiones importantes:
 - El borrado del mensaje raíz de un tema delega en `deleteForumTopic` y borra el tema completo. Mover un tema cambia `channel_id` y reasigna `seq` en el canal destino, con auditoría en origen y destino.
 - Los moderadores de un foro son `owner`/`admin` del espacio o el creador del canal. Publicar requiere permiso (`everyone` o `moderators`); cerrar, reabrir, mover y cambiar ajustes es solo de moderadores; aceptar solución/fijar respuesta es del autor del tema o un moderador; borrar un tema, del autor o un moderador.
 - La migración v5 añade el control de agentes: `test_mode` y límites en `agents`, columnas de uso en `agent_turns`, `simulated` en `agent_approvals` y la tabla `agent_approval_rules` (canal vacío = todos los canales, `UNIQUE` por agente, canal y herramienta). Las ventanas de uso son móviles (1 hora y 24 horas) y se calculan con `created_at` de `agent_turns`.
+- La migración v6 añade notas, versiones, listas, columnas, filas, celdas, comentarios de fila, mensajes programados y recordatorios, además de `embed_type`/`embed_id` en `messages` y `scheduled_messages`. Las notas se guardan como JSON `{ blocks: [...] }`; la edición concurrente aplica merge de texto de tres vías (`baseText`, texto actual y entrante) por bloque y emite la operación canónica por WebSocket. Las versiones se crean a mano o tras ~700 ms de inactividad; restaurar crea una versión nueva y emite `note.replaced`. Los programados y recordatorios se procesan con un ticker del servidor (`schedulerIntervalMs`, 1 s por defecto) y la entrega reutiliza `createMessage`. Los enlaces internos se resuelven en el servidor con permisos del visor y se guardan como `linkPreviews`/`embed` en el mensaje.
 
 ## 4. Autenticación y sesiones
 
@@ -264,6 +278,8 @@ La caché permite cambiar de canal sin volver a pedir todo. Al abrir un canal se
 
 En canales de tipo foro, `App.tsx` renderiza `ForumView` (carga perezosa) con estado propio: lista de temas, filtros, orden, búsqueda, tema abierto, respuesta citada, edición/movimiento y modal de ajustes con auditoría. La vista se refresca cuando llega `forum.refresh` o un evento `message.*` del foro activo; los turnos de agente del canal se pasan completos para poder mostrar streaming dentro de cada tema. La búsqueda, la actividad y los guardados abren el tema correspondiente con `forumTopicForMessage`.
 
+Los paneles de **nota**, **listas** y **programados** se cargan con `React.lazy` y se abren desde la cabecera del canal, el tema de foro o la barra lateral. `App.tsx` mantiene el estado del panel, la ruta SPA (`/notes/:id`, `/lists/:id`, `/forum/topics/:id`) y el enrutado de clics en enlaces internos; `lib/realtime-bus.ts` comparte el WebSocket entre `App` y `NotePanel` para unir/abandonar notas, enviar operaciones y presencia y recibir `note.*`. `NotePanel` pinta cursores remotos con un espejo del textarea y muestra quién mira o escribe; `ListsPanel` abre el editor en un modal ancho con filtro/orden en servidor; `ScheduledPanel` tiene pestañas de mensajes y recordatorios; `RemindModal` crea recordatorios rápidos o con fecha concreta.
+
 ## 9. Seguridad
 
 - Cookies `HttpOnly` y `SameSite=Lax`; no hay token en `localStorage`.
@@ -277,6 +293,7 @@ En canales de tipo foro, `App.tsx` renderiza `ForumView` (carga perezosa) con es
 - Aprobaciones humanas para permisos ACP, decisiones restringidas a miembros del canal, políticas por agente/canal y auditoría en `agent_audit`.
 - Control de agentes: límites de turnos, tokens, coste y tiempo por turno; modo de prueba que impide ejecutar herramientas con efecto que pidan permiso; marcado y neutralización de contenido no confiable y bloqueo de menciones cruzadas entre agentes, con auditoría de cada hallazgo.
 - Permisos de foro comprobados en cada ruta: lectura solo para miembros del canal, publicación según `post_permission`, moderación solo para `owner`/`admin`/creador del canal y auditoría de cada acción en `forum_audit`.
+- Notas, listas y tarjetas de enlace comprueban pertenencia al canal del visor; las operaciones de nota y la presencia se validan por WebSocket; programados y recordatorios solo son visibles y cancelables por su autor; borrar una lista requiere ser su creador o `owner`/`admin`.
 
 Riesgos pendientes: sin CSRF token explícito (se apoya en `SameSite=Lax` y JSON), sin verificación de correo, sin auditoría general fuera de foros y agentes, sin antivirus y sin cifrado en reposo. La defensa ante inyección se basa en patrones y marcado de contexto, no es una garantía; el modo de prueba no es una sandbox y no cubre acciones que un adaptador ejecute sin pedir permiso. Los topes de tokens y coste solo funcionan si el adaptador informa uso.
 
@@ -290,6 +307,7 @@ Riesgos pendientes: sin CSRF token explícito (se apoya en `SameSite=Lax` y JSON
 - Búsqueda con `LIKE` y límite de 40 resultados; se mide `tookMs`.
 - Fuentes locales, sin peticiones a terceros.
 - CSS propio, sin framework de componentes.
+- Paneles nuevos (`NotePanel`, `ListsPanel`, `ScheduledPanel`, `RemindModal`) con carga perezosa; presupuesto del bundle revisado a 155/30/185 KB gzip con justificación en `docs/PLAN.md`.
 
 ## 11. Camino de escala
 
@@ -301,7 +319,7 @@ Cuando las pruebas de carga lo pidan:
 4. Indexar búsqueda en OpenSearch con filtros de permisos.
 5. Separar gateway WebSocket y workers.
 6. Añadir LiveKit + coturn para voz y vídeo.
-7. Usar Yjs + TipTap para Canvas.
+7. Migrar Canvas a Yjs + TipTap si la edición colaborativa necesita más precisión que el merge de texto por bloque actual.
 8. Añadir una cola persistente para workflows.
 9. Desplegar con Kubernetes/Helm y copias con recuperación a un punto en el tiempo.
 
@@ -313,14 +331,22 @@ La API y los eventos deben versionarse antes de separar servicios.
 - `apps/server/test/agents.test.ts`: identidad y tokens de agentes, permisos por canal, streaming, historial, aprobaciones, cancelación, cola, desconexión y reconexión; límites por hora/día, tokens, coste y timeout; modo de prueba con y sin aprobación simulada; políticas por canal y herramienta; inyección en mensaje, historial y archivo; bloqueo de mención cruzada.
 - `apps/server/test/agent-security.test.ts`: patrones de inyección ES/EN, neutralización, delimitadores falsos, etiquetas y detección de menciones cruzadas.
 - `apps/server/test/forums.test.ts`: listado/filtros/búsqueda y foros privados; respuestas con citas, reacciones, edición, adjuntos, solución, fijado, suscripción y cierre/reapertura; permisos, movimiento, borrado y auditoría; agentes respondiendo en temas con streaming y aprobaciones.
+- `apps/server/test/notes.test.ts`: nota por canal y tema, edición concurrente con dos usuarios reales por WebSocket, presencia y cursores, versiones y restauración, permisos y tarjetas de enlace.
+- `apps/server/test/lists.test.ts`: plantillas, columnas, filas, asignación, filtro, orden, comentarios, vencimiento, permisos y embeds.
+- `apps/server/test/scheduled.test.ts`: programados (entrega, cancelación, fallo), recordatorios (entrega y cancelación) y eventos en directo.
+- `apps/server/test/support.ts`: utilidades de integración con servidor real y clientes WebSocket.
 - `packages/acp/test/*`: peer, cliente y agente en memoria, framing, puente WS↔stdio con un agente fixture, token rechazado y caída del agente.
 - `apps/demo-agent/test/*`: intenciones, extracción de notas y resumen del agente demo.
 - `apps/web/src/lib/format.test.ts`: formato, menciones, texto enriquecido y fechas.
 - `apps/web/src/lib/forum.test.ts`: etiquetas, moderadores, filtros de consulta y utilidades del foro.
 - `apps/web/src/lib/agents.test.ts`: formato de avisos de límite y uso de agentes.
+- `apps/web/src/lib/notes.test.ts`: merge de texto, convergencia de dos clientes y operaciones de bloques.
+- `apps/web/src/lib/lists.test.ts`: opciones, fechas, vencimiento, valores de celda, orden local y query.
+- `apps/web/src/lib/schedule.test.ts`: fechas locales, opciones rápidas y etiquetas de estado.
+- `apps/web/src/lib/app-links.test.ts`: parseo de rutas y query de enlaces internos.
 - `pnpm typecheck`: tipos en todo el monorepo.
 - `pnpm build`: compilación de shared, acp, demo-agent, servidor y cliente.
-- `pnpm perf` y `pnpm perf:agents`: medición de latencias del servidor (incluidos listado, búsqueda, detalle y respuesta de foros) y de agentes por ACP.
+- `pnpm perf` y `pnpm perf:agents`: medición de latencias del servidor (incluidos foros, notas, listas, programados y recordatorios) y de agentes por ACP.
 - CI ejecuta `pnpm check` en cada push y pull request.
 
 ## 13. Decisiones relacionadas

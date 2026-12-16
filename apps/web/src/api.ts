@@ -10,6 +10,7 @@ import type {
   AuthResponse,
   BootstrapResponse,
   ChannelApprovalsResponse,
+  ChannelAssets,
   ChannelMessagesResponse,
   ChannelSummary,
   ChannelType,
@@ -21,10 +22,19 @@ import type {
   ForumTopicState,
   ForumTopicsResponse,
   InviteInfo,
+  ListDetail,
+  ListRowComment,
+  ListsResponse,
   MeResponse,
   Message,
+  Note,
+  NoteScopeType,
+  NoteVersion,
+  NoteVersionSummary,
   PinnedMessagesResponse,
+  Reminder,
   SavedMessagesResponse,
+  ScheduledMessage,
   SearchResponse,
   ThreadResponse,
   User,
@@ -161,6 +171,7 @@ export const api = {
       parentId?: string
       fileIds?: string[]
       quoteMessageId?: string
+      embed?: { type: 'note' | 'list'; id: string } | null
     },
   ) => request<Message>(`/channels/${channelId}/messages`, { method: 'POST', body: input }),
   editMessage: (messageId: string, content: string) =>
@@ -303,6 +314,95 @@ export const api = {
     request<{ ok: true }>(`/agent-turns/${encodeURIComponent(turnId)}/cancel`, {
       method: 'POST',
     }),
+  channelAssets: (channelId: string, topicId?: string | null) => {
+    const search = new URLSearchParams()
+    if (topicId) search.set('topicId', topicId)
+    const suffix = search.size > 0 ? `?${search.toString()}` : ''
+    return request<ChannelAssets>(`/channels/${channelId}/assets${suffix}`)
+  },
+
+  noteForScope: (scopeType: NoteScopeType, scopeId: string) => {
+    const search = new URLSearchParams({ scopeType, scopeId })
+    return request<{ note: Note | null }>(`/notes?${search.toString()}`)
+  },
+  createNote: (input: { scopeType: NoteScopeType; scopeId: string; title?: string }) =>
+    request<{ note: Note }>('/notes', { method: 'POST', body: input }),
+  note: (noteId: string) => request<Note>(`/notes/${noteId}`),
+  updateNote: (noteId: string, input: { title?: string; document?: unknown }) =>
+    request<Note>(`/notes/${noteId}`, { method: 'PATCH', body: input }),
+  noteVersions: (noteId: string) =>
+    request<{ versions: NoteVersionSummary[] }>(`/notes/${noteId}/versions`),
+  noteVersion: (noteId: string, version: number) =>
+    request<NoteVersion>(`/notes/${noteId}/versions/${version}`),
+  saveNoteVersion: (noteId: string) =>
+    request<{ version: NoteVersionSummary }>(`/notes/${noteId}/versions`, { method: 'POST' }),
+  restoreNoteVersion: (noteId: string, version: number) =>
+    request<Note>(`/notes/${noteId}/restore`, { method: 'POST', body: { version } }),
+
+  channelLists: (channelId: string) => request<ListsResponse>(`/channels/${channelId}/lists`),
+  createList: (
+    channelId: string,
+    input: { title: string; description?: string; template?: string },
+  ) => request<ListDetail>(`/channels/${channelId}/lists`, { method: 'POST', body: input }),
+  list: (listId: string, params: { filter?: string; sort?: string; dir?: 'asc' | 'desc' } = {}) => {
+    const search = new URLSearchParams()
+    if (params.filter?.trim()) search.set('filter', params.filter.trim())
+    if (params.sort) search.set('sort', params.sort)
+    if (params.dir) search.set('dir', params.dir)
+    const suffix = search.size > 0 ? `?${search.toString()}` : ''
+    return request<ListDetail>(`/lists/${listId}${suffix}`)
+  },
+  updateList: (listId: string, input: { title?: string; description?: string }) =>
+    request<ListDetail>(`/lists/${listId}`, { method: 'PATCH', body: input }),
+  deleteList: (listId: string) => request<{ ok: true }>(`/lists/${listId}`, { method: 'DELETE' }),
+  addListColumn: (listId: string, input: { name: string; kind: string; options?: string[] }) =>
+    request<ListDetail>(`/lists/${listId}/columns`, { method: 'POST', body: input }),
+  updateListColumn: (
+    listId: string,
+    columnId: string,
+    input: { name?: string; options?: string[] },
+  ) =>
+    request<ListDetail>(`/lists/${listId}/columns/${columnId}`, { method: 'PATCH', body: input }),
+  deleteListColumn: (listId: string, columnId: string) =>
+    request<ListDetail>(`/lists/${listId}/columns/${columnId}`, { method: 'DELETE' }),
+  addListRow: (
+    listId: string,
+    input: { cells?: Record<string, string>; dueDate?: string | null },
+  ) => request<ListDetail>(`/lists/${listId}/rows`, { method: 'POST', body: input }),
+  updateListRow: (
+    listId: string,
+    rowId: string,
+    input: { cells?: Record<string, string>; dueDate?: string | null },
+  ) => request<ListDetail>(`/lists/${listId}/rows/${rowId}`, { method: 'PATCH', body: input }),
+  deleteListRow: (listId: string, rowId: string) =>
+    request<ListDetail>(`/lists/${listId}/rows/${rowId}`, { method: 'DELETE' }),
+  listRowComments: (listId: string, rowId: string) =>
+    request<{ comments: ListRowComment[] }>(`/lists/${listId}/rows/${rowId}/comments`),
+  addListRowComment: (listId: string, rowId: string, content: string) =>
+    request<ListRowComment>(`/lists/${listId}/rows/${rowId}/comments`, {
+      method: 'POST',
+      body: { content },
+    }),
+
+  scheduledMessages: (workspaceId: string) =>
+    request<{ scheduled: ScheduledMessage[] }>(
+      `/scheduled-messages?workspaceId=${encodeURIComponent(workspaceId)}`,
+    ),
+  createScheduledMessage: (input: {
+    channelId: string
+    content?: string
+    parentId?: string | null
+    scheduledFor: string
+    embed?: { type: 'note' | 'list'; id: string } | null
+  }) => request<ScheduledMessage>('/scheduled-messages', { method: 'POST', body: input }),
+  cancelScheduledMessage: (id: string) =>
+    request<ScheduledMessage>(`/scheduled-messages/${id}`, { method: 'DELETE' }),
+  reminders: (workspaceId: string) =>
+    request<{ reminders: Reminder[] }>(`/reminders?workspaceId=${encodeURIComponent(workspaceId)}`),
+  createReminder: (input: { messageId: string; remindAt: string }) =>
+    request<Reminder>('/reminders', { method: 'POST', body: input }),
+  cancelReminder: (id: string) => request<Reminder>(`/reminders/${id}`, { method: 'DELETE' }),
+
   markRead: (channelId: string, seq: number) =>
     request<{ lastReadSeq: number }>(`/channels/${channelId}/read`, {
       method: 'POST',

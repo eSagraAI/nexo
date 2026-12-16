@@ -1,5 +1,23 @@
-import { FILE_MAX_BYTES, MESSAGE_MAX_LENGTH, type WorkspaceMember } from '@nexo/shared'
-import { Bold, Braces, Code, Italic, LoaderCircle, Paperclip, Send, Smile, X } from 'lucide-react'
+import {
+  type ChannelAssets,
+  FILE_MAX_BYTES,
+  MESSAGE_MAX_LENGTH,
+  type WorkspaceMember,
+} from '@nexo/shared'
+import {
+  Bold,
+  Braces,
+  CalendarClock,
+  Code,
+  FileText,
+  Italic,
+  ListChecks,
+  LoaderCircle,
+  Paperclip,
+  Send,
+  Smile,
+  X,
+} from 'lucide-react'
 import {
   type ChangeEvent,
   type DragEvent,
@@ -10,12 +28,20 @@ import {
   useRef,
   useState,
 } from 'react'
+import { api } from '../api'
 import { cn, firstNameOf, formatBytes, normalizeText } from '../lib/format'
+import { defaultScheduleDate, fromDateTimeLocalValue, toDateTimeLocalValue } from '../lib/schedule'
 import { Avatar } from './Avatar'
 import { EmojiPicker } from './EmojiPicker'
 
 const MAX_FILES = 5
 const MENTION_PATTERN = /(?:^|\s)@([\p{L}\p{N}._-]*)$/u
+
+export interface ComposerEmbed {
+  type: 'note' | 'list'
+  id: string
+  title: string
+}
 
 interface ComposerProps {
   placeholder: string
@@ -24,7 +50,18 @@ interface ComposerProps {
   compact?: boolean
   members?: WorkspaceMember[]
   currentUserId?: string
-  onSend: (content: string, files: File[]) => Promise<boolean>
+  channelId?: string
+  topicId?: string | null
+  onSend: (
+    content: string,
+    files: File[],
+    embed?: { type: 'note' | 'list'; id: string } | null,
+  ) => Promise<boolean>
+  onSchedule?: (
+    content: string,
+    scheduledFor: string,
+    embed?: { type: 'note' | 'list'; id: string } | null,
+  ) => Promise<boolean>
   onTyping?: () => void
   onStopTyping?: () => void
 }
@@ -36,7 +73,10 @@ export function Composer({
   compact = false,
   members = [],
   currentUserId,
+  channelId,
+  topicId,
   onSend,
+  onSchedule,
   onTyping,
   onStopTyping,
 }: ComposerProps) {
@@ -55,6 +95,13 @@ export function Composer({
   const [error, setError] = useState<string | null>(null)
   const [mentionQuery, setMentionQuery] = useState<string | null>(null)
   const [mentionIndex, setMentionIndex] = useState(0)
+  const [embed, setEmbed] = useState<ComposerEmbed | null>(null)
+  const [embedOpen, setEmbedOpen] = useState(false)
+  const [assets, setAssets] = useState<ChannelAssets | null>(null)
+  const [assetsLoading, setAssetsLoading] = useState(false)
+  const [scheduleOpen, setScheduleOpen] = useState(false)
+  const [scheduleAt, setScheduleAt] = useState(() => defaultScheduleDate())
+  const [scheduling, setScheduling] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const lastTypingRef = useRef(0)
@@ -214,18 +261,73 @@ export function Composer({
     })
   }
 
+  const openEmbedPicker = async () => {
+    if (!channelId) return
+    setScheduleOpen(false)
+    const next = !embedOpen
+    setEmbedOpen(next)
+    if (!next) return
+    setAssetsLoading(true)
+    try {
+      const data = await api.channelAssets(channelId, topicId)
+      setAssets(data)
+    } catch {
+      setAssets(null)
+      setError('No se pudieron cargar las notas y listas del canal.')
+    } finally {
+      setAssetsLoading(false)
+    }
+  }
+
+  const submitSchedule = async () => {
+    if (!onSchedule || scheduling) return
+    const content = text.trim()
+    if (!content && !embed) {
+      setError('Escribe un mensaje o inserta una nota o lista para programarlo.')
+      return
+    }
+    const iso = fromDateTimeLocalValue(scheduleAt)
+    if (!iso) {
+      setError('Elige una fecha y hora válidas.')
+      return
+    }
+    if (new Date(iso).getTime() <= Date.now()) {
+      setError('La hora de envío debe estar en el futuro.')
+      return
+    }
+    setScheduling(true)
+    setError(null)
+    const ok = await onSchedule(content, iso, embed ? { type: embed.type, id: embed.id } : null)
+    setScheduling(false)
+    if (ok) {
+      setText('')
+      setFiles([])
+      setEmbed(null)
+      setScheduleOpen(false)
+      setScheduleAt(defaultScheduleDate())
+      onStopTyping?.()
+      try {
+        localStorage.removeItem(storageKey)
+      } catch {
+        // Sin acceso al almacenamiento local.
+      }
+    }
+  }
+
   const submit = async () => {
     if (sending) return
     const content = text.trim()
-    if (!content && files.length === 0) return
+    if (!content && files.length === 0 && !embed) return
     setSending(true)
     setError(null)
     setMentionQuery(null)
-    const ok = await onSend(content, files)
+    const ok = await onSend(content, files, embed ? { type: embed.type, id: embed.id } : null)
     setSending(false)
     if (ok) {
       setText('')
       setFiles([])
+      setEmbed(null)
+      setEmbedOpen(false)
       onStopTyping?.()
       try {
         localStorage.removeItem(storageKey)
@@ -306,7 +408,9 @@ export function Composer({
     if (event.dataTransfer.files.length > 0) addFiles(event.dataTransfer.files)
   }
 
-  const canSend = (text.trim().length > 0 || files.length > 0) && !sending
+  const canSend = (text.trim().length > 0 || files.length > 0 || Boolean(embed)) && !sending
+  const channelNote = assets?.channelNote ?? null
+  const topicNote = assets?.topicNote ?? null
 
   return (
     <div className={cn('composer-wrap', compact && 'is-compact')}>
@@ -346,6 +450,167 @@ export function Composer({
                 <span className="mention-option-handle">@{firstNameOf(member.name)}</span>
               </button>
             ))}
+          </div>
+        )}
+
+        {embed && (
+          <div className="composer-files composer-embed-chip">
+            <span className="composer-file">
+              {embed.type === 'note' ? (
+                <FileText size={13} aria-hidden="true" />
+              ) : (
+                <ListChecks size={13} aria-hidden="true" />
+              )}
+              <span className="composer-file-name">
+                {embed.type === 'note' ? 'Nota' : 'Lista'}: {embed.title}
+              </span>
+              <button type="button" onClick={() => setEmbed(null)} aria-label="Quitar inserción">
+                <X size={13} />
+              </button>
+            </span>
+          </div>
+        )}
+
+        {embedOpen && channelId && (
+          <div
+            className="composer-pop embed-picker"
+            role="dialog"
+            aria-label="Insertar nota o lista"
+          >
+            <div className="composer-pop-head">
+              <strong>Insertar en el mensaje</strong>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setEmbedOpen(false)}
+                aria-label="Cerrar"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            {assetsLoading ? (
+              <p className="composer-pop-empty">Cargando…</p>
+            ) : !assets || (!channelNote && !topicNote && assets.lists.length === 0) ? (
+              <p className="composer-pop-empty">
+                Aún no hay notas ni listas en este canal. Créalas desde la cabecera.
+              </p>
+            ) : (
+              <div className="embed-picker-list">
+                {channelNote && (
+                  <button
+                    type="button"
+                    className="embed-picker-row"
+                    onClick={() => {
+                      setEmbed({
+                        type: 'note',
+                        id: channelNote.id,
+                        title: channelNote.title,
+                      })
+                      setEmbedOpen(false)
+                    }}
+                  >
+                    <FileText size={15} aria-hidden="true" />
+                    <span>
+                      <strong>{channelNote.title}</strong>
+                      <em>Nota del canal</em>
+                    </span>
+                  </button>
+                )}
+                {topicNote && (
+                  <button
+                    type="button"
+                    className="embed-picker-row"
+                    onClick={() => {
+                      setEmbed({
+                        type: 'note',
+                        id: topicNote.id,
+                        title: topicNote.title,
+                      })
+                      setEmbedOpen(false)
+                    }}
+                  >
+                    <FileText size={15} aria-hidden="true" />
+                    <span>
+                      <strong>{topicNote.title}</strong>
+                      <em>Nota del tema</em>
+                    </span>
+                  </button>
+                )}
+                {assets.lists.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="embed-picker-row"
+                    onClick={() => {
+                      setEmbed({ type: 'list', id: item.id, title: item.title })
+                      setEmbedOpen(false)
+                    }}
+                  >
+                    <ListChecks size={15} aria-hidden="true" />
+                    <span>
+                      <strong>{item.title}</strong>
+                      <em>
+                        Lista · {item.rowCount} {item.rowCount === 1 ? 'fila' : 'filas'}
+                      </em>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {scheduleOpen && onSchedule && (
+          <div className="composer-pop schedule-pop" role="dialog" aria-label="Programar mensaje">
+            <div className="composer-pop-head">
+              <strong>Programar mensaje</strong>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setScheduleOpen(false)}
+                aria-label="Cerrar"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <label className="schedule-field">
+              <span>Enviar el</span>
+              <input
+                type="datetime-local"
+                value={scheduleAt}
+                min={toDateTimeLocalValue(new Date())}
+                onChange={(event) => setScheduleAt(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    void submitSchedule()
+                  }
+                }}
+              />
+            </label>
+            <div className="schedule-actions">
+              <button
+                type="button"
+                className="btn-ghost btn-sm"
+                onClick={() => setScheduleOpen(false)}
+                disabled={scheduling}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn-primary btn-sm"
+                onClick={() => void submitSchedule()}
+                disabled={scheduling}
+              >
+                {scheduling ? (
+                  <LoaderCircle size={14} className="spin" aria-hidden="true" />
+                ) : (
+                  <CalendarClock size={14} aria-hidden="true" />
+                )}
+                Programar
+              </button>
+            </div>
           </div>
         )}
 
@@ -450,6 +715,34 @@ export function Composer({
             >
               <Paperclip size={16} />
             </button>
+            {channelId && (
+              <button
+                type="button"
+                className={cn('composer-tool', embedOpen && 'is-active')}
+                onClick={() => void openEmbedPicker()}
+                aria-label="Insertar nota o lista"
+                title="Insertar nota o lista"
+                aria-expanded={embedOpen}
+              >
+                <ListChecks size={16} />
+              </button>
+            )}
+            {onSchedule && (
+              <button
+                type="button"
+                className={cn('composer-tool', scheduleOpen && 'is-active')}
+                onClick={() => {
+                  setEmbedOpen(false)
+                  setScheduleAt((current) => current || defaultScheduleDate())
+                  setScheduleOpen((current) => !current)
+                }}
+                aria-label="Programar mensaje"
+                title="Programar mensaje"
+                aria-expanded={scheduleOpen}
+              >
+                <CalendarClock size={16} />
+              </button>
+            )}
             <input
               ref={fileInputRef}
               type="file"

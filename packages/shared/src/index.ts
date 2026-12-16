@@ -150,8 +150,318 @@ export interface Message {
   lastReplyAt: string | null
   pinned: boolean
   saved: boolean
+  linkPreviews: LinkPreview[]
+  embed: MessageEmbed | null
   status?: MessageStatus
 }
+
+export type NoteScopeType = 'channel' | 'topic'
+export type NoteBlockType =
+  | 'heading1'
+  | 'heading2'
+  | 'paragraph'
+  | 'todo'
+  | 'bullet'
+  | 'numbered'
+  | 'code'
+  | 'quote'
+  | 'image'
+  | 'link'
+  | 'table'
+
+export interface NoteBlock {
+  id: string
+  type: NoteBlockType
+  text: string
+  checked?: boolean
+  url?: string
+  rows?: string[][]
+}
+
+export interface NoteDocument {
+  blocks: NoteBlock[]
+}
+
+export interface Note {
+  id: string
+  workspaceId: string
+  channelId: string
+  scopeType: NoteScopeType
+  scopeId: string
+  title: string
+  document: NoteDocument
+  version: number
+  createdBy: UserSummary
+  updatedBy: UserSummary | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface NoteSummary {
+  id: string
+  workspaceId: string
+  channelId: string
+  scopeType: NoteScopeType
+  scopeId: string
+  title: string
+  excerpt: string
+  blockCount: number
+  version: number
+  updatedAt: string
+  updatedBy: UserSummary | null
+}
+
+export interface NoteVersionSummary {
+  id: string
+  noteId: string
+  version: number
+  title: string
+  author: UserSummary
+  blockCount: number
+  createdAt: string
+}
+
+export interface NoteVersion extends NoteVersionSummary {
+  document: NoteDocument
+}
+
+export interface NoteCursor {
+  blockId: string
+  offset: number
+}
+
+export interface NotePresence {
+  noteId: string
+  channelId: string
+  userId: string
+  name: string
+  avatarColor: string
+  cursor: NoteCursor | null
+  editing: boolean
+  active: boolean
+}
+
+export type ClientNoteOp =
+  | { type: 'edit'; blockId: string; baseText: string; text: string }
+  | { type: 'insert'; afterId: string | null; block: NoteBlock }
+  | { type: 'set'; block: NoteBlock }
+  | { type: 'delete'; blockId: string }
+
+export type ServerNoteOp =
+  | { type: 'edit'; blockId: string; text: string }
+  | { type: 'insert'; afterId: string | null; block: NoteBlock }
+  | { type: 'set'; block: NoteBlock }
+  | { type: 'delete'; blockId: string }
+
+export type ListColumnKind = 'text' | 'person' | 'date' | 'status' | 'tag'
+export type ListTemplateId = 'blank' | 'tasks' | 'project' | 'meeting'
+
+export interface ListTemplateColumn {
+  name: string
+  kind: ListColumnKind
+  options?: string[]
+}
+
+export interface ListTemplate {
+  id: ListTemplateId
+  name: string
+  description: string
+  columns: ListTemplateColumn[]
+}
+
+export const LIST_TEMPLATES: ListTemplate[] = [
+  {
+    id: 'blank',
+    name: 'Lista en blanco',
+    description: 'Una columna de texto para empezar a tu manera.',
+    columns: [{ name: 'Elemento', kind: 'text' }],
+  },
+  {
+    id: 'tasks',
+    name: 'Tareas',
+    description: 'Tarea, estado, persona, vencimiento y etiqueta.',
+    columns: [
+      { name: 'Tarea', kind: 'text' },
+      { name: 'Estado', kind: 'status', options: ['Pendiente', 'En curso', 'Hecho'] },
+      { name: 'Persona', kind: 'person' },
+      { name: 'Vencimiento', kind: 'date' },
+      { name: 'Etiqueta', kind: 'tag', options: ['Alta', 'Media', 'Baja'] },
+    ],
+  },
+  {
+    id: 'project',
+    name: 'Proyecto',
+    description: 'Entregables con responsable, fechas y prioridad.',
+    columns: [
+      { name: 'Entregable', kind: 'text' },
+      {
+        name: 'Estado',
+        kind: 'status',
+        options: ['Planificado', 'En curso', 'Bloqueado', 'Hecho'],
+      },
+      { name: 'Responsable', kind: 'person' },
+      { name: 'Inicio', kind: 'date' },
+      { name: 'Fin', kind: 'date' },
+      { name: 'Prioridad', kind: 'tag', options: ['Alta', 'Media', 'Baja'] },
+    ],
+  },
+  {
+    id: 'meeting',
+    name: 'Reunión',
+    description: 'Temas pendientes con responsable y fecha.',
+    columns: [
+      { name: 'Tema', kind: 'text' },
+      { name: 'Responsable', kind: 'person' },
+      { name: 'Fecha', kind: 'date' },
+      { name: 'Estado', kind: 'status', options: ['Por hacer', 'En curso', 'Hecho'] },
+    ],
+  },
+]
+
+export interface ListColumn {
+  id: string
+  listId: string
+  name: string
+  kind: ListColumnKind
+  options: string[]
+  position: number
+  createdAt: string
+}
+
+export interface ListSummary {
+  id: string
+  workspaceId: string
+  channelId: string
+  title: string
+  description: string
+  template: ListTemplateId
+  createdBy: UserSummary | null
+  createdAt: string
+  updatedAt: string
+  rowCount: number
+  columnCount: number
+}
+
+export interface ListRow {
+  id: string
+  listId: string
+  position: number
+  dueDate: string | null
+  cells: Record<string, string>
+  commentCount: number
+  createdBy: UserSummary | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ListDetail {
+  list: ListSummary
+  columns: ListColumn[]
+  rows: ListRow[]
+  totalRows: number
+  filtered: boolean
+}
+
+export interface ListRowComment {
+  id: string
+  rowId: string
+  author: UserSummary
+  content: string
+  createdAt: string
+}
+
+export interface ListsResponse {
+  lists: ListSummary[]
+}
+
+export interface ChannelAssets {
+  channelNote: NoteSummary | null
+  topicNote: NoteSummary | null
+  lists: ListSummary[]
+}
+
+export type ScheduledMessageStatus = 'pending' | 'sent' | 'cancelled' | 'failed'
+
+export interface ScheduledMessage {
+  id: string
+  workspaceId: string
+  channelId: string
+  parentId: string | null
+  content: string
+  embedType: 'note' | 'list' | null
+  embedId: string | null
+  scheduledFor: string
+  status: ScheduledMessageStatus
+  error: string | null
+  sentMessageId: string | null
+  createdAt: string
+  sentAt: string | null
+  cancelledAt: string | null
+  channel: ChannelRef
+}
+
+export type ReminderStatus = 'pending' | 'sent' | 'cancelled'
+
+export interface Reminder {
+  id: string
+  workspaceId: string
+  channelId: string
+  messageId: string
+  remindAt: string
+  status: ReminderStatus
+  createdAt: string
+  sentAt: string | null
+  cancelledAt: string | null
+  channel: ChannelRef
+  message: {
+    id: string
+    content: string
+    authorName: string
+    parentId: string | null
+    seq: number
+  } | null
+}
+
+export interface ChannelRef {
+  id: string
+  name: string
+  kind: ChannelKind
+  channelType: ChannelType
+  dmUserId: string | null
+}
+
+export interface LinkPreview {
+  type: 'note' | 'list' | 'topic'
+  id: string
+  title: string
+  subtitle: string
+  url: string
+}
+
+export interface MessageEmbedNote {
+  type: 'note'
+  id: string
+  title: string
+  subtitle: string
+  url: string
+  excerpt: string
+  blockCount: number
+  updatedAt: string
+  updatedByName: string
+}
+
+export interface MessageEmbedList {
+  type: 'list'
+  id: string
+  title: string
+  subtitle: string
+  url: string
+  columns: Array<{ id: string; name: string; kind: ListColumnKind }>
+  rows: string[][]
+  rowCount: number
+}
+
+export type MessageEmbed = MessageEmbedNote | MessageEmbedList
 
 export interface ThreadResponse {
   parent: Message
@@ -567,9 +877,40 @@ export type ServerRealtimeEvent =
       error?: string
     }
   | { type: 'agent.approval'; approval: AgentApproval }
+  | { type: 'note.sync'; note: Note }
+  | {
+      type: 'note.op'
+      noteId: string
+      channelId: string
+      userId: string
+      op: ServerNoteOp
+    }
+  | { type: 'note.replaced'; note: Note }
+  | { type: 'note.presence'; presence: NotePresence }
+  | {
+      type: 'note.version'
+      noteId: string
+      channelId: string
+      version: number
+      updatedAt: string
+      updatedBy: UserSummary | null
+    }
+  | { type: 'scheduled.refresh' }
+  | { type: 'reminder.due'; reminder: Reminder }
+  | { type: 'lists.refresh'; channelId: string }
 
 export type ClientRealtimeEvent =
-  { type: 'typing'; channelId: string } | { type: 'typing.stop'; channelId: string }
+  | { type: 'typing'; channelId: string }
+  | { type: 'typing.stop'; channelId: string }
+  | { type: 'note.join'; noteId: string }
+  | { type: 'note.leave'; noteId: string }
+  | { type: 'note.op'; noteId: string; op: ClientNoteOp }
+  | {
+      type: 'note.presence'
+      noteId: string
+      cursor: NoteCursor | null
+      editing: boolean
+    }
 
 export interface ApiErrorBody {
   error: string

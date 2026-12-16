@@ -11,20 +11,26 @@ import { AgentManager, type AgentManagerOptions, registerAcpRoute } from './agen
 import { type AppConfig, loadConfig } from './config.js'
 import { openDatabase } from './db.js'
 import { HttpError } from './errors.js'
+import { NoteCollab } from './notes-collab.js'
 import { RealtimeHub, registerRealtimeRoute } from './realtime.js'
 import { registerAgentRoutes } from './routes/agents.js'
 import { registerAuthRoutes } from './routes/auth.js'
 import { registerChannelRoutes } from './routes/channels.js'
 import { registerFileRoutes } from './routes/files.js'
 import { registerForumRoutes } from './routes/forum.js'
+import { registerListRoutes } from './routes/lists.js'
 import { registerMessageRoutes } from './routes/messages.js'
+import { registerNoteRoutes } from './routes/notes.js'
+import { registerScheduledRoutes } from './routes/scheduled.js'
 import { registerSearchRoutes } from './routes/search.js'
 import { registerWorkspaceRoutes } from './routes/workspaces.js'
+import { startScheduler } from './scheduled.js'
 
 export interface BuildAppOptions {
   config?: Partial<AppConfig>
   logger?: boolean
   agents?: AgentManagerOptions
+  schedulerIntervalMs?: number
 }
 
 const CONTENT_SECURITY_POLICY = [
@@ -71,6 +77,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       error: (message) => app.log.error(message),
     },
   })
+  const collab = new NoteCollab(db, hub)
   const deps = { db, config, hub, agents }
 
   app.addHook('onSend', async (request, reply, payload) => {
@@ -92,8 +99,16 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerFileRoutes(app, deps)
   registerSearchRoutes(app, deps)
   registerAgentRoutes(app, deps)
-  registerRealtimeRoute(app, db, hub)
+  registerNoteRoutes(app, deps)
+  registerListRoutes(app, deps)
+  registerScheduledRoutes(app, deps)
+  registerRealtimeRoute(app, db, hub, {
+    attach: (socket, userId) => collab.attachSocket(socket, userId),
+    handleMessage: (socket, userId, message) => collab.handleMessage(socket, userId, message),
+    detach: (socket) => collab.detachSocket(socket),
+  })
   registerAcpRoute(app, agents)
+  const stopScheduler = startScheduler(db, hub, agents, options.schedulerIntervalMs ?? 1000)
 
   const hasWebBuild = fs.existsSync(path.join(config.webDistDir, 'index.html'))
   if (hasWebBuild) {
@@ -150,6 +165,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   })
 
   app.addHook('onClose', async () => {
+    stopScheduler()
+    collab.close()
     agents.close()
     hub.closeAll()
     db.close()

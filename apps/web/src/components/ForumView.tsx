@@ -10,6 +10,7 @@ import type {
   ForumTopicDetailResponse,
   ForumTopicState,
   ForumTopicSummary,
+  Message,
   User,
   WorkspaceRole,
 } from '@nexo/shared'
@@ -18,7 +19,10 @@ import {
   ArrowRightLeft,
   Bell,
   BellOff,
+  CalendarClock,
   CheckCircle2,
+  FileText,
+  ListChecks,
   Lock,
   Menu,
   MessagesSquare,
@@ -36,6 +40,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, api } from '../api'
+import type { AppLinkType } from '../lib/app-links'
 import { cn } from '../lib/format'
 import { FORUM_STATE_LABELS, isForumModerator, parseTagInput } from '../lib/forum'
 import { formatFullDate, formatRelativeShort } from '../lib/time'
@@ -67,6 +72,18 @@ interface ForumViewProps {
   onToggleFavorite: () => void
   onOpenSidebar: () => void
   onOpenMembers: () => void
+  onOpenNote: () => void
+  onOpenTopicNote: (topicId: string) => void
+  onOpenLists: () => void
+  onOpenScheduled: () => void
+  onRemind: (message: Message) => void
+  onOpenAppLink: (type: AppLinkType, id: string) => void
+  onScheduleMessage: (
+    content: string,
+    scheduledFor: string,
+    embed?: { type: 'note' | 'list'; id: string } | null,
+    parentId?: string | null,
+  ) => Promise<boolean>
   onToast: (message: string, tone?: 'success' | 'error' | 'info') => void
   onConfirm: (request: ForumConfirmRequest) => void
 }
@@ -106,6 +123,13 @@ export default function ForumView({
   onToggleFavorite,
   onOpenSidebar,
   onOpenMembers,
+  onOpenNote,
+  onOpenTopicNote,
+  onOpenLists,
+  onOpenScheduled,
+  onRemind,
+  onOpenAppLink,
+  onScheduleMessage,
   onToast,
   onConfirm,
 }: ForumViewProps) {
@@ -709,6 +733,33 @@ export default function ForumView({
         </div>
       </div>
       <div className="chat-head-actions">
+        <button
+          type="button"
+          className="icon-btn head-feature"
+          onClick={onOpenNote}
+          aria-label="Abrir nota del foro"
+          title="Nota del foro"
+        >
+          <FileText size={17} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn head-feature"
+          onClick={onOpenLists}
+          aria-label="Abrir listas del foro"
+          title="Listas del foro"
+        >
+          <ListChecks size={17} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn head-feature"
+          onClick={onOpenScheduled}
+          aria-label="Abrir mensajes programados y recordatorios"
+          title="Programados y recordatorios"
+        >
+          <CalendarClock size={17} />
+        </button>
         {canModerateChannel && (
           <button
             type="button"
@@ -1054,6 +1105,10 @@ export default function ForumView({
           </div>
           {!editingTopic && (
             <div className="forum-topic-actions">
+              <button type="button" className="forum-act" onClick={() => onOpenTopicNote(topic.id)}>
+                <FileText size={13} aria-hidden="true" />
+                Nota del tema
+              </button>
               {canEditTopic && (
                 <button type="button" className="forum-act" onClick={startEditTopic}>
                   <Pencil size={13} aria-hidden="true" />
@@ -1173,6 +1228,8 @@ export default function ForumView({
                 }
                 onPin={() => undefined}
                 onSave={(message) => void saveMessage(message)}
+                onRemind={onRemind}
+                onOpenAppLink={onOpenAppLink}
                 onToast={onToast}
               />
             </div>
@@ -1240,6 +1297,8 @@ export default function ForumView({
                       }
                       onPin={() => undefined}
                       onSave={(message) => void saveMessage(message)}
+                      onRemind={onRemind}
+                      onOpenAppLink={onOpenAppLink}
                       onToast={onToast}
                     />
                     {!reply.message.deletedAt && (
@@ -1334,7 +1393,12 @@ export default function ForumView({
               draftKey={`forum-topic-${topic.id}`}
               members={channelMembers}
               currentUserId={me.id}
+              channelId={channel.id}
+              topicId={topic.id}
               onSend={sendReply}
+              onSchedule={(content, scheduledFor, embed) =>
+                onScheduleMessage(content, scheduledFor, embed, topic.messageId)
+              }
             />
           )}
         </div>

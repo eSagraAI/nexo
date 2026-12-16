@@ -18,6 +18,13 @@ const BUDGETS = {
   'forum-search': { p95: 300, label: 'Búsqueda dentro del foro' },
   'forum-topic': { p95: 150, label: 'Carga de un tema con respuestas' },
   'forum-reply': { p95: 200, label: 'Acuse al responder en un tema' },
+  'note-save': { p95: 200, label: 'Guardar documento de nota' },
+  'note-get': { p95: 150, label: 'Cargar nota' },
+  'list-detail': { p95: 150, label: 'Cargar lista con filas' },
+  'list-row': { p95: 200, label: 'Actualizar fila de lista' },
+  assets: { p95: 150, label: 'Assets del compositor' },
+  'scheduled-create': { p95: 200, label: 'Programar mensaje' },
+  'reminder-create': { p95: 200, label: 'Crear recordatorio' },
 }
 
 if (!fs.existsSync(ENTRY)) {
@@ -232,6 +239,123 @@ async function main() {
     await measure('forum-topic', async () => {
       const response = await api(`/forum/topics/${measuredTopic.topic.id}`)
       if (!response.ok) throw new Error(`forum topic detail ${response.status}`)
+      return response.json()
+    })
+  }
+
+  // Notas, listas, programados y recordatorios.
+  const noteResponse = await api('/notes', {
+    method: 'POST',
+    body: JSON.stringify({ scopeType: 'channel', scopeId: channelId }),
+  })
+  if (!noteResponse.ok) throw new Error(`note create ${noteResponse.status}`)
+  const note = (await noteResponse.json()).note
+  const noteBlocks = [
+    { id: 'perf-h', type: 'heading1', text: 'Nota de medición' },
+    { id: 'perf-p', type: 'paragraph', text: 'Contenido de medición con varias palabras.' },
+    { id: 'perf-t', type: 'todo', text: 'Revisar resultados', checked: false },
+    { id: 'perf-c', type: 'code', text: 'pnpm check' },
+    {
+      id: 'perf-tab',
+      type: 'table',
+      text: '',
+      rows: [
+        ['Tema', 'Responsable'],
+        ['Medición', 'Equipo'],
+      ],
+    },
+  ]
+  for (let index = 0; index < 20; index += 1) {
+    await measure('note-save', async () => {
+      const response = await api(`/notes/${note.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ document: { blocks: noteBlocks } }),
+      })
+      if (!response.ok) throw new Error(`note save ${response.status}`)
+      return response.json()
+    })
+  }
+  for (let index = 0; index < 20; index += 1) {
+    await measure('note-get', async () => {
+      const response = await api(`/notes/${note.id}`)
+      if (!response.ok) throw new Error(`note get ${response.status}`)
+      return response.json()
+    })
+  }
+
+  const listResponse = await api(`/channels/${channelId}/lists`, {
+    method: 'POST',
+    body: JSON.stringify({ title: 'Lista de medición', template: 'tasks' }),
+  })
+  if (!listResponse.ok) throw new Error(`list create ${listResponse.status}`)
+  let list = await listResponse.json()
+  if (!list.rows[0]) {
+    const rowResponse = await api(`/lists/${list.list.id}/rows`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    })
+    if (!rowResponse.ok) throw new Error(`list row create ${rowResponse.status}`)
+    list = await rowResponse.json()
+  }
+  const listRowId = list.rows[0].id
+  const listTextColumn = list.columns[0].id
+  for (let index = 0; index < 20; index += 1) {
+    await measure('list-detail', async () => {
+      const response = await api(`/lists/${list.list.id}`)
+      if (!response.ok) throw new Error(`list detail ${response.status}`)
+      return response.json()
+    })
+  }
+  for (let index = 0; index < 20; index += 1) {
+    await measure('list-row', async () => {
+      const response = await api(`/lists/${list.list.id}/rows/${listRowId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          cells: { [listTextColumn]: `Tarea de medición ${index}` },
+          dueDate: '2026-12-31',
+        }),
+      })
+      if (!response.ok) throw new Error(`list row ${response.status}`)
+      return response.json()
+    })
+  }
+  for (let index = 0; index < 20; index += 1) {
+    await measure('assets', async () => {
+      const response = await api(`/channels/${channelId}/assets`)
+      if (!response.ok) throw new Error(`assets ${response.status}`)
+      return response.json()
+    })
+  }
+
+  const reminderMessageResponse = await api(`/channels/${channelId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ content: 'Mensaje para recordatorio de medición.' }),
+  })
+  if (!reminderMessageResponse.ok)
+    throw new Error(`reminder message ${reminderMessageResponse.status}`)
+  const reminderMessage = await reminderMessageResponse.json()
+  const future = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+  for (let index = 0; index < 10; index += 1) {
+    await measure('scheduled-create', async () => {
+      const response = await api('/scheduled-messages', {
+        method: 'POST',
+        body: JSON.stringify({
+          channelId,
+          content: `Mensaje programado de medición ${index}`,
+          scheduledFor: future,
+        }),
+      })
+      if (!response.ok) throw new Error(`scheduled create ${response.status}`)
+      return response.json()
+    })
+  }
+  for (let index = 0; index < 10; index += 1) {
+    await measure('reminder-create', async () => {
+      const response = await api('/reminders', {
+        method: 'POST',
+        body: JSON.stringify({ messageId: reminderMessage.id, remindAt: future }),
+      })
+      if (!response.ok) throw new Error(`reminder create ${response.status}`)
       return response.json()
     })
   }

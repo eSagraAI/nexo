@@ -1,6 +1,7 @@
 import type { AgentApproval, BootstrapResponse, ChannelSummary, Message, User } from '@nexo/shared'
 import { Hash, LoaderCircle, Lock, MessageCircle, X } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
+import type { AppLinkType } from '../lib/app-links'
 import { AgentStream, type AgentStreamState } from './AgentStream'
 import { Composer } from './Composer'
 import { MessageItem } from './MessageItem'
@@ -22,7 +23,19 @@ interface ThreadPanelProps {
   onDecideApproval: (approvalId: string, optionId: string) => Promise<void>
   onCancelTurn: (turnId: string) => Promise<void>
   onClose: () => void
-  onSend: (content: string, files: File[]) => Promise<boolean>
+  onSend: (
+    content: string,
+    files: File[],
+    embed?: { type: 'note' | 'list'; id: string } | null,
+  ) => Promise<boolean>
+  onScheduleMessage: (
+    content: string,
+    scheduledFor: string,
+    embed?: { type: 'note' | 'list'; id: string } | null,
+    parentId?: string | null,
+  ) => Promise<boolean>
+  onRemind: (message: Message) => void
+  onOpenAppLink: (type: AppLinkType, id: string) => void
   onTyping: () => void
   onStopTyping: () => void
   onReact: (messageId: string, emoji: string) => void
@@ -45,6 +58,9 @@ export function ThreadPanel({
   onCancelTurn,
   onClose,
   onSend,
+  onScheduleMessage,
+  onRemind,
+  onOpenAppLink,
   onTyping,
   onStopTyping,
   onReact,
@@ -155,6 +171,8 @@ export function ThreadPanel({
                 onDelete={onDelete}
                 onPin={onPin}
                 onSave={onSave}
+                onRemind={onRemind}
+                onOpenAppLink={onOpenAppLink}
                 onToast={onToast}
               />
             </div>
@@ -196,6 +214,8 @@ export function ThreadPanel({
                     onDelete={onDelete}
                     onPin={onPin}
                     onSave={onSave}
+                    onRemind={onRemind}
+                    onOpenAppLink={onOpenAppLink}
                     onToast={onToast}
                   />
                 ))}
@@ -225,7 +245,11 @@ export function ThreadPanel({
             draftKey={`thread-${thread.parent.id}`}
             members={boot.members}
             currentUserId={me.id}
+            channelId={channel?.id}
             onSend={onSend}
+            onSchedule={(content, scheduledFor, embed) =>
+              onScheduleMessage(content, scheduledFor, embed, thread.parent.id)
+            }
             onTyping={onTyping}
             onStopTyping={onStopTyping}
           />

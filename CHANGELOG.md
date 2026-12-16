@@ -2,6 +2,22 @@
 
 ## Sin publicar — 2026-12-16
 
+### Añadido — notas, listas, programados y enlaces
+
+- Migración SQLite v6: tablas `notes`, `note_versions`, `lists`, `list_columns`, `list_rows`, `list_cells`, `list_row_comments`, `scheduled_messages` y `reminders`; columnas `messages.embed_type`/`embed_id` y `scheduled_messages.embed_type`/`embed_id`.
+- Notas colaborativas (Canvas) por canal, tema de foro y DM: documento JSON `{ blocks }` con bloques `heading1`, `heading2`, `paragraph`, `todo`, `bullet`, `numbered`, `code`, `quote`, `image`, `link` y `table`; panel lateral con edición por bloques, formato Markdown en línea, tablas simples e imágenes por URL.
+- Edición concurrente: WebSocket `/ws` con `note.join`, `note.leave`, `note.op`, `note.presence`, `note.sync`, `note.replaced` y `note.version`; el servidor aplica merge de texto de tres vías (`baseText`, actual y entrante) por bloque, emite la operación canónica y difunde presencia con cursor y estado de escritura. El cliente pinta cursores remotos con espejo del textarea y muestra quién mira o escribe.
+- Historial de versiones: instantáneas automáticas tras ~700 ms de inactividad y botón **Guardar versión**; panel **Historial** con vista previa y restauración (restaurar crea una versión nueva y emite `note.replaced`).
+- Listas por canal: plantillas `blank`, `tasks`, `project` y `meeting`; columnas configurables de texto, persona, fecha, estado y etiqueta; creación, edición y borrado de columnas y filas; asignación a personas, filtro y orden en servidor, comentarios por fila y fecha de vencimiento con estados (vencida, hoy, mañana, futura). Borrar una lista requiere ser su creador o `owner`/`admin`.
+- Inserción de vistas: el compositor permite adjuntar una nota o una lista como `embed` del mensaje; el servidor resuelve la tarjeta con permisos del visor y el chat la muestra.
+- Mensajes programados a hora concreta y recordatorios sobre un mensaje: ticker del servidor (`schedulerIntervalMs`, 1 s por defecto), entrega reutilizando `createMessage`, eventos `scheduled.refresh` y `reminder.due`, panel **Programados** con pestañas de mensajes y recordatorios y cancelación.
+- Enlaces internos: rutas SPA `/notes/:id`, `/lists/:id` y `/forum/topics/:id` (y query `?note=`, `?list=`, `?topic=`); al pegar un enlace en el chat el servidor genera `linkPreviews` con título y contexto y el cliente muestra tarjetas; los clics internos abren el panel o tema correspondiente.
+- Cliente web: `NotePanel`, `ListsPanel`, `ScheduledPanel`, `RemindModal` y `ChatEmbeds` con carga perezosa; `lib/notes.ts`, `lib/lists.ts`, `lib/schedule.ts`, `lib/app-links.ts` y `lib/realtime-bus.ts`; estilos en `styles/features.css`; botones de nota, listas y programados en canales, temas de foro y barra lateral; menú **Recordarme** en mensajes y reloj de programación en el compositor.
+- Pruebas nuevas: 8 de integración del servidor en `notes.test.ts`, `lists.test.ts` y `scheduled.test.ts` (con dos usuarios reales editando la misma nota por WebSocket), 18 unitarias del cliente en `notes.test.ts`, `lists.test.ts`, `schedule.test.ts` y `app-links.test.ts`; el servidor queda en 44 pruebas y el cliente en 36.
+- `scripts/perf-check.mjs` mide guardar/cargar nota, cargar lista, actualizar fila, assets del compositor, programar mensaje y crear recordatorio. Presupuesto del bundle revisado a 155/30/185 KB gzip con justificación en `docs/PLAN.md` y README; medido: 151,79 KB JS, 28,62 KB CSS y 180,40 KB total (gzip), con el trozo principal en 120,93 KB.
+- Capturas revisadas en escritorio y móvil en `docs/screenshots/` (chat con tarjetas, nota con presencia, historial, lista, programados, recordatorios y vistas móviles).
+- Documentación actualizada: README, ROADMAP, matriz de paridad, arquitectura, plan y este changelog.
+
 ### Añadido — control y seguridad de agentes
 
 - Migración SQLite v5: `agents.test_mode` y límites por agente (`max_turns_per_hour`, `max_turns_per_day`, `max_tokens_per_day`, `max_cost_per_day_usd`, `turn_timeout_seconds`), uso por turno en `agent_turns` (`input_tokens`, `output_tokens`, `total_tokens`, `cost_usd`), `agent_approvals.simulated` y tabla `agent_approval_rules` (canal vacío = todos, `tool_kind`, `policy`). Por defecto: 60 turnos/hora, 300/día, 200 000 tokens/día, 5 USD/día y 120 s por turno.
