@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { get, run, tx } from '../db.js'
 import { HttpError } from '../errors.js'
+import { logForumAudit } from '../forums.js'
 import { type AppDeps, param, parseBody, requireUser } from '../http.js'
 import {
   type ChannelRow,
@@ -23,6 +24,8 @@ const createChannelSchema = z.object({
     .max(60, 'El nombre es demasiado largo.'),
   description: z.string().trim().max(160, 'La descripción es demasiado larga.').optional(),
   kind: z.enum(['public', 'private']).optional(),
+  channelType: z.enum(['chat', 'forum']).optional(),
+  postPermission: z.enum(['everyone', 'moderators']).optional(),
 })
 
 const addMemberSchema = z.object({
@@ -54,18 +57,24 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
     if (duplicate) throw new HttpError(409, 'Ya existe un canal con ese nombre en este espacio.')
 
     const kind = input.kind ?? 'public'
+    const channelType = input.channelType ?? 'chat'
+    const postPermission =
+      channelType === 'forum' ? (input.postPermission ?? 'everyone') : 'everyone'
     const channelId = randomUUID()
     const now = new Date().toISOString()
     tx(db, () => {
       run(
         db,
-        `INSERT INTO channels (id, workspace_id, name, description, kind, created_by, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO channels
+           (id, workspace_id, name, description, kind, channel_type, post_permission, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         channelId,
         workspaceId,
         name,
         input.description ?? '',
         kind,
+        channelType,
+        postPermission,
         user.id,
         now,
       )
@@ -76,6 +85,19 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
         user.id,
         now,
       )
+      if (channelType === 'forum') {
+        logForumAudit(db, {
+          workspaceId,
+          channelId,
+          topicId: null,
+          actorId: user.id,
+          type: 'channel.created',
+          summary: `Foro #${name} creado (${kind === 'private' ? 'privado' : 'público'}, publicación: ${
+            postPermission === 'moderators' ? 'solo moderadores' : 'cualquier miembro'
+          })`,
+          data: { visibility: kind, postPermission },
+        })
+      }
     })
     hub.emitToWorkspace(workspaceId, { type: 'workspace.refresh' })
     reply.code(201)

@@ -10,6 +10,14 @@ import type {
   ChannelApprovalsResponse,
   ChannelMessagesResponse,
   ChannelSummary,
+  ChannelType,
+  ForumAuditEntry,
+  ForumPostPermission,
+  ForumSort,
+  ForumSubscriptionMode,
+  ForumTopicDetailResponse,
+  ForumTopicState,
+  ForumTopicsResponse,
   InviteInfo,
   MeResponse,
   Message,
@@ -20,6 +28,7 @@ import type {
   User,
   WorkspaceSummary,
 } from '@nexo/shared'
+import { buildForumQuery } from './lib/forum'
 
 export class ApiError extends Error {
   readonly status: number
@@ -110,7 +119,13 @@ export const api = {
     request<{ workspaceId: string }>('/workspaces', { method: 'POST', body: input }),
   createChannel: (
     workspaceId: string,
-    input: { name: string; description?: string; kind: 'public' | 'private' },
+    input: {
+      name: string
+      description?: string
+      kind: 'public' | 'private'
+      channelType?: ChannelType
+      postPermission?: ForumPostPermission
+    },
   ) =>
     request<ChannelSummary>(`/workspaces/${workspaceId}/channels`, { method: 'POST', body: input }),
   joinChannel: (channelId: string) =>
@@ -138,7 +153,13 @@ export const api = {
   },
   sendMessage: (
     channelId: string,
-    input: { content?: string; clientMsgId?: string; parentId?: string; fileIds?: string[] },
+    input: {
+      content?: string
+      clientMsgId?: string
+      parentId?: string
+      fileIds?: string[]
+      quoteMessageId?: string
+    },
   ) => request<Message>(`/channels/${channelId}/messages`, { method: 'POST', body: input }),
   editMessage: (messageId: string, content: string) =>
     request<Message>(`/messages/${messageId}`, { method: 'PATCH', body: { content } }),
@@ -166,6 +187,68 @@ export const api = {
     request<SavedMessagesResponse>(`/workspaces/${workspaceId}/saved`),
   activity: (workspaceId: string) =>
     request<ActivityResponse>(`/workspaces/${workspaceId}/activity`),
+
+  forumTopics: (
+    channelId: string,
+    params: {
+      q?: string
+      tag?: string
+      state?: ForumTopicState
+      authorId?: string
+      sort?: ForumSort
+    } = {},
+  ) =>
+    request<ForumTopicsResponse>(`/channels/${channelId}/forum/topics${buildForumQuery(params)}`),
+  createForumTopic: (
+    channelId: string,
+    input: {
+      title: string
+      content?: string
+      tags?: string[]
+      fileIds?: string[]
+      clientMsgId?: string
+    },
+  ) =>
+    request<ForumTopicDetailResponse>(`/channels/${channelId}/forum/topics`, {
+      method: 'POST',
+      body: input,
+    }),
+  forumTopic: (topicId: string) => request<ForumTopicDetailResponse>(`/forum/topics/${topicId}`),
+  forumTopicForMessage: (messageId: string) =>
+    request<{ topicId: string }>(`/forum/topics/by-message/${encodeURIComponent(messageId)}`),
+  updateForumTopic: (topicId: string, input: { title?: string; tags?: string[] }) =>
+    request<ForumTopicDetailResponse>(`/forum/topics/${topicId}`, { method: 'PATCH', body: input }),
+  setForumTopicState: (topicId: string, state: ForumTopicState) =>
+    request<ForumTopicDetailResponse>(`/forum/topics/${topicId}/state`, {
+      method: 'PATCH',
+      body: { state },
+    }),
+  acceptForumReply: (topicId: string, messageId: string, accepted?: boolean) =>
+    request<ForumTopicDetailResponse>(`/forum/topics/${topicId}/replies/${messageId}/accept`, {
+      method: 'POST',
+      body: { accepted },
+    }),
+  pinForumReply: (topicId: string, messageId: string, pinned?: boolean) =>
+    request<ForumTopicDetailResponse>(`/forum/topics/${topicId}/replies/${messageId}/pin`, {
+      method: 'POST',
+      body: { pinned },
+    }),
+  subscribeForumTopic: (topicId: string, mode: ForumSubscriptionMode) =>
+    request<ForumTopicDetailResponse>(`/forum/topics/${topicId}/subscription`, {
+      method: 'POST',
+      body: { mode },
+    }),
+  moveForumTopic: (topicId: string, channelId: string) =>
+    request<ForumTopicDetailResponse>(`/forum/topics/${topicId}/move`, {
+      method: 'POST',
+      body: { channelId },
+    }),
+  deleteForumTopic: (topicId: string) =>
+    request<{ ok: true }>(`/forum/topics/${topicId}`, { method: 'DELETE' }),
+  forumAudit: (channelId: string) =>
+    request<{ entries: ForumAuditEntry[] }>(`/channels/${channelId}/forum/audit`),
+  updateForumSettings: (channelId: string, input: { postPermission: ForumPostPermission }) =>
+    request<ChannelSummary>(`/channels/${channelId}/forum`, { method: 'PATCH', body: input }),
 
   createAgent: (
     workspaceId: string,

@@ -2,7 +2,7 @@
 
 > Conversaciones que mueven cosas.
 
-Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio ordenador, sin depender de servicios de pago. Une mensajería, canales, hilos, archivos y búsqueda en una interfaz propia, rápida y tranquila. El proyecto nace con una idea sencilla: las conversaciones y el contexto de tu equipo deberían vivir en un sitio que puedas entender, ejecutar y controlar.
+Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio ordenador, sin depender de servicios de pago. Une mensajería, canales, foros, hilos, archivos y búsqueda en una interfaz propia, rápida y tranquila. El proyecto nace con una idea sencilla: las conversaciones y el contexto de tu equipo deberían vivir en un sitio que puedas entender, ejecutar y controlar.
 
 **Estado:** alpha local (`0.1.0`). El servidor y el cliente web funcionan en un solo proceso, con SQLite integrado. No hay servicios externos obligatorios. Hay app de escritorio para Windows con Tauri 2.
 
@@ -12,6 +12,8 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 - Espacios de trabajo con roles `owner`, `admin` y `member`, aislamiento entre espacios y pruebas de API.
 - Invitaciones por enlace o código; al registrarte con una invitación entras al espacio que te invita.
 - Canales públicos y privados, creación, unión a canales públicos, salida y gestión de miembros.
+- Canales de tipo **foro**: lista de temas con título, autor, etiquetas, número de respuestas, última actividad y estado (abierto, resuelto, cerrado), con filtros por etiqueta, estado y autor, orden por actividad o recientes y buscador dentro del foro.
+- Dentro de un tema: mensaje inicial y respuestas con las funciones del chat (edición, reacciones, menciones, adjuntos y menciones a agentes), cita de respuestas, solución aceptada, respuesta fijada, suscripción o silencio del tema, moderación (cerrar, reabrir, mover a otro foro y borrar con confirmación) y auditoría del foro.
 - Mensajes directos 1:1.
 - Mensajes en tiempo real por WebSocket, con envío optimista, `clientMsgId` para evitar duplicados y reconexión. Al cambiar a un canal ya cargado no se vuelve a pedir al servidor.
 - Hilos, respuestas, contador de respuestas y panel lateral.
@@ -37,7 +39,7 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 
 ## Lo que todavía no está
 
-Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: Huddles y vídeo, Clips, Canvas, Listas, workflows, SDK y MCP para agentes, presupuesto y modo de prueba de agentes, SSO/SCIM, auditoría general y retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
+Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: Huddles y vídeo, Clips, Canvas, Listas, workflows, SDK y MCP para agentes, presupuesto y modo de prueba de agentes, SSO/SCIM, auditoría general (los foros y los agentes ya tienen la suya) y retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
 
 ## Empezar
 
@@ -153,6 +155,21 @@ Usan los adaptadores ACP `@agentclientprotocol/claude-agent-acp` y `@agentclient
 
 La referencia completa (protocolo, API, permisos, aprobaciones, auditoría, variables y límites) está en [docs/AGENTS.md](docs/AGENTS.md).
 
+## Foros
+
+Un canal de tipo **foro** organiza las conversaciones en temas con título y etiquetas, en lugar de mensajes sueltos. El foro se crea desde **Crear canal → Foro** y se elige quién puede publicar: cualquier miembro o solo moderadores (`owner`, `admin` o quien creó el canal). En un foro no se envían mensajes sueltos: todo va dentro de un tema.
+
+### Probarlo en local
+
+1. En la barra lateral pulsa **+** junto a Canales y elige **Foro**. Ponle nombre, descripción y decide si publican todos o solo moderadores.
+2. Pulsa **Nuevo tema**, escribe título, etiquetas separadas por comas y el mensaje inicial. Puedes adjuntar archivos y mencionar personas o agentes.
+3. Dentro de un tema responde abajo. Cita una respuesta con **Citar**, márcala como **solución** o **fija** la respuesta, y usa **Suscribirse** o **Silenciar** para seguir el tema.
+4. Como moderador, en la cabecera del tema puedes **editar**, **cerrar/reabrir**, **mover** a otro foro y **eliminar** con confirmación. La tuerca de la cabecera abre **Ajustes y auditoría** para cambiar quién publica y ver la auditoría del foro.
+5. En la lista de temas usa el buscador o filtra por etiqueta, estado o autor y alterna entre orden por **Actividad** o **Recientes**.
+6. Para agentes: crea o edita un agente y añade el foro a sus canales; en un tema escribe `@Demo resumen del canal` o `@Demo guarda una nota: …`. El agente responde dentro del tema con streaming y pide aprobación si la acción lo requiere.
+
+Los temas y respuestas se guardan como mensajes normales (raíz y respuestas con `parent_id`) más metadatos de foro; por eso conservan edición, reacciones, archivos, menciones, búsqueda y el puente ACP. La API y el modelo están en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Stack
 
 | Capa        | Tecnología                                           |
@@ -173,7 +190,7 @@ No hay Postgres, Valkey, S3, OpenSearch ni Docker en esta etapa. La decisión es
 
 ```text
 apps/
-  server/        API HTTP, WebSocket, SQLite, archivos, agentes
+  server/        API HTTP, WebSocket, SQLite, archivos, foros y agentes
   web/           Cliente React, estilos y componentes
   desktop/       App de Windows con Tauri 2 (Rust)
   demo-agent/    Agente ACP de demostración local por stdio
@@ -216,16 +233,20 @@ docs/            Plan, paridad, arquitectura, agentes y decisiones
 
 Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local, base temporal). Cada ejecución varía unas décimas de milisegundo:
 
-| Medida                                   | Resultado                           | Presupuesto |
-| ---------------------------------------- | ----------------------------------- | ----------- |
-| Bundle JS (gzip)                         | 118,73 KB (sin comprimir 400,17 KB) | 135 KB      |
-| Bundle CSS (gzip)                        | 23,68 KB (sin comprimir 115,17 KB)  | 26 KB       |
-| JS + CSS (gzip)                          | 142,41 KB                           | 161 KB      |
-| Acuse del servidor al enviar (p95, n=40) | 1,23 ms                             | < 200 ms    |
-| Carga de mensajes del canal (p95, n=20)  | 4,01 ms                             | < 150 ms    |
-| Búsqueda local (p95, n=10)               | 4,46 ms                             | < 300 ms    |
-| Bandeja de actividad (p95, n=10)         | 2,09 ms                             | < 300 ms    |
-| Carga inicial o bootstrap (p95, n=10)    | 2,06 ms                             | < 2 s       |
+| Medida                                      | Resultado                           | Presupuesto |
+| ------------------------------------------- | ----------------------------------- | ----------- |
+| Bundle JS (gzip)                               | 127,25 KB (sin comprimir 431,27 KB) | 135 KB      |
+| Bundle CSS (gzip)                              | 25,13 KB (sin comprimir 123,93 KB)  | 26 KB       |
+| JS + CSS (gzip)                                | 152,38 KB                           | 161 KB      |
+| Acuse del servidor al enviar (p95, n=40)       | 1,17 ms                             | < 200 ms    |
+| Carga de mensajes del canal (p95, n=20)        | 4,09 ms                             | < 150 ms    |
+| Búsqueda local (p95, n=10)                     | 4,97 ms                             | < 300 ms    |
+| Bandeja de actividad (p95, n=10)               | 1,95 ms                             | < 300 ms    |
+| Carga inicial o bootstrap (p95, n=10)          | 1,83 ms                             | < 2 s       |
+| Listado de temas del foro (p95, n=25)          | 2,03 ms                             | < 200 ms    |
+| Búsqueda dentro del foro (p95, n=12)           | 1,31 ms                             | < 300 ms    |
+| Carga de un tema con respuestas (p95, n=20)    | 1,67 ms                             | < 150 ms    |
+| Acuse al responder en un tema (p95, n=12)      | 9,46 ms                             | < 200 ms    |
 
 Medidas de interfaz en Chromium local con `window.__nexoPerf.summary()` (escritorio 1360×860, build de producción y pocos mensajes):
 

@@ -44,6 +44,7 @@ interface MessageItemProps {
   mentionNames: string[]
   grouped?: boolean
   inThread?: boolean
+  hidePin?: boolean
   highlight?: boolean
   onReact: (messageId: string, emoji: string) => void
   onOpenThread?: (messageId: string) => void
@@ -104,6 +105,7 @@ export const MessageItem = memo(function MessageItem({
   mentionNames,
   grouped = false,
   inThread = false,
+  hidePin = false,
   highlight = false,
   onReact,
   onOpenThread,
@@ -233,21 +235,23 @@ export const MessageItem = memo(function MessageItem({
           Copiar texto
         </button>
       )}
-      <button
-        type="button"
-        role="menuitem"
-        onClick={() => {
-          closeMenu()
-          onPin(message)
-        }}
-      >
-        {message.pinned ? (
-          <PinOff size={15} aria-hidden="true" />
-        ) : (
-          <Pin size={15} aria-hidden="true" />
-        )}
-        {message.pinned ? 'Quitar de fijados' : 'Fijar en el canal'}
-      </button>
+      {!hidePin && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            closeMenu()
+            onPin(message)
+          }}
+        >
+          {message.pinned ? (
+            <PinOff size={15} aria-hidden="true" />
+          ) : (
+            <Pin size={15} aria-hidden="true" />
+          )}
+          {message.pinned ? 'Quitar de fijados' : 'Fijar en el canal'}
+        </button>
+      )}
       <button
         type="button"
         role="menuitem"

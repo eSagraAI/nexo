@@ -2,6 +2,19 @@
 
 ## Sin publicar — 2026-12-16
 
+### Añadido — foros
+
+- Canales de tipo foro: migración SQLite v4 con `channels.channel_type` (`chat`/`forum`) y `channels.post_permission` (`everyone`/`moderators`), y tablas `forum_topics`, `forum_reply_meta`, `forum_subscriptions` y `forum_audit`. El CHECK de `channels.kind` no cambia.
+- Módulo `apps/server/src/forums.ts` y rutas `apps/server/src/routes/forum.ts`: listado de temas con búsqueda, filtros por etiqueta, estado y autor, y orden por actividad o recientes; detalle con permisos; creación y edición de temas; cambio de estado; aceptar solución y fijar respuesta; suscripción/silencio; movimiento entre foros; borrado; ajustes de publicación y auditoría.
+- Los temas son mensajes raíz y las respuestas mensajes con `parent_id = message_id` del tema más una fila de `forum_reply_meta` con cita opcional (`quoteMessageId`). Conservan edición, reacciones, menciones, adjuntos, guardados, búsqueda y no leídos. En canales foro se rechazan los mensajes sueltos sin `parentId` (400) y borrar la raíz borra el tema completo.
+- Permisos y moderación: publicar según `post_permission`; moderadores son `owner`/`admin` del espacio o el creador del canal; cierran, reabren, mueven y cambian ajustes; el autor del tema o un moderador acepta solución, fija respuestas, edita o borra el tema. Todo con auditoría (`channel.created`, tema, respuesta, solución, fijado, estado, movimiento, borrado, suscripción y permisos) visible en **Ajustes y auditoría**.
+- Agentes en foros: si el canal es foro, el turno iniciado en el mensaje raíz usa `parentId = message.id` y la respuesta final se guarda como respuesta del tema; el contexto ACP incluye «Foro #…», título y estado del tema y solo el historial de ese tema. Streaming, herramientas, aprobaciones y cancelación reutilizan el puente ACP existente.
+- Cliente web: `ForumView` con carga perezosa, lista de temas, filtros, orden, buscador, vista de **Nuevo tema** con el compositor, página de tema con cita, solución, fijado, suscripción/silencio, edición, cierre/reapertura, movimiento, borrado con confirmación, modal de ajustes con auditoría y streaming de agentes. `CreateChannelModal` permite elegir chat o foro y permiso de publicación; iconos propios de foro en barra lateral y paleta; búsqueda, actividad y guardados abren el tema correspondiente.
+- Evento WebSocket `forum.refresh` y refresco de la vista con `message.*` del foro activo.
+- Pruebas nuevas: 4 de integración del servidor en `apps/server/test/forums.test.ts` (23 en total en el servidor) y 5 unitarias del cliente en `apps/web/src/lib/forum.test.ts` (16 en total en el cliente).
+- `scripts/perf-check.mjs` mide listado de temas, búsqueda, detalle y acuse de respuesta del foro; presupuesto de bundle y latencias actualizados en README.
+- Documentación actualizada: README, ROADMAP, matriz de paridad, arquitectura, agentes y este changelog.
+
 ### Añadido — agentes ACP
 
 - Paquete `@nexo/acp` (`packages/acp`): implementación de ACP v1 en JSON-RPC (`AcpPeer`, `AcpClient`, `AcpAgent`), framing por líneas, cliente y agente en memoria, transporte stdio y puente WebSocket ↔ stdio con CLI `nexo-acp-bridge` (`--preset demo|claude|codex`, `--url`, `--token`, `--cwd` o comando propio).

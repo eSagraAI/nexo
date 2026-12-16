@@ -17,6 +17,8 @@ import {
   Link2,
   LoaderCircle,
   Lock,
+  MessageSquare,
+  MessagesSquare,
   Plus,
   UserPlus,
   Users,
@@ -45,6 +47,8 @@ export function CreateChannelModal({
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [kind, setKind] = useState<'public' | 'private'>('public')
+  const [channelType, setChannelType] = useState<'chat' | 'forum'>('chat')
+  const [postPermission, setPostPermission] = useState<'everyone' | 'moderators'>('everyone')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -58,6 +62,8 @@ export function CreateChannelModal({
         name,
         description: description || undefined,
         kind,
+        channelType,
+        postPermission: channelType === 'forum' ? postPermission : undefined,
       })
       await onCreated(channel)
     } catch (caught) {
@@ -69,8 +75,12 @@ export function CreateChannelModal({
 
   return (
     <Modal
-      title="Crear un canal"
-      subtitle="Un lugar con nombre propio para un tema, proyecto o equipo."
+      title={channelType === 'forum' ? 'Crear un foro' : 'Crear un canal'}
+      subtitle={
+        channelType === 'forum'
+          ? 'Un espacio para preguntas, respuestas y conocimiento compartido.'
+          : 'Un lugar con nombre propio para un tema, proyecto o equipo.'
+      }
       onClose={onClose}
       footer={
         <>
@@ -88,7 +98,7 @@ export function CreateChannelModal({
             ) : (
               <Plus size={16} aria-hidden="true" />
             )}
-            Crear canal
+            {channelType === 'forum' ? 'Crear foro' : 'Crear canal'}
           </button>
         </>
       }
@@ -116,10 +126,108 @@ export function CreateChannelModal({
             type="text"
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            placeholder="¿De qué se habla aquí?"
+            placeholder={
+              channelType === 'forum' ? '¿Sobre qué se pregunta aquí?' : '¿De qué se habla aquí?'
+            }
             maxLength={160}
           />
         </label>
+
+        <fieldset className="field">
+          <legend>Tipo de canal</legend>
+          <div className="kind-options" role="radiogroup" aria-label="Tipo de canal">
+            <label className={cn('kind-option', channelType === 'chat' && 'is-selected')}>
+              <input
+                type="radio"
+                name="channel-type"
+                value="chat"
+                checked={channelType === 'chat'}
+                onChange={() => setChannelType('chat')}
+                className="visually-hidden"
+              />
+              <span className="kind-icon">
+                <MessageSquare size={18} aria-hidden="true" />
+              </span>
+              <span>
+                <strong>Canal de chat</strong>
+                <em>Mensajes en tiempo real, como hasta ahora.</em>
+              </span>
+              {channelType === 'chat' && (
+                <Check size={16} className="kind-check" aria-hidden="true" />
+              )}
+            </label>
+            <label className={cn('kind-option', channelType === 'forum' && 'is-selected')}>
+              <input
+                type="radio"
+                name="channel-type"
+                value="forum"
+                checked={channelType === 'forum'}
+                onChange={() => setChannelType('forum')}
+                className="visually-hidden"
+              />
+              <span className="kind-icon">
+                <MessagesSquare size={18} aria-hidden="true" />
+              </span>
+              <span>
+                <strong>Foro</strong>
+                <em>Temas con título, etiquetas, respuestas y solución.</em>
+              </span>
+              {channelType === 'forum' && (
+                <Check size={16} className="kind-check" aria-hidden="true" />
+              )}
+            </label>
+          </div>
+        </fieldset>
+
+        {channelType === 'forum' && (
+          <fieldset className="field">
+            <legend>Quién puede publicar</legend>
+            <div className="kind-options" role="radiogroup" aria-label="Permisos de publicación">
+              <label className={cn('kind-option', postPermission === 'everyone' && 'is-selected')}>
+                <input
+                  type="radio"
+                  name="forum-post-permission"
+                  value="everyone"
+                  checked={postPermission === 'everyone'}
+                  onChange={() => setPostPermission('everyone')}
+                  className="visually-hidden"
+                />
+                <span className="kind-icon">
+                  <Users size={18} aria-hidden="true" />
+                </span>
+                <span>
+                  <strong>Cualquier miembro</strong>
+                  <em>Todas las personas del foro pueden crear temas y responder.</em>
+                </span>
+                {postPermission === 'everyone' && (
+                  <Check size={16} className="kind-check" aria-hidden="true" />
+                )}
+              </label>
+              <label
+                className={cn('kind-option', postPermission === 'moderators' && 'is-selected')}
+              >
+                <input
+                  type="radio"
+                  name="forum-post-permission"
+                  value="moderators"
+                  checked={postPermission === 'moderators'}
+                  onChange={() => setPostPermission('moderators')}
+                  className="visually-hidden"
+                />
+                <span className="kind-icon">
+                  <Lock size={18} aria-hidden="true" />
+                </span>
+                <span>
+                  <strong>Solo moderadores</strong>
+                  <em>El resto de miembros puede leer, sin publicar.</em>
+                </span>
+                {postPermission === 'moderators' && (
+                  <Check size={16} className="kind-check" aria-hidden="true" />
+                )}
+              </label>
+            </div>
+          </fieldset>
+        )}
 
         <fieldset className="field">
           <legend>Quién puede entrar</legend>

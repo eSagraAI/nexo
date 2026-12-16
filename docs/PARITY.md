@@ -33,34 +33,51 @@ Estados: **Hecho** (funciona y está probado), **Parcial** (hay una base utiliza
 | Perfiles y estado                | Hecho     | Nombre, cargo, emoji y texto                                                                        |
 | Invitaciones                     | Hecho     | Enlace o código; registro con invitación                                                            |
 
+## Foros
+
+| Capacidad                              | Estado    | Notas                                                                                                           |
+| -------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------- |
+| Canales de tipo foro                   | Hecho     | Se elige chat o foro al crear el canal; público o privado                                                       |
+| Temas con título, etiquetas y estado   | Hecho     | Título, etiquetas normalizadas (hasta 5), estado abierto/resuelto/cerrado y contador de respuestas              |
+| Lista, filtros, orden y buscador       | Hecho     | Filtros por etiqueta, estado y autor; orden por actividad o recientes; búsqueda en título y contenido           |
+| Respuestas con funciones de chat       | Hecho     | Reutilizan mensajes: edición, reacciones, menciones, adjuntos, guardados y no leídos                            |
+| Citar respuesta                        | Hecho     | `quoteMessageId` en la respuesta; se muestra la cita con autor y extracto                                       |
+| Solución y respuesta fijada            | Hecho     | La acepta o fija el autor del tema o un moderador; se refleja en la lista y en el tema                          |
+| Suscribirse y silenciar un tema        | Hecho     | Preferencia por persona y tema (`subscribed`/`muted`)                                                           |
+| Permisos de publicación                | Hecho     | Todos los miembros o solo moderadores; quién no puede publicar ve el foro en solo lectura                       |
+| Moderación básica                      | Hecho     | Cerrar/reabrir, editar título y etiquetas, mover a otro foro y borrar con confirmación; rol o creador del canal |
+| Auditoría del foro                     | Hecho     | `forum_audit` con canal, tema, acciones y permisos; visible solo para moderadores                               |
+| Agentes en temas                       | Hecho     | Un agente miembro responde dentro del tema al ser mencionado, con streaming, aprobaciones y auditoría           |
+| Foros anidados y etiquetas gestionadas | Pendiente | —                                                                                                               |
+
 ## Búsqueda y datos
 
-| Capacidad                   | Estado    | Notas                                                                |
-| --------------------------- | --------- | -------------------------------------------------------------------- |
-| Búsqueda de mensajes        | Parcial   | `LIKE` con filtros por canal y autor; sin índice dedicado            |
-| Búsqueda con permisos       | Hecho     | Solo canales a los que perteneces                                    |
-| Salto al mensaje            | Hecho     | Carga alrededor de la secuencia                                      |
-| Exportación de espacio      | Pendiente | —                                                                    |
-| Retención configurable      | Pendiente | —                                                                    |
-| Auditoría                   | Parcial   | Auditoría de agentes (`agent_audit`); falta la del resto del espacio |
-| Copias de seguridad guiadas | Pendiente | SQLite y `uploads/` se pueden copiar a mano                          |
+| Capacidad                   | Estado    | Notas                                                                                           |
+| --------------------------- | --------- | ----------------------------------------------------------------------------------------------- |
+| Búsqueda de mensajes        | Parcial   | `LIKE` con filtros por canal y autor; sin índice dedicado                                       |
+| Búsqueda con permisos       | Hecho     | Solo canales a los que perteneces                                                               |
+| Salto al mensaje            | Hecho     | Carga alrededor de la secuencia                                                                 |
+| Exportación de espacio      | Pendiente | —                                                                                               |
+| Retención configurable      | Pendiente | —                                                                                               |
+| Auditoría                   | Parcial   | Auditoría de foros (`forum_audit`) y de agentes (`agent_audit`); falta la del resto del espacio |
+| Copias de seguridad guiadas | Pendiente | SQLite y `uploads/` se pueden copiar a mano                                                     |
 
 ## Colaboración
 
-| Capacidad             | Estado    | Notas                                                                                                                                                                  |
-| --------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Huddles de audio      | Pendiente | LiveKit + coturn en fase 4                                                                                                                                             |
-| Huddles de vídeo      | Pendiente | —                                                                                                                                                                      |
-| Compartir pantalla    | Pendiente | —                                                                                                                                                                      |
-| Clips                 | Pendiente | —                                                                                                                                                                      |
-| Canvas                | Pendiente | Yjs + TipTap en fase 5                                                                                                                                                 |
-| Listas                | Pendiente | —                                                                                                                                                                      |
-| Workflows             | Pendiente | Cola persistente en fase 6                                                                                                                                             |
-| Aplicaciones y bots   | Parcial   | Agentes ACP como miembros; sin apps de terceros ni webhooks                                                                                                            |
-| Agentes               | Parcial   | ACP por WebSocket, permisos por canal, streaming, herramientas, aprobaciones humanas y auditoría; faltan presupuesto, modo de prueba, SDK/MCP y defensa ante inyección |
-| SDK TypeScript/Python | Pendiente | —                                                                                                                                                                      |
-| Servidor MCP          | Pendiente | —                                                                                                                                                                      |
-| Cliente MCP           | Pendiente | —                                                                                                                                                                      |
+| Capacidad             | Estado    | Notas                                                                                                                                                                                              |
+| --------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Huddles de audio      | Pendiente | LiveKit + coturn en fase 4                                                                                                                                                                         |
+| Huddles de vídeo      | Pendiente | —                                                                                                                                                                                                  |
+| Compartir pantalla    | Pendiente | —                                                                                                                                                                                                  |
+| Clips                 | Pendiente | —                                                                                                                                                                                                  |
+| Canvas                | Pendiente | Yjs + TipTap en fase 5                                                                                                                                                                             |
+| Listas                | Pendiente | —                                                                                                                                                                                                  |
+| Workflows             | Pendiente | Cola persistente en fase 6                                                                                                                                                                         |
+| Aplicaciones y bots   | Parcial   | Agentes ACP como miembros; sin apps de terceros ni webhooks                                                                                                                                        |
+| Agentes               | Parcial   | ACP por WebSocket, permisos por canal, streaming, herramientas, aprobaciones humanas, auditoría y respuesta en temas de foro; faltan presupuesto, modo de prueba, SDK/MCP y defensa ante inyección |
+| SDK TypeScript/Python | Pendiente | —                                                                                                                                                                                                  |
+| Servidor MCP          | Pendiente | —                                                                                                                                                                                                  |
+| Cliente MCP           | Pendiente | —                                                                                                                                                                                                  |
 
 ## Empresa y escala
 

@@ -10,6 +10,7 @@ import {
   Link2,
   Lock,
   LogOut,
+  MessagesSquare,
   Moon,
   Plus,
   Search,
@@ -241,7 +242,9 @@ export function Sidebar({
           onClick={() => openChannel(channel.id)}
           aria-current={active ? 'page' : undefined}
         >
-          {channel.kind === 'private' ? (
+          {channel.channelType === 'forum' ? (
+            <MessagesSquare size={15} aria-hidden="true" />
+          ) : channel.kind === 'private' ? (
             <Lock size={14} aria-hidden="true" />
           ) : (
             <Hash size={15} aria-hidden="true" />

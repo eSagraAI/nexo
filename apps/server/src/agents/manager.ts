@@ -511,12 +511,15 @@ export class AgentManager {
       if (!agent) continue
       const isDm = input.channel.kind === 'dm'
       if (!isDm && !messageMentionsUser(input.message.content, agent.name)) continue
+      // En un foro, la mención en el mensaje inicial del tema responde dentro del tema.
+      const forumParentId =
+        input.channel.channel_type === 'forum' && !input.message.parentId ? input.message.id : null
       this.enqueueTurn({
         agentId: agent.user_id,
         workspaceId: input.channel.workspace_id,
         channelId: input.channel.id,
         triggerMessageId: input.message.id,
-        parentId: input.message.parentId ?? null,
+        parentId: input.message.parentId ?? forumParentId,
       })
     }
   }
@@ -1107,6 +1110,24 @@ export class AgentManager {
         turn.agentId,
         seq,
       )
+      if (channel.channel_type === 'forum' && turn.parentId) {
+        const topic = get<{ id: string }>(
+          this.db,
+          'SELECT id FROM forum_topics WHERE message_id = ?',
+          turn.parentId,
+        )
+        if (topic) {
+          run(
+            this.db,
+            `INSERT INTO forum_reply_meta (message_id, topic_id, quote_message_id, created_at)
+             VALUES (?, ?, NULL, ?)`,
+            messageId,
+            topic.id,
+            now,
+          )
+          run(this.db, 'UPDATE forum_topics SET last_activity_at = ? WHERE id = ?', now, topic.id)
+        }
+      }
       const row = get<MessageRow>(this.db, 'SELECT * FROM messages WHERE id = ?', messageId)
       return row ? serializeMessage(this.db, row, turn.agentId) : null
     })

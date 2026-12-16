@@ -212,7 +212,7 @@
   color: var(--brand-ink);
 }
 
-.kind-option > span:nth-child(2) {
+.kind-option > span:not(.kind-icon):not(.kind-check) {
   flex: 1;
   min-width: 0;
   display: flex;

@@ -62,7 +62,7 @@ Requisitos: `pnpm install` y `pnpm build` (el agente demo y el puente se compila
 
 Las notas del demo se guardan en `nexo-demo-notas.md` dentro de `NEXO_DEMO_DATA_DIR` o, si no se define, en el directorio de trabajo del agente.
 
-Para un canal, el agente solo responde si lo mencionan (`@Nombre`) y es miembro del canal. En mensaje directo responde siempre. En hilos responde dentro del hilo.
+Para un canal, el agente solo responde si lo mencionan (`@Nombre`) y es miembro del canal. En mensaje directo responde siempre. En hilos responde dentro del hilo. En canales de foro responde dentro del tema (como respuesta al mensaje inicial) y su contexto incluye el título, estado y etiquetas del tema, sin historial de otros temas.
 
 ## 4. Claude Code y Codex por ACP
 
@@ -100,7 +100,7 @@ Opciones del puente: `--preset <demo|claude|codex>`, `--url`, `--token`, `--cwd`
 - **Identidad.** Cada agente es una fila de `users` con `is_agent = 1`, correo interno `agent-…@agents.nexo.local`, sin contraseña y con rol `member` en el espacio. No puede iniciar sesión como persona.
 - **Tokens.** Formato `nexo_ag_<base64url>`. El servidor guarda solo su SHA-256. Rotar el token en **Agentes** invalida el anterior y cierra su conexión (`4001`).
 - **Quién gestiona.** Solo `owner` y `admin` crean agentes, editan su perfil, cambian sus canales o rotan tokens. Cualquier miembro del espacio puede ver la lista de agentes y la auditoría.
-- **Qué ve el agente.** Solo los canales o DM donde es miembro. El prompt incluye el espacio, el canal o DM, si es hilo, el agente, hasta 20 mensajes recientes del historial y el mensaje actual. El agente nunca recibe canales privados ajenos.
+- **Qué ve el agente.** Solo los canales o DM donde es miembro. El prompt incluye el espacio, el canal o DM, si es hilo o tema de foro (con título y estado), el agente, hasta 20 mensajes recientes del historial (en foros, solo la raíz y las respuestas del tema) y el mensaje actual. El agente nunca recibe canales privados ajenos.
 - **Aprobaciones.** Cuando un agente envía `session/request_permission`, Nexo crea una aprobación y la muestra en el canal y en el panel **Agentes**. Solo los miembros de ese canal pueden decidirla; las opciones llegan del agente (`allow_once`, `allow_always`, `reject_once`, `reject_always`…). Una aprobación ya resuelta devuelve `409`. Si el turno se cancela o el agente se desconecta, la aprobación pasa a `cancelled`.
 - **Cancelación.** Cualquier miembro del canal puede pulsar **Detener turno** en la burbuja del agente. Se envía `session/cancel`, se guarda el texto parcial con la nota «_(Turno detenido antes de terminar.)_» y se registra `turn.cancelled`.
 - **Desconexión.** Si el agente se cae a mitad de un turno, el turno termina como `failed`, se guarda lo recibido con una nota y se registra `turn.failed`.

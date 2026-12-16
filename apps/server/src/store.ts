@@ -6,6 +6,8 @@ import type {
   BootstrapResponse,
   ChannelKind,
   ChannelSummary,
+  ChannelType,
+  ForumPostPermission,
   Message,
   PinnedMessagesResponse,
   ReactionGroup,
@@ -52,6 +54,8 @@ export interface ChannelRow {
   name: string
   description: string
   kind: ChannelKind
+  channel_type: ChannelType
+  post_permission: ForumPostPermission
   dm_key: string | null
   created_by: string
   last_seq: number
@@ -281,6 +285,8 @@ function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: string): Cha
     name: row.kind === 'dm' ? (dmUser?.name ?? 'Mensaje directo') : row.name,
     description: row.kind === 'dm' ? dmUser?.title || 'Mensaje directo' : row.description,
     kind: row.kind,
+    channelType: row.channel_type,
+    postPermission: row.post_permission,
     createdBy: row.created_by,
     createdAt: row.created_at,
     isMember: Boolean(membership),
@@ -706,6 +712,7 @@ export function getSearchResults(
         id: channel.id,
         name: channel.kind === 'dm' ? (dmUser?.name ?? 'Mensaje directo') : channel.name,
         kind: channel.kind,
+        channelType: channel.channel_type,
         dmUserId: dmUser?.id ?? null,
       },
     }
@@ -718,6 +725,7 @@ function toActivityChannel(db: Db, channel: ChannelRow, viewerId: string): Activ
     id: channel.id,
     name: channel.kind === 'dm' ? (dmUser?.name ?? 'Mensaje directo') : channel.name,
     kind: channel.kind,
+    channelType: channel.channel_type,
     dmUserId: dmUser?.id ?? null,
   }
 }

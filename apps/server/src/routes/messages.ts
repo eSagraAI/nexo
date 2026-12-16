@@ -4,6 +4,13 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { get, run, tx } from '../db.js'
 import { HttpError } from '../errors.js'
+import {
+  canPostInForum,
+  deleteForumTopic,
+  type ForumTopicRow,
+  getTopicRowByMessageId,
+  logForumAudit,
+} from '../forums.js'
 import { type AppDeps, numericQuery, param, parseBody, requireUser } from '../http.js'
 import {
   type ChannelRow,
@@ -27,6 +34,7 @@ const sendMessageSchema = z.object({
   clientMsgId: z.string().trim().max(80).optional(),
   parentId: z.string().trim().max(80).nullable().optional(),
   fileIds: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
+  quoteMessageId: z.string().trim().max(80).nullable().optional(),
 })
 
 const editMessageSchema = z.object({
@@ -64,6 +72,15 @@ export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void
     }
     if (fileIds.length > 5)
       throw new HttpError(400, 'Puedes adjuntar hasta 5 archivos por mensaje.')
+    const isForum = channel.channel_type === 'forum'
+    if (isForum) {
+      if (!input.parentId) {
+        throw new HttpError(400, 'Para publicar en un foro, crea un tema nuevo.')
+      }
+      if (!canPostInForum(db, channel, user.id)) {
+        throw new HttpError(403, 'Solo los moderadores pueden publicar en este foro.')
+      }
+    }
     const clientMsgId = input.clientMsgId?.trim() || null
 
     if (clientMsgId) {
@@ -109,6 +126,31 @@ export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void
       }
     }
 
+    let forumTopic: ForumTopicRow | null = null
+    let quoteMessageId: string | null = null
+    if (isForum && parentId) {
+      const topic = getTopicRowByMessageId(db, parentId)
+      if (!topic || topic.channel_id !== channelId) {
+        throw new HttpError(400, 'El tema no existe en este foro.')
+      }
+      forumTopic = topic
+      if (topic.state === 'closed') {
+        throw new HttpError(403, 'Este tema está cerrado. Reábrelo para responder.')
+      }
+      if (input.quoteMessageId) {
+        const quoted = get<{ message_id: string }>(
+          db,
+          `SELECT fm.message_id FROM forum_reply_meta fm
+           JOIN messages m ON m.id = fm.message_id
+           WHERE fm.message_id = ? AND fm.topic_id = ? AND m.deleted_at IS NULL`,
+          input.quoteMessageId,
+          topic.id,
+        )
+        if (!quoted) throw new HttpError(400, 'La respuesta citada no está en este tema.')
+        quoteMessageId = input.quoteMessageId
+      }
+    }
+
     const messageId = randomUUID()
     const now = new Date().toISOString()
     tx(db, () => {
@@ -139,6 +181,25 @@ export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void
           file.id,
         )
       }
+      if (forumTopic) {
+        run(
+          db,
+          'INSERT INTO forum_reply_meta (message_id, topic_id, quote_message_id, created_at) VALUES (?, ?, ?, ?)',
+          messageId,
+          forumTopic.id,
+          quoteMessageId,
+          now,
+        )
+        run(db, 'UPDATE forum_topics SET last_activity_at = ? WHERE id = ?', now, forumTopic.id)
+        run(
+          db,
+          `INSERT OR IGNORE INTO forum_subscriptions (topic_id, user_id, mode, updated_at)
+           VALUES (?, ?, 'subscribed', ?)`,
+          forumTopic.id,
+          user.id,
+          now,
+        )
+      }
       run(
         db,
         `UPDATE channel_members SET last_read_seq = ?
@@ -154,6 +215,7 @@ export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void
     if (!row) throw new HttpError(500, 'No se pudo guardar el mensaje.')
     const message = serializeMessage(db, row, user.id)
     hub.emitToChannel(channelId, { type: 'message.created', message })
+    if (forumTopic) hub.emitToChannel(channelId, { type: 'forum.refresh', channelId })
     try {
       agents.onHumanMessage({ channel, message })
     } catch (error) {
@@ -272,17 +334,56 @@ export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void
     const messageId = param(request, 'id')
     const row = get<MessageRow>(db, 'SELECT * FROM messages WHERE id = ?', messageId)
     if (!row) throw new HttpError(404, 'Mensaje no encontrado.')
-    requireChannelMember(db, row.channel_id, user.id)
+    const channel = requireChannelMember(db, row.channel_id, user.id)
+    const rootTopic = getTopicRowByMessageId(db, messageId)
+    if (rootTopic && rootTopic.channel_id === row.channel_id) {
+      deleteForumTopic(db, rootTopic.id, user.id)
+      hub.emitToChannel(row.channel_id, { type: 'forum.refresh', channelId: row.channel_id })
+      return { ok: true }
+    }
     const membership = getMembership(db, row.workspace_id, user.id)
     const canModerate = membership?.role === 'owner' || membership?.role === 'admin'
     if (row.user_id !== user.id && !canModerate) {
       throw new HttpError(403, 'No tienes permiso para eliminar este mensaje.')
     }
+    const forumTopic =
+      row.parent_id && channel.channel_type === 'forum'
+        ? getTopicRowByMessageId(db, row.parent_id)
+        : undefined
     if (!row.deleted_at) {
       const now = new Date().toISOString()
       tx(db, () => {
         run(db, "UPDATE messages SET content = '', deleted_at = ? WHERE id = ?", now, messageId)
         run(db, 'DELETE FROM reactions WHERE message_id = ?', messageId)
+        if (forumTopic) {
+          run(
+            db,
+            `UPDATE forum_topics
+             SET accepted_reply_id = CASE WHEN accepted_reply_id = ? THEN NULL ELSE accepted_reply_id END,
+                 pinned_reply_id = CASE WHEN pinned_reply_id = ? THEN NULL ELSE pinned_reply_id END,
+                 state = CASE WHEN accepted_reply_id = ? AND state = 'resolved' THEN 'open' ELSE state END,
+                 last_activity_at = COALESCE(
+                   (SELECT MAX(created_at) FROM messages WHERE parent_id = forum_topics.message_id AND deleted_at IS NULL),
+                   created_at
+                 )
+             WHERE id = ?`,
+            messageId,
+            messageId,
+            messageId,
+            forumTopic.id,
+          )
+          if (forumTopic.accepted_reply_id === messageId) {
+            logForumAudit(db, {
+              workspaceId: forumTopic.workspace_id,
+              channelId: forumTopic.channel_id,
+              topicId: forumTopic.id,
+              actorId: user.id,
+              type: 'topic.accepted',
+              summary: `Solución retirada: se eliminó la respuesta en «${forumTopic.title}»`,
+              data: { replyMessageId: messageId, accepted: false, reason: 'reply_deleted' },
+            })
+          }
+        }
       })
       hub.emitToChannel(row.channel_id, {
         type: 'message.deleted',
@@ -290,6 +391,9 @@ export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void
         channelId: row.channel_id,
         parentId: row.parent_id,
       })
+      if (forumTopic) {
+        hub.emitToChannel(row.channel_id, { type: 'forum.refresh', channelId: row.channel_id })
+      }
     }
     return { ok: true }
   })

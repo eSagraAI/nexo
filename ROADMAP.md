@@ -57,6 +57,19 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [ ] Emojis personalizados, comandos de barra y grupos de usuarios.
 - [ ] Editor enriquecido con barra completa y vista previa.
 
+## Hito — Foros (dentro de la fase 2)
+
+**Estado: completado.**
+
+- [x] Canales de tipo foro al crear un canal, con permiso de publicación para todos los miembros o solo moderadores.
+- [x] Lista de temas con título, autor, etiquetas, número de respuestas, última actividad y estado (abierto, resuelto, cerrado); filtros por etiqueta, estado y autor, orden por actividad o recientes y buscador dentro del foro.
+- [x] Página de tema con mensaje inicial y respuestas en orden, reutilizando las funciones del chat: edición, reacciones, menciones, adjuntos y menciones a agentes.
+- [x] Citar una respuesta, marcar la solución, fijar una respuesta, suscribirse al tema y silenciarlo.
+- [x] Moderación básica: cerrar y reabrir, editar título y etiquetas, mover un tema a otro foro y borrar temas con confirmación.
+- [x] Auditoría del foro (`forum_audit`): creación del canal, temas, respuestas aceptadas o fijadas, cambios de estado, movimientos, borrados, suscripciones y permisos, visible en **Ajustes y auditoría**.
+- [x] Agentes de tipo foro: un agente miembro del foro responde dentro del tema cuando se le menciona, con streaming y aprobaciones humanas, sin rehacer el puente ACP.
+- [x] Pruebas de integración del servidor y unitarias del cliente, presupuesto de bundle y latencias propias del foro en `pnpm perf`.
+
 ## Fase 3 — Búsqueda, archivos y retención
 
 - [ ] Índice de texto completo con permisos por canal.
@@ -97,6 +110,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Cancelación de turnos desde la interfaz, con texto parcial guardado y auditoría.
 - [x] Auditoría de agentes (`agent_audit`): altas, tokens, conexiones, turnos, herramientas y aprobaciones.
 - [x] Adaptadores preconfigurados para Claude Code y Codex por ACP, más un agente de demostración local gratuito.
+- [x] Agentes en canales de foro: responden dentro del tema cuando se les menciona, con el título y estado del tema en el contexto, streaming y aprobaciones.
 - [x] Pruebas del puente y del flujo de agente, y medición de latencias (`pnpm perf:agents`).
 - [ ] API REST versionada con OpenAPI (ya hay REST de agentes y eventos `agent.*` internos).
 - [ ] SDK TypeScript y Python.
@@ -108,7 +122,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 ## Fase 8 — Empresa y federación
 
 - [ ] SSO SAML/OIDC y SCIM.
-- [ ] Auditoría, retención y políticas por espacio.
+- [ ] Auditoría general, retención y políticas por espacio (foros y agentes ya tienen auditoría propia).
 - [ ] Slack Connect propio: federación entre instalaciones de Nexo.
 - [ ] Importador de exportaciones oficiales de Slack.
 - [ ] Roles granulares y grupos de usuarios.
@@ -141,6 +155,6 @@ Las metas se medirán en CI y en pruebas de carga antes de una 1.0:
 - **Escala de SQLite.** Suficiente para un equipo pequeño; el camino a Postgres está documentado, pero no implementado.
 - **Búsqueda.** `LIKE` es simple y predecible; un índice dedicado llegará con la fase 3.
 - **Tiempo real.** Un solo proceso con hub en memoria; no hay puente entre réplicas todavía.
-- **Seguridad.** Faltan verificación de correo, recuperación de contraseña, auditoría general del espacio y límites distribuidos. Los agentes ya tienen auditoría propia, aprobaciones humanas y permisos por canal, pero no presupuesto, modo de prueba ni defensa completa ante inyección de instrucciones.
+- **Seguridad.** Faltan verificación de correo, recuperación de contraseña, auditoría general del espacio y límites distribuidos. Los foros tienen auditoría propia (`forum_audit`) y permisos de publicación/moderación; los agentes tienen auditoría propia (`agent_audit`), aprobaciones humanas y permisos por canal, pero no presupuesto, modo de prueba ni defensa completa ante inyección de instrucciones.
 - **Agentes.** El puente y el flujo ACP funcionan y están medidos en loopback; la calidad y la latencia con Claude Code o Codex dependen de sus adaptadores y de sus modelos externos, que no se incluyen en el repositorio.
 - **Clientes nativos.** La app de escritorio de Windows (Tauri 2) se compila y funciona; la app móvil con Expo y las compilaciones firmadas para distribuir quedan pendientes.

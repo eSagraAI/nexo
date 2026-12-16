@@ -214,6 +214,59 @@ const migrations: Migration[] = [
       CREATE INDEX idx_agent_audit_workspace ON agent_audit(workspace_id, created_at DESC);
     `,
   },
+  {
+    version: 4,
+    sql: `
+      ALTER TABLE channels ADD COLUMN channel_type TEXT NOT NULL DEFAULT 'chat';
+      ALTER TABLE channels ADD COLUMN post_permission TEXT NOT NULL DEFAULT 'everyone';
+
+      CREATE TABLE forum_topics (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        message_id TEXT NOT NULL UNIQUE REFERENCES messages(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'resolved', 'closed')),
+        tags TEXT NOT NULL DEFAULT '[]',
+        accepted_reply_id TEXT,
+        pinned_reply_id TEXT,
+        created_by TEXT NOT NULL REFERENCES users(id),
+        created_at TEXT NOT NULL,
+        last_activity_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_forum_topics_channel ON forum_topics(channel_id, last_activity_at DESC);
+      CREATE INDEX idx_forum_topics_message ON forum_topics(message_id);
+
+      CREATE TABLE forum_reply_meta (
+        message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+        topic_id TEXT NOT NULL REFERENCES forum_topics(id) ON DELETE CASCADE,
+        quote_message_id TEXT REFERENCES messages(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_forum_reply_topic ON forum_reply_meta(topic_id);
+
+      CREATE TABLE forum_subscriptions (
+        topic_id TEXT NOT NULL REFERENCES forum_topics(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        mode TEXT NOT NULL CHECK (mode IN ('subscribed', 'muted')),
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (topic_id, user_id)
+      );
+
+      CREATE TABLE forum_audit (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        channel_id TEXT REFERENCES channels(id) ON DELETE SET NULL,
+        topic_id TEXT,
+        actor_id TEXT NOT NULL REFERENCES users(id),
+        type TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        data TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_forum_audit_channel ON forum_audit(channel_id, created_at DESC);
+    `,
+  },
 ]
 
 export function openDatabase(dbPath: string): Db {

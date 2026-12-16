@@ -31,6 +31,11 @@ export const EMOJI_CHOICES = [
 
 export type WorkspaceRole = 'owner' | 'admin' | 'member'
 export type ChannelKind = 'public' | 'private' | 'dm'
+export type ChannelType = 'chat' | 'forum'
+export type ForumPostPermission = 'everyone' | 'moderators'
+export type ForumTopicState = 'open' | 'resolved' | 'closed'
+export type ForumSort = 'activity' | 'newest'
+export type ForumSubscriptionMode = 'subscribed' | 'muted'
 export type MessageStatus = 'sending' | 'sent' | 'failed'
 
 export interface User {
@@ -94,6 +99,8 @@ export interface ChannelSummary {
   name: string
   description: string
   kind: ChannelKind
+  channelType: ChannelType
+  postPermission: ForumPostPermission
   createdBy: string
   createdAt: string
   isMember: boolean
@@ -184,6 +191,7 @@ export interface SearchResult {
     id: string
     name: string
     kind: ChannelKind
+    channelType: ChannelType
     dmUserId: string | null
   }
 }
@@ -199,6 +207,7 @@ export interface ActivityChannel {
   id: string
   name: string
   kind: ChannelKind
+  channelType: ChannelType
   dmUserId: string | null
 }
 
@@ -231,6 +240,83 @@ export interface SavedMessagesResponse {
 
 export interface PinnedMessagesResponse {
   messages: Message[]
+}
+
+export interface ForumTopicSummary {
+  id: string
+  channelId: string
+  workspaceId: string
+  messageId: string
+  title: string
+  state: ForumTopicState
+  tags: string[]
+  author: UserSummary
+  createdAt: string
+  lastActivityAt: string
+  replyCount: number
+  acceptedReplyId: string | null
+  pinnedReplyId: string | null
+  excerpt: string
+  subscription: ForumSubscriptionMode | null
+}
+
+export interface ForumQuote {
+  messageId: string
+  authorName: string
+  content: string
+}
+
+export interface ForumReply {
+  message: Message
+  quote: ForumQuote | null
+  accepted: boolean
+  pinned: boolean
+}
+
+export interface ForumTopicPermissions {
+  canPost: boolean
+  canModerate: boolean
+  canAnswer: boolean
+  canDelete: boolean
+}
+
+export interface ForumTopicDetailResponse {
+  topic: ForumTopicSummary
+  post: Message
+  replies: ForumReply[]
+  permissions: ForumTopicPermissions
+  availableForums: Array<{ id: string; name: string }>
+}
+
+export interface ForumTopicsResponse {
+  topics: ForumTopicSummary[]
+  tags: string[]
+  total: number
+}
+
+export type ForumAuditType =
+  | 'channel.created'
+  | 'channel.post_permission'
+  | 'topic.created'
+  | 'topic.updated'
+  | 'topic.state'
+  | 'topic.moved'
+  | 'topic.deleted'
+  | 'topic.accepted'
+  | 'topic.pinned_reply'
+  | 'topic.subscription'
+
+export interface ForumAuditEntry {
+  id: string
+  workspaceId: string
+  channelId: string | null
+  topicId: string | null
+  actorId: string
+  actorName: string
+  type: ForumAuditType
+  summary: string
+  data: Record<string, unknown> | null
+  createdAt: string
 }
 
 export interface AuthResponse {
@@ -372,6 +458,7 @@ export type ServerRealtimeEvent =
   | { type: 'typing.started'; channelId: string; userId: string }
   | { type: 'typing.stopped'; channelId: string; userId: string }
   | { type: 'workspace.refresh' }
+  | { type: 'forum.refresh'; channelId: string }
   | { type: 'member.updated'; user: UserSummary }
   | { type: 'agents.refresh' }
   | { type: 'agent.turn'; turn: AgentTurnState }

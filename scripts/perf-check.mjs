@@ -14,6 +14,10 @@ const BUDGETS = {
   search: { p95: 300, label: 'Búsqueda' },
   activity: { p95: 300, label: 'Bandeja de actividad' },
   bootstrap: { p95: 2000, label: 'Carga inicial (bootstrap)' },
+  'forum-topics': { p95: 200, label: 'Listado de temas del foro' },
+  'forum-search': { p95: 300, label: 'Búsqueda dentro del foro' },
+  'forum-topic': { p95: 150, label: 'Carga de un tema con respuestas' },
+  'forum-reply': { p95: 200, label: 'Acuse al responder en un tema' },
 }
 
 if (!fs.existsSync(ENTRY)) {
@@ -163,6 +167,71 @@ async function main() {
     await measure('activity', async () => {
       const response = await api(`/workspaces/${workspaceId}/activity`)
       if (!response.ok) throw new Error(`activity ${response.status}`)
+      return response.json()
+    })
+  }
+
+  // Foros: canal de tipo foro, temas con etiquetas y respuestas reales.
+  const forumResponse = await api(`/workspaces/${workspaceId}/channels`, {
+    method: 'POST',
+    body: JSON.stringify({
+      name: 'foro-medicion',
+      kind: 'public',
+      channelType: 'forum',
+    }),
+  })
+  if (!forumResponse.ok) throw new Error(`forum channel ${forumResponse.status}`)
+  const forum = await forumResponse.json()
+  const tags = ['ayuda', 'diseno', 'soporte']
+  let measuredTopic = null
+  for (let index = 0; index < 24; index += 1) {
+    const topicResponse = await api(`/channels/${forum.id}/forum/topics`, {
+      method: 'POST',
+      body: JSON.stringify({
+        title: `Tema de medición ${index}`,
+        content: `Contenido de medición ${index} con una pregunta razonable sobre el producto.`,
+        tags: [tags[index % tags.length]],
+      }),
+    })
+    if (!topicResponse.ok) throw new Error(`forum topic ${topicResponse.status}`)
+    const topic = await topicResponse.json()
+    if (index === 0) measuredTopic = topic
+  }
+  if (!measuredTopic) throw new Error('No se creó el tema de medición.')
+  for (let index = 0; index < 12; index += 1) {
+    await measure('forum-reply', async () => {
+      const response = await api(`/channels/${forum.id}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({
+          parentId: measuredTopic.post.id,
+          content: `Respuesta de medición ${index} al tema inicial.`,
+          clientMsgId: `perf-forum-${stamp}-${index}`,
+        }),
+      })
+      if (!response.ok) throw new Error(`forum reply ${response.status}`)
+      return response.json()
+    })
+  }
+  for (let index = 0; index < 25; index += 1) {
+    await measure('forum-topics', async () => {
+      const response = await api(`/channels/${forum.id}/forum/topics`)
+      if (!response.ok) throw new Error(`forum topics ${response.status}`)
+      return response.json()
+    })
+  }
+  for (let index = 0; index < 12; index += 1) {
+    await measure('forum-search', async () => {
+      const response = await api(
+        `/channels/${forum.id}/forum/topics?q=${encodeURIComponent('medición')}&tag=ayuda&state=open&sort=newest`,
+      )
+      if (!response.ok) throw new Error(`forum search ${response.status}`)
+      return response.json()
+    })
+  }
+  for (let index = 0; index < 20; index += 1) {
+    await measure('forum-topic', async () => {
+      const response = await api(`/forum/topics/${measuredTopic.topic.id}`)
+      if (!response.ok) throw new Error(`forum topic detail ${response.status}`)
       return response.json()
     })
   }

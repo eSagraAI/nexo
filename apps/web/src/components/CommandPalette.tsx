@@ -9,6 +9,7 @@ import {
   List,
   Lock,
   LogOut,
+  MessagesSquare,
   Moon,
   Pin,
   Plus,
@@ -92,8 +93,15 @@ export function CommandPalette({
         section: 'Canales',
         label: channel.name,
         hint: channel.unreadCount > 0 ? `${channel.unreadCount} sin leer` : 'Canal',
-        icon: channel.kind === 'private' ? <Lock size={16} /> : <Hash size={17} />,
-        keywords: `canal channel ${channel.kind} ${channel.description}`,
+        icon:
+          channel.channelType === 'forum' ? (
+            <MessagesSquare size={17} />
+          ) : channel.kind === 'private' ? (
+            <Lock size={16} />
+          ) : (
+            <Hash size={17} />
+          ),
+        keywords: `canal channel foro forum ${channel.kind} ${channel.description}`,
         run: () => actions.onOpenChannel(channel.id),
       })
     }

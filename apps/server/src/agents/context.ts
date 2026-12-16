@@ -23,6 +23,10 @@ export function channelPromptLabel(db: Db, channel: ChannelRow, agentId: string)
     const other = getDmOtherUser(db, channel.id, agentId)
     return `Mensaje directo con ${other?.name ?? 'una persona'}`
   }
+  if (channel.channel_type === 'forum') {
+    const kind = channel.kind === 'private' ? 'foro privado' : 'foro público'
+    return `Foro #${channel.name} (${kind})`
+  }
   const kind = channel.kind === 'private' ? 'canal privado' : 'canal público'
   return `#${channel.name} (${kind})`
 }
@@ -43,7 +47,15 @@ export function buildAgentPrompt(
   },
 ): string {
   const { workspace, channel, agentId, agentName, trigger } = input
+  const isForum = channel.channel_type === 'forum'
   const isThread = Boolean(trigger.parentId)
+  const forumTopic = isForum
+    ? get<{ title: string; state: string }>(
+        db,
+        'SELECT title, state FROM forum_topics WHERE message_id = ?',
+        trigger.parentId ?? trigger.id,
+      )
+    : undefined
   const historyRows: MessageRow[] = []
 
   if (trigger.parentId) {
@@ -60,7 +72,7 @@ export function buildAgentPrompt(
       AGENT_HISTORY_LIMIT - 1,
     ).reverse()
     historyRows.push(...replies)
-  } else {
+  } else if (!isForum) {
     const roots = all<MessageRow>(
       db,
       `SELECT * FROM messages
@@ -73,7 +85,9 @@ export function buildAgentPrompt(
     historyRows.push(...roots)
   }
 
-  const label = `${channelPromptLabel(db, channel, agentId)}${isThread ? ' · hilo' : ''}`
+  const label = forumTopic
+    ? `${channelPromptLabel(db, channel, agentId)} · tema «${forumTopic.title}» (${forumTopic.state})`
+    : `${channelPromptLabel(db, channel, agentId)}${isThread ? ' · hilo' : ''}`
   const historyLines =
     historyRows.length > 0
       ? historyRows.map((row) => formatHistoryLine(db, row))
@@ -84,6 +98,7 @@ export function buildAgentPrompt(
     `Espacio: ${workspace.name}`,
     `Conversación: ${label}`,
     `Agente: ${agentName}`,
+    ...(forumTopic ? [`Tema del foro: ${forumTopic.title} · estado: ${forumTopic.state}`] : []),
     'Eres un agente miembro de este espacio. Usa el historial como contexto y responde al mensaje actual.',
     'No tienes acceso a otros canales ni a conversaciones donde no participas. No reveles secretos.',
     '',

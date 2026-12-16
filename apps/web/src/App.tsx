@@ -49,12 +49,14 @@ import {
   showDesktopNotification,
 } from './lib/desktop'
 import { messagesMentionUser } from './lib/format'
+import { isForumChannel } from './lib/forum'
 import { recordPerf } from './lib/perf'
 
 const ActivityPanel = lazy(() => import('./components/ActivityPanel'))
 const SavedPanel = lazy(() => import('./components/SavedPanel'))
 const PinnedPanel = lazy(() => import('./components/PinnedPanel'))
 const AgentsPanel = lazy(() => import('./components/AgentsPanel'))
+const ForumView = lazy(() => import('./components/ForumView'))
 
 type Theme = 'light' | 'dark'
 type Density = 'comfortable' | 'compact'
@@ -307,6 +309,11 @@ export function App() {
   const [agentTurns, setAgentTurns] = useState<Record<string, AgentStreamState>>({})
   const [approvals, setApprovals] = useState<Record<string, AgentApproval>>({})
   const [agentsVersion, setAgentsVersion] = useState(0)
+  const [forumVersion, setForumVersion] = useState(0)
+  const [forumOpenTopic, setForumOpenTopic] = useState<{
+    topicId: string
+    nonce: number
+  } | null>(null)
   const [favorites, setFavorites] = useState<string[]>([])
   const [notifyEnabled, setNotifyEnabled] = useState<boolean>(readNotifyPref)
 
@@ -328,6 +335,7 @@ export function App() {
   const threadRequestRef = useRef(0)
   const toastIdRef = useRef(0)
   const activityTimerRef = useRef<number | null>(null)
+  const forumNonceRef = useRef(0)
   const initialLoadRecordedRef = useRef(false)
 
   activeWorkspaceRef.current = activeWorkspaceId
@@ -823,8 +831,10 @@ export function App() {
       if (!summary) return
 
       const closePanels = options.closePanels ?? true
+      const switchingChannel = activeChannelRef.current !== channelId
       activeChannelRef.current = channelId
       setActiveChannelId(channelId)
+      if (switchingChannel) setForumOpenTopic(null)
       void loadChannelApprovals(channelId)
       setHighlightMessageId(null)
       if (!options.preserveUnreadMarker) setUnreadMarker(null)
@@ -997,6 +1007,13 @@ export function App() {
 
   const handleRealtimeEvent = useCallback(
     (event: ServerRealtimeEvent) => {
+      const bumpForumIfActive = (channelId: string | null | undefined): void => {
+        if (!channelId || activeChannelRef.current !== channelId) return
+        const current = bootRef.current
+        if (!current) return
+        const channel = [...current.channels, ...current.dms].find((item) => item.id === channelId)
+        if (channel && isForumChannel(channel)) setForumVersion((version) => version + 1)
+      }
       switch (event.type) {
         case 'hello': {
           setOnlineIds(new Set(event.onlineUserIds))
@@ -1041,6 +1058,12 @@ export function App() {
         }
         case 'workspace.refresh': {
           scheduleRefresh()
+          break
+        }
+        case 'forum.refresh': {
+          if (event.channelId === activeChannelRef.current) {
+            setForumVersion((version) => version + 1)
+          }
           break
         }
         case 'agents.refresh': {
@@ -1163,14 +1186,17 @@ export function App() {
         }
         case 'message.updated': {
           applyUpdatedMessage(event.message)
+          bumpForumIfActive(event.message.channelId)
           break
         }
         case 'message.deleted': {
           applyDeletedLocal(event.messageId, event.channelId, event.parentId)
+          bumpForumIfActive(event.channelId)
           break
         }
         case 'message.reactions': {
           applyReactionsLocal(event.messageId, event.channelId, event.parentId, event.reactions)
+          bumpForumIfActive(event.channelId)
           break
         }
         case 'message.pinned': {
@@ -1184,6 +1210,7 @@ export function App() {
         case 'message.created': {
           const viewerId = meRef.current?.id ?? ''
           const message = normalizeIncomingMessage(event.message, viewerId)
+          bumpForumIfActive(message.channelId)
           const currentBoot = bootRef.current
           if (!currentBoot || message.workspaceId !== currentBoot.workspace.id) break
           const isReply = Boolean(message.parentId)
@@ -1343,6 +1370,7 @@ export function App() {
         bootRef.current = data
         setBoot(data)
         setActiveWorkspaceId(wsId)
+        setForumOpenTopic(null)
         void refreshActivity()
         try {
           localStorage.setItem('nexo.workspace', wsId)
@@ -1407,6 +1435,7 @@ export function App() {
         setHighlightMessageId(null)
         setUnreadMarker(null)
         setSearchSeed(null)
+        setForumOpenTopic(null)
         setAgentTurns({})
         setApprovals({})
       }
@@ -1546,6 +1575,7 @@ export function App() {
     setHighlightMessageId(null)
     setUnreadMarker(null)
     setActivityCounts({ mentions: 0, threads: 0, unread: 0 })
+    setForumOpenTopic(null)
     setAgentTurns({})
     setApprovals({})
     setAgentsVersion(0)
@@ -1583,6 +1613,7 @@ export function App() {
     setUnreadMarker(null)
     setSearchSeed(null)
     setActivityCounts({ mentions: 0, threads: 0, unread: 0 })
+    setForumOpenTopic(null)
     setAgentTurns({})
     setApprovals({})
     setAgentsVersion(0)
@@ -2212,7 +2243,17 @@ export function App() {
     async (channelId: string, messageId: string, parentId: string | null, seq: number) => {
       const targetId = parentId ?? messageId
       try {
+        const current = bootRef.current
+        const summary = current
+          ? [...current.channels, ...current.dms].find((channel) => channel.id === channelId)
+          : undefined
         await activateChannel(channelId, bootRef.current, { closePanels: true })
+        if (summary && isForumChannel(summary)) {
+          const { topicId } = await api.forumTopicForMessage(targetId)
+          forumNonceRef.current += 1
+          setForumOpenTopic({ topicId, nonce: forumNonceRef.current })
+          return
+        }
         const around = await api.messages(channelId, { limit: 60, aroundSeq: seq })
         setChannelCache((previous) => ({
           ...previous,
@@ -2379,7 +2420,7 @@ export function App() {
   const channelAgentTurns = useMemo(
     () =>
       Object.values(agentTurns)
-        .filter((turn) => turn.channelId === activeChannelId && turn.parentId === null)
+        .filter((turn) => turn.channelId === activeChannelId)
         .sort((left, right) => left.createdAt.localeCompare(right.createdAt)),
     [agentTurns, activeChannelId],
   )
@@ -2628,54 +2669,79 @@ export function App() {
           <ChatSkeleton />
         ) : (
           <>
-            <ChatView
-              channel={activeChannel}
-              me={me}
-              boot={boot}
-              messages={activeCache.messages}
-              hasMore={activeCache.hasMore}
-              loading={activeCache.loading && !activeCache.loaded}
-              loadingOlder={activeCache.loadingOlder}
-              onlineIds={onlineIds}
-              typingUsers={typingUsers}
-              agentTurns={channelAgentTurns}
-              approvals={pendingApprovals}
-              onDecideApproval={decideApproval}
-              onCancelTurn={cancelAgentTurn}
-              highlightMessageId={highlightMessageId}
-              unreadMarkerSeq={
-                unreadMarker && unreadMarker.channelId === activeChannelId ? unreadMarker.seq : null
-              }
-              isFavorite={activeChannelId ? favoriteIds.has(activeChannelId) : false}
-              onToggleFavorite={() => {
-                if (activeChannelId) toggleFavorite(activeChannelId)
-              }}
-              onOpenSidebar={() => setSidebarOpen(true)}
-              onOpenMembers={openMembers}
-              onOpenPinned={openPinned}
-              onSearchInChannel={() => openSearchPanel({ query: '', channelId: activeChannelId })}
-              onSend={(content, files) => sendMessage(content, files)}
-              onLoadOlder={() => {
-                void loadOlder()
-              }}
-              onReact={(messageId, emoji) => {
-                void toggleReaction(messageId, emoji)
-              }}
-              onOpenThread={(messageId) => {
-                void openThread(messageId)
-              }}
-              onEdit={editMessage}
-              onDelete={requestDelete}
-              onPin={(message) => {
-                void togglePin(message)
-              }}
-              onSave={(message) => {
-                void toggleSave(message)
-              }}
-              onToast={toast}
-              onTyping={sendTyping}
-              onStopTyping={stopTyping}
-            />
+            {activeChannel && isForumChannel(activeChannel) ? (
+              <Suspense fallback={<ChatSkeleton />}>
+                <ForumView
+                  key={activeChannel.id}
+                  channel={activeChannel}
+                  me={me}
+                  boot={boot}
+                  refreshKey={forumVersion}
+                  openTopicRequest={forumOpenTopic}
+                  agentTurns={channelAgentTurns}
+                  approvals={pendingApprovals}
+                  onDecideApproval={decideApproval}
+                  onCancelTurn={cancelAgentTurn}
+                  isFavorite={favoriteIds.has(activeChannel.id)}
+                  onToggleFavorite={() => toggleFavorite(activeChannel.id)}
+                  onOpenSidebar={() => setSidebarOpen(true)}
+                  onOpenMembers={openMembers}
+                  onToast={toast}
+                  onConfirm={(request) => setConfirm(request)}
+                />
+              </Suspense>
+            ) : (
+              <ChatView
+                channel={activeChannel}
+                me={me}
+                boot={boot}
+                messages={activeCache.messages}
+                hasMore={activeCache.hasMore}
+                loading={activeCache.loading && !activeCache.loaded}
+                loadingOlder={activeCache.loadingOlder}
+                onlineIds={onlineIds}
+                typingUsers={typingUsers}
+                agentTurns={channelAgentTurns}
+                approvals={pendingApprovals}
+                onDecideApproval={decideApproval}
+                onCancelTurn={cancelAgentTurn}
+                highlightMessageId={highlightMessageId}
+                unreadMarkerSeq={
+                  unreadMarker && unreadMarker.channelId === activeChannelId
+                    ? unreadMarker.seq
+                    : null
+                }
+                isFavorite={activeChannelId ? favoriteIds.has(activeChannelId) : false}
+                onToggleFavorite={() => {
+                  if (activeChannelId) toggleFavorite(activeChannelId)
+                }}
+                onOpenSidebar={() => setSidebarOpen(true)}
+                onOpenMembers={openMembers}
+                onOpenPinned={openPinned}
+                onSearchInChannel={() => openSearchPanel({ query: '', channelId: activeChannelId })}
+                onSend={(content, files) => sendMessage(content, files)}
+                onLoadOlder={() => {
+                  void loadOlder()
+                }}
+                onReact={(messageId, emoji) => {
+                  void toggleReaction(messageId, emoji)
+                }}
+                onOpenThread={(messageId) => {
+                  void openThread(messageId)
+                }}
+                onEdit={editMessage}
+                onDelete={requestDelete}
+                onPin={(message) => {
+                  void togglePin(message)
+                }}
+                onSave={(message) => {
+                  void toggleSave(message)
+                }}
+                onToast={toast}
+                onTyping={sendTyping}
+                onStopTyping={stopTyping}
+              />
+            )}
 
             {panel?.type === 'thread' && (
               <ThreadPanel

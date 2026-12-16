@@ -16,6 +16,7 @@ import { registerAgentRoutes } from './routes/agents.js'
 import { registerAuthRoutes } from './routes/auth.js'
 import { registerChannelRoutes } from './routes/channels.js'
 import { registerFileRoutes } from './routes/files.js'
+import { registerForumRoutes } from './routes/forum.js'
 import { registerMessageRoutes } from './routes/messages.js'
 import { registerSearchRoutes } from './routes/search.js'
 import { registerWorkspaceRoutes } from './routes/workspaces.js'
@@ -87,6 +88,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerWorkspaceRoutes(app, deps)
   registerChannelRoutes(app, deps)
   registerMessageRoutes(app, deps)
+  registerForumRoutes(app, deps)
   registerFileRoutes(app, deps)
   registerSearchRoutes(app, deps)
   registerAgentRoutes(app, deps)
