@@ -18,6 +18,7 @@ import {
   UserPlus,
   UserRound,
   Users,
+  Zap,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { cn, normalizeText } from '../lib/format'
@@ -39,6 +40,7 @@ export interface PaletteActions {
   onOpenActivity: () => void
   onOpenSaved: () => void
   onOpenAgents: () => void
+  onOpenAutomations: () => void
   onCreateAgent: () => void
   onOpenPinned: () => void
   onOpenShortcuts: () => void
@@ -156,6 +158,15 @@ export function CommandPalette({
         icon: <Bot size={17} />,
         keywords: 'agentes ia bots aprobaciones auditoria acp',
         run: actions.onOpenAgents,
+      },
+      {
+        id: 'action-automations',
+        section: 'Acciones',
+        label: 'Abrir automatizaciones',
+        hint: 'Reglas, disparadores y acciones',
+        icon: <Zap size={17} />,
+        keywords: 'automatizaciones reglas flujos workflows disparadores acciones',
+        run: actions.onOpenAutomations,
       },
       ...(canManageAgents
         ? [

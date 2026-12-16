@@ -8,6 +8,11 @@ export const CALL_MAX_PARTICIPANTS = 6
 export const SAVED_TAG_MAX_LENGTH = 40
 export const SAVED_NOTE_MAX_LENGTH = 200
 export const SEARCH_MAX_RESULTS_PER_TYPE = 10
+export const AUTOMATION_MAX_RUNS_PER_MINUTE = 10
+export const AUTOMATION_MAX_CHAIN_DEPTH = 5
+export const AUTOMATION_MAX_ACTIONS = 8
+export const AUTOMATION_NAME_MAX_LENGTH = 80
+export const AUTOMATION_DESCRIPTION_MAX_LENGTH = 300
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '🙌'] as const
 
@@ -623,6 +628,133 @@ export interface PinnedMessagesResponse {
   messages: Message[]
 }
 
+export type AutomationTriggerType =
+  | 'message'
+  | 'forum_topic'
+  | 'forum_reply'
+  | 'list_row_added'
+  | 'list_row_updated'
+  | 'schedule_once'
+  | 'schedule_daily'
+
+export type AutomationActionType =
+  'send_message' | 'create_list_row' | 'create_forum_topic' | 'notify_person' | 'mention_agent'
+
+export type AutomationRunStatus = 'success' | 'partial' | 'failed' | 'skipped'
+export type AutomationStepStatus = 'success' | 'failed' | 'skipped'
+
+export interface AutomationTriggerConfig {
+  channelId?: string | null
+  contains?: string
+  authorId?: string | null
+  tag?: string
+  listId?: string | null
+  at?: string
+  time?: string
+  timezone?: string
+}
+
+export interface AutomationActionConfig {
+  channelId?: string
+  listId?: string
+  forumChannelId?: string
+  userId?: string
+  agentId?: string
+  text?: string
+  title?: string
+  content?: string
+  tags?: string[]
+  cells?: Record<string, string>
+  dueDate?: string
+}
+
+export interface AutomationAction {
+  id: string
+  type: AutomationActionType
+  config: AutomationActionConfig
+}
+
+export interface AutomationRule {
+  id: string
+  workspaceId: string
+  name: string
+  description: string
+  enabled: boolean
+  createdBy: UserSummary | null
+  updatedBy: UserSummary | null
+  createdAt: string
+  updatedAt: string
+  triggerType: AutomationTriggerType
+  triggerConfig: AutomationTriggerConfig
+  actions: AutomationAction[]
+  lastFiredAt: string | null
+  lastScheduleKey: string | null
+}
+
+export interface AutomationRunStep {
+  actionId: string
+  type: AutomationActionType
+  status: AutomationStepStatus
+  summary: string
+  error: string | null
+  targetId: string | null
+  targetUrl: string | null
+}
+
+export interface AutomationRun {
+  id: string
+  workspaceId: string
+  ruleId: string
+  ruleName: string
+  status: AutomationRunStatus
+  triggerSummary: string
+  triggerData: Record<string, string>
+  steps: AutomationRunStep[]
+  error: string | null
+  startedAt: string
+  finishedAt: string
+}
+
+export interface AutomationAuditEntry {
+  id: string
+  workspaceId: string
+  ruleId: string | null
+  ruleName: string | null
+  actorId: string | null
+  actorName: string
+  type: string
+  summary: string
+  data: Record<string, unknown> | null
+  createdAt: string
+}
+
+export interface AutomationPreviewStep {
+  actionId: string
+  type: AutomationActionType
+  label: string
+  summary: string
+  target: string
+  warnings: string[]
+}
+
+export interface AutomationPreviewResponse {
+  steps: AutomationPreviewStep[]
+  sample: Record<string, string>
+  valid: boolean
+  warnings: string[]
+}
+
+export interface AutomationsOverviewResponse {
+  rules: AutomationRule[]
+  runs: AutomationRun[]
+  audit: AutomationAuditEntry[]
+  limits: { maxRunsPerMinute: number; maxChainDepth: number; maxActions: number }
+}
+
+export interface AutomationRunsResponse {
+  runs: AutomationRun[]
+}
+
 export interface ForumTopicSummary {
   id: string
   channelId: string
@@ -1024,6 +1156,14 @@ export type ServerRealtimeEvent =
       updatedBy: UserSummary | null
     }
   | { type: 'scheduled.refresh' }
+  | { type: 'automations.refresh' }
+  | {
+      type: 'automation.notification'
+      ruleId: string
+      ruleName: string
+      text: string
+      channelId: string | null
+    }
   | { type: 'reminder.due'; reminder: Reminder }
   | { type: 'lists.refresh'; channelId: string }
   | { type: 'call.state'; channelId: string; call: CallSnapshot | null }

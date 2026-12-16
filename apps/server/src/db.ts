@@ -630,6 +630,60 @@ const migrations: Migration[] = [
       INSERT INTO search_fts SELECT * FROM search_person_documents;
     `,
   },
+  {
+    version: 8,
+    sql: `
+      CREATE TABLE automation_rules (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        enabled INTEGER NOT NULL DEFAULT 0,
+        created_by TEXT NOT NULL REFERENCES users(id),
+        updated_by TEXT REFERENCES users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        trigger_type TEXT NOT NULL,
+        trigger_config TEXT NOT NULL DEFAULT '{}',
+        actions TEXT NOT NULL DEFAULT '[]',
+        last_fired_at TEXT,
+        last_schedule_key TEXT
+      );
+      CREATE INDEX idx_automation_rules_workspace
+        ON automation_rules(workspace_id, updated_at DESC);
+
+      CREATE TABLE automation_runs (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        rule_id TEXT NOT NULL REFERENCES automation_rules(id) ON DELETE CASCADE,
+        rule_name TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('success', 'partial', 'failed', 'skipped')),
+        trigger_summary TEXT NOT NULL DEFAULT '',
+        trigger_data TEXT NOT NULL DEFAULT '{}',
+        steps TEXT NOT NULL DEFAULT '[]',
+        error TEXT,
+        started_at TEXT NOT NULL,
+        finished_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_automation_runs_rule
+        ON automation_runs(rule_id, started_at DESC);
+      CREATE INDEX idx_automation_runs_workspace
+        ON automation_runs(workspace_id, started_at DESC);
+
+      CREATE TABLE automation_audit (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        rule_id TEXT,
+        actor_id TEXT REFERENCES users(id),
+        type TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        data TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_automation_audit_workspace
+        ON automation_audit(workspace_id, created_at DESC);
+    `,
+  },
 ]
 
 export function openDatabase(dbPath: string): Db {

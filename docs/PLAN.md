@@ -67,6 +67,9 @@ En la etapa actual todo vive en un proceso Node.js con SQLite. La separación se
 - `pinned_messages`: mensajes fijados por canal, quién los fijó y cuándo.
 - `saved_messages`: mensajes guardados por persona dentro de un espacio, con `tag`, `note` y `updated_at`.
 - `search_fts`: tabla virtual FTS5 con vistas y triggers para mensajes, temas de foro, notas, listas y personas; los mensajes raíz de foro se indexan como tema y sus respuestas como mensaje.
+- `automation_rules`: reglas por espacio con nombre, descripción, disparador y configuración JSON, acciones JSON, estado y creador.
+- `automation_runs`: historial de ejecuciones con disparador, resumen, estado, error, pasos JSON y fechas.
+- `automation_audit`: registro append-only de acciones de automatizaciones.
 
 La secuencia es por canal. Los mensajes raíz y las respuestas comparten secuencia; el cliente ordena y agrupa por `parent_id`.
 
@@ -78,6 +81,7 @@ La secuencia es por canal. Los mensajes raíz y las respuestas comparten secuenc
 - Solo el autor edita su mensaje; autor, `owner` o `admin` del espacio pueden borrarlo.
 - Las invitaciones se aceptan con sesión; el registro con invitación crea la cuenta y une al espacio en una transacción.
 - Los archivos se sirven solo a miembros del canal o a quien los subió antes de adjuntarlos.
+- Solo `owner` y `admin` crean, editan, duplican, activan, pausan y borran automatizaciones; el resto de miembros ve solo las reglas, ejecuciones y auditoría de canales a los que pertenece.
 
 ## 9. Tiempo real
 
@@ -86,6 +90,7 @@ La secuencia es por canal. Los mensajes raíz y las respuestas comparten secuenc
 - El cliente aplica eventos al canal activo y refresca el bootstrap cuando cambia la estructura.
 - `clientMsgId` evita duplicados si el cliente reintenta un envío.
 - Al reconectar, el cliente vuelve a pedir bootstrap y mensajes.
+- Las automatizaciones emiten `automations.refresh` al cambiar reglas o ejecuciones y `automation.notification` al avisar a una persona.
 
 ## 10. Rendimiento
 
@@ -93,8 +98,8 @@ Metas p95 para la 1.0: eco local < 50 ms, acuse < 200 ms, entrega < 300 ms, camb
 
 En esta etapa se mide lo que se puede repetir en local:
 
-- `pnpm bundle:check` falla si el bundle web supera 170 KB de JS gzip, 34 KB de CSS gzip o 204 KB en total. Medido el 16 de diciembre de 2026: 167,83 KB JS (562,70 KB sin comprimir), 33,12 KB CSS (166,96 KB sin comprimir) y 200,94 KB en total (gzip).
-  - **Justificación del cambio (antes 165/32/196 KB):** el hito de búsqueda global, enlaces permanentes y marcadores añade ~6,5 KB de JS y ~1,9 KB de CSS gzip. La búsqueda y los guardados se separan con `React.lazy`: `SearchPanel` 3,76 KB gzip de JS, `SavedPanel` 2,34 KB, `BookmarkModal` 1,21 KB y `styles/discovery.css` 1,77 KB, que solo se cargan al abrir uno de esos paneles. El trozo principal queda en 123,71 KB gzip (+0,50 KB), por debajo del límite anterior de 135 KB. El total incluye los trozos perezosos; el margen nuevo es de ~2,2 KB JS, ~0,9 KB CSS y ~3,1 KB total. La justificación anterior (155/30/185 → 165/32/196 KB por llamadas) sigue en el historial de git y en el README.
+- `pnpm bundle:check` falla si el bundle web supera 181 KB de JS gzip, 36 KB de CSS gzip o 217 KB en total. Medido el 16 de diciembre de 2026: 178,47 KB JS (601,03 KB sin comprimir), 35,39 KB CSS (179,22 KB sin comprimir) y 213,86 KB en total (gzip).
+  - **Justificación del cambio (antes 170/34/204 KB):** el hito de automatizaciones añade ~10,6 KB de JS y ~2,3 KB de CSS gzip. El panel y el editor se separan con `React.lazy`: `AutomationsPanel` 4,73 KB gzip de JS y 2,33 KB de CSS, y `AutomationEditor` 5,35 KB gzip de JS, que solo se cargan al abrir el panel o el editor. El trozo principal queda en 124,38 KB gzip (+0,67 KB respecto al hito anterior). El total incluye los trozos perezosos; el margen nuevo es de ~2,5 KB JS, ~0,6 KB CSS y ~3,1 KB total. La justificación anterior (165/32/196 → 170/34/204 KB por búsqueda y guardados) sigue en el historial de git y en el README.
 - `pnpm perf` arranca el servidor compilado con una base temporal y mide un flujo real. Medido (p95): acuse 1,46 ms, carga de mensajes 4,18 ms, búsqueda global FTS5 6,78 ms, actividad 2,26 ms, bootstrap 2,05 ms, guardar nota 1,21 ms, cargar nota 0,60 ms, cargar lista 0,72 ms, actualizar fila 2,16 ms, programar mensaje 1,58 ms y crear recordatorio 1,01 ms.
 - `search-perf.test.ts` crea una base temporal con 10.000 mensajes en 8 canales, construye el índice FTS5 mediante triggers y mide 20 consultas HTTP reales: p50 3,85 ms y p95 4,14 ms (el objetivo es p95 < 300 ms). Supera con holgura la meta local de búsqueda en esta escala, aunque sigue siendo una medición de un equipo sin carga concurrente.
 - En el navegador, `window.__nexoPerf.summary()` registra cambio de canal desde caché (p95 14,3–27 ms), acuse de envío (p95 7,3 ms) y carga inicial (20,8–54,4 ms) en mediciones locales con pocos datos.
@@ -114,22 +119,22 @@ Un agente tendrá:
 - Defensa ante instrucciones maliciosas dentro de mensajes, archivos o Canvas.
 - Entrega a una persona cuando no pueda resolver.
 
-La interfaz será REST, eventos, WebSocket, SDK TypeScript/Python y MCP. Hay una primera implementación ACP con agentes como miembros, límites, modo de prueba, políticas de aprobación y auditoría; faltan SDK y MCP.
+La interfaz será REST, eventos, WebSocket, SDK TypeScript/Python y MCP. Hay una primera implementación ACP con agentes como miembros, límites, modo de prueba, políticas de aprobación y auditoría; las automatizaciones pueden mencionar agentes y respetan esos mismos límites, modo de prueba y aprobaciones. Faltan SDK y MCP.
 
 ## 12. Fases
 
-| Fase | Resultado                                           | Estado                    |
-| ---- | --------------------------------------------------- | ------------------------- |
-| F0   | Definición, marca, licencias, paridad y ADR         | Hecha en lo esencial      |
-| F1   | Monorepo, CI, diseño, cuentas, espacios, roles      | Parcial                   |
-| F2   | Mensajería, archivos, búsqueda global, invitaciones | Alpha local               |
-| F3   | Búsqueda dedicada, cuotas, retención, exportación   | Parcial (FTS5 local)      |
-| F4   | Huddles, Clips, voz y vídeo                         | Pendiente                 |
-| F5   | Canvas y Listas                                     | Parcial (primera versión) |
-| F6   | Workflows                                           | Pendiente                 |
-| F7   | Agentes, SDK y MCP                                  | Parcial (ACP y control)   |
-| F8   | SSO/SCIM, auditoría, federación, importador         | Pendiente                 |
-| F9   | Escritorio, móvil, escala y alta disponibilidad     | Pendiente                 |
+| Fase | Resultado                                           | Estado                             |
+| ---- | --------------------------------------------------- | ---------------------------------- |
+| F0   | Definición, marca, licencias, paridad y ADR         | Hecha en lo esencial               |
+| F1   | Monorepo, CI, diseño, cuentas, espacios, roles      | Parcial                            |
+| F2   | Mensajería, archivos, búsqueda global, invitaciones | Alpha local                        |
+| F3   | Búsqueda dedicada, cuotas, retención, exportación   | Parcial (FTS5 local)               |
+| F4   | Huddles, Clips, voz y vídeo                         | Pendiente                          |
+| F5   | Canvas y Listas                                     | Parcial (primera versión)          |
+| F6   | Workflows                                           | Parcial (automatizaciones locales) |
+| F7   | Agentes, SDK y MCP                                  | Parcial (ACP y control)            |
+| F8   | SSO/SCIM, auditoría, federación, importador         | Pendiente                          |
+| F9   | Escritorio, móvil, escala y alta disponibilidad     | Pendiente                          |
 
 ## 13. Riesgos
 

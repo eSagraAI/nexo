@@ -2,6 +2,18 @@
 
 ## Sin publicar — 2026-12-16
 
+### Añadido — automatizaciones
+
+- Migración SQLite v8: tablas `automation_rules`, `automation_runs` y `automation_audit` con índices por espacio, regla y fecha.
+- Motor `AutomationEngine` (`apps/server/src/automations.ts`) y rutas `/api/workspaces/:id/automations` para crear, previsualizar, editar, activar, pausar, duplicar, borrar y consultar reglas, historial y auditoría; solo `owner`/`admin` mutan y el resto de miembros ve el resumen filtrado por canales a los que pertenece.
+- Disparadores: mensaje publicado con condiciones combinadas con `AND` (palabra, persona y etiqueta `#palabra`), tema de foro abierto, respuesta en un tema, fila añadida o actualizada de una lista, hora fija y cada día a una hora con zona horaria. Los disparadores de mensaje ignoran agentes, DM y foros.
+- Acciones encadenadas: enviar mensaje a un canal, crear fila en una lista, abrir tema de foro, avisar a una persona (DM y evento `automation.notification`) y mencionar a un agente con contexto; plantillas con `{{autor}}`, `{{canal}}`, `{{texto}}`, `{{enlace}}`, `{{titulo}}`, `{{tema}}`, `{{lista}}`, `{{fila}}`, `{{fecha}}` y `{{disparador}}`; vista previa sin efectos antes de activar.
+- Seguridad: menciones a agentes con los límites, modo de prueba y aprobaciones existentes; anti-bucle por cadena de reglas (máximo 5, con ejecución `skipped` y auditoría `run.loop_blocked`); límite de 10 ejecuciones por minuto por regla (las demás se registran como omitidas); historial con hora, resultado, pasos y error; auditoría `automation_audit`.
+- Cliente web: panel **Automatizaciones** y editor visual por bloques (`AutomationsPanel` y `AutomationEditor`, ambos con `React.lazy`), estilos en `styles/automations.css`, `lib/automations.ts`, acceso desde la barra lateral y la paleta, eventos `automations.refresh` y `automation.notification`, y aviso de solo lectura para miembros.
+- Pruebas nuevas: 7 de integración en `apps/server/test/automations.test.ts` que cubren CRUD, permisos, vista previa, cada disparador y acción, historial, auditoría, anti-bucle, límite por minuto, canales privados y agente en modo de prueba/aprobación/límite.
+- Presupuesto del bundle revisado a 181/36/217 KB gzip con justificación en `docs/PLAN.md` y README; medido: 178,47 KB JS, 35,39 KB CSS y 213,86 KB total (gzip), con el trozo principal en 124,38 KB.
+- Prueba manual con dos cuentas reales y agente demo local, capturas revisadas en escritorio y móvil en `docs/screenshots/` y documentación actualizada (README, ROADMAP, paridad, arquitectura, plan y este changelog).
+
 ### Añadido — notas, listas, programados y enlaces
 
 - Migración SQLite v6: tablas `notes`, `note_versions`, `lists`, `list_columns`, `list_rows`, `list_cells`, `list_row_comments`, `scheduled_messages` y `reminders`; columnas `messages.embed_type`/`embed_id` y `scheduled_messages.embed_type`/`embed_id`.

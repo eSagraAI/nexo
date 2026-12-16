@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { MESSAGE_MAX_LENGTH, type Message } from '@nexo/shared'
 import type { AgentManager } from './agents/manager.js'
+import type { AutomationEngine } from './automations.js'
 import { type Db, get, run, tx } from './db.js'
 import { parseEmbedInput } from './embeds.js'
 import { HttpError } from './errors.js'
@@ -24,6 +25,7 @@ export interface CreateMessageInput {
   fileIds?: string[]
   quoteMessageId?: string | null
   embed?: { type?: unknown; id?: unknown } | null
+  automation?: { ruleId: string; chain: string[] }
 }
 
 export interface CreateMessageResult {
@@ -37,6 +39,7 @@ export function createMessage(
   hub: RealtimeHub,
   agents: AgentManager,
   input: CreateMessageInput,
+  automations?: AutomationEngine,
 ): CreateMessageResult {
   const { channelId, user } = input
   const channel = requireChannelMember(db, channelId, user.id)
@@ -204,6 +207,24 @@ export function createMessage(
     agents.onHumanMessage({ channel, message })
   } catch {
     // Los agentes no deben bloquear el envío del mensaje.
+  }
+  if (automations) {
+    try {
+      const chain = input.automation?.chain ?? []
+      if (forumTopic) {
+        automations.onForumReplyCreated({
+          channel,
+          topic: forumTopic,
+          message,
+          author: user,
+          chain,
+        })
+      } else {
+        automations.onMessageCreated({ channel, message, author: user, chain })
+      }
+    } catch {
+      // Una automatización no debe bloquear el envío del mensaje.
+    }
   }
   return { message, channel, forumTopic }
 }

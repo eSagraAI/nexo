@@ -1,14 +1,13 @@
 import { MESSAGE_MAX_LENGTH } from '@nexo/shared'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { get, run } from '../db.js'
+import { run } from '../db.js'
 import { HttpError } from '../errors.js'
 import {
   createForumTopic,
   deleteForumTopic,
   getForumAudit,
   getForumTopic,
-  getForumTopicRow,
   getTopicIdForMessage,
   listForumTopics,
   moveForumTopic,
@@ -79,7 +78,7 @@ const forumSettingsSchema = z.object({
 })
 
 export function registerForumRoutes(app: FastifyInstance, deps: AppDeps): void {
-  const { db, hub, agents } = deps
+  const { db, hub, agents, automations } = deps
   const refresh = (channelId: string): void => {
     hub.emitToChannel(channelId, { type: 'forum.refresh', channelId })
   }
@@ -103,13 +102,19 @@ export function registerForumRoutes(app: FastifyInstance, deps: AppDeps): void {
     const channelId = param(request, 'id')
     const channel = requireChannelMember(db, channelId, user.id)
     const input = parseBody(createTopicSchema, request.body)
-    const result = createForumTopic(db, channel, user.id, {
-      title: input.title,
-      content: input.content ?? '',
-      tags: input.tags,
-      fileIds: input.fileIds,
-      clientMsgId: input.clientMsgId ?? null,
-    })
+    const result = createForumTopic(
+      db,
+      channel,
+      user.id,
+      {
+        title: input.title,
+        content: input.content ?? '',
+        tags: input.tags,
+        fileIds: input.fileIds,
+        clientMsgId: input.clientMsgId ?? null,
+      },
+      automations,
+    )
     const freshChannel = getChannelById(db, channel.id) ?? channel
     refresh(channel.id)
     try {

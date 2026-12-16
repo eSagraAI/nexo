@@ -10,6 +10,7 @@ import {
   deleteList,
   deleteRow,
   getListDetail,
+  getListRow,
   listLists,
   listRowComments,
   updateColumn,
@@ -58,7 +59,7 @@ function queryOf(request: { query: unknown }): { filter?: string; sort?: string;
 }
 
 export function registerListRoutes(app: FastifyInstance, deps: AppDeps): void {
-  const { db, hub } = deps
+  const { db, hub, automations } = deps
 
   app.get('/api/channels/:id/lists', async (request) => {
     const user = requireUser(request, db)
@@ -145,6 +146,15 @@ export function registerListRoutes(app: FastifyInstance, deps: AppDeps): void {
     const listId = param(request, 'id')
     const input = parseBody(rowSchema, request.body ?? {})
     const detail = addRow(db, listId, user.id, input)
+    const list = getListRow(db, listId)
+    const row = detail.rows[detail.rows.length - 1]
+    if (list && row) {
+      try {
+        automations.onListRowAdded({ list, row, actorId: user.id })
+      } catch {
+        // Una automatización no debe bloquear la creación de la fila.
+      }
+    }
     hub.emitToChannel(detail.list.channelId, {
       type: 'lists.refresh',
       channelId: detail.list.channelId,
@@ -159,6 +169,15 @@ export function registerListRoutes(app: FastifyInstance, deps: AppDeps): void {
     const rowId = param(request, 'rowId')
     const input = parseBody(rowSchema, request.body ?? {})
     const detail = updateRow(db, listId, rowId, user.id, input)
+    const list = getListRow(db, listId)
+    const row = detail.rows.find((candidate) => candidate.id === rowId)
+    if (list && row) {
+      try {
+        automations.onListRowUpdated({ list, row, actorId: user.id })
+      } catch {
+        // Una automatización no debe bloquear la actualización de la fila.
+      }
+    }
     hub.emitToChannel(detail.list.channelId, {
       type: 'lists.refresh',
       channelId: detail.list.channelId,

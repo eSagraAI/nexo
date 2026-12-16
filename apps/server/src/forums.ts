@@ -12,8 +12,8 @@ import type {
   ForumTopicSummary,
   ForumTopicsResponse,
   Message,
-  UserSummary,
 } from '@nexo/shared'
+import type { AutomationEngine } from './automations.js'
 import { all, type Db, get, run, tx } from './db.js'
 import { HttpError } from './errors.js'
 import {
@@ -412,7 +412,9 @@ export function createForumTopic(
     tags?: string[]
     fileIds?: string[]
     clientMsgId?: string | null
+    automation?: { ruleId: string; chain: string[] }
   },
+  automations?: AutomationEngine,
 ): { detail: ForumTopicDetailResponse; message: Message; topic: ForumTopicRow } {
   if (channel.channel_type !== 'forum') throw new HttpError(400, 'Este canal no es un foro.')
   if (!canPostInForum(db, channel, authorId)) {
@@ -524,9 +526,23 @@ export function createForumTopic(
   const row = get<MessageRow>(db, 'SELECT * FROM messages WHERE id = ?', messageId)
   const topic = getForumTopicRow(db, topicId)
   if (!row || !topic) throw new HttpError(500, 'No se pudo crear el tema.')
+  const message = serializeMessage(db, row, authorId)
+  if (automations) {
+    try {
+      automations.onForumTopicCreated({
+        channel,
+        topic,
+        message,
+        authorId,
+        chain: input.automation?.chain ?? [],
+      })
+    } catch {
+      // Una automatización no debe bloquear la creación del tema.
+    }
+  }
   return {
     detail: getForumTopic(db, topicId, authorId),
-    message: serializeMessage(db, row, authorId),
+    message,
     topic,
   }
 }

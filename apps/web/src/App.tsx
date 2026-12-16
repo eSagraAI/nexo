@@ -61,6 +61,7 @@ const ActivityPanel = lazy(() => import('./components/ActivityPanel'))
 const SavedPanel = lazy(() => import('./components/SavedPanel'))
 const PinnedPanel = lazy(() => import('./components/PinnedPanel'))
 const AgentsPanel = lazy(() => import('./components/AgentsPanel'))
+const AutomationsPanel = lazy(() => import('./components/AutomationsPanel'))
 const AgentSettingsModal = lazy(() => import('./components/AgentSettingsModal'))
 const ForumView = lazy(() => import('./components/ForumView'))
 const NotePanel = lazy(() => import('./components/NotePanel'))
@@ -81,6 +82,7 @@ type PanelState =
   | { type: 'saved' }
   | { type: 'pinned' }
   | { type: 'agents' }
+  | { type: 'automations' }
   | {
       type: 'note'
       noteId?: string
@@ -342,6 +344,7 @@ export function App() {
   const [agentTurns, setAgentTurns] = useState<Record<string, AgentStreamState>>({})
   const [approvals, setApprovals] = useState<Record<string, AgentApproval>>({})
   const [agentsVersion, setAgentsVersion] = useState(0)
+  const [automationsVersion, setAutomationsVersion] = useState(0)
   const [forumVersion, setForumVersion] = useState(0)
   const [forumOpenTopic, setForumOpenTopic] = useState<{
     topicId: string
@@ -1236,6 +1239,24 @@ export function App() {
           setAgentsVersion((version) => version + 1)
           break
         }
+        case 'automations.refresh': {
+          setAutomationsVersion((version) => version + 1)
+          break
+        }
+        case 'automation.notification': {
+          toast(`Automatización «${event.ruleName}»: ${event.text}`, 'info')
+          if (notifyEnabledRef.current) {
+            void showDesktopNotification({
+              title: `Automatización «${event.ruleName}»`,
+              body: event.text.replace(/\s+/g, ' ').trim().slice(0, 140),
+              tag: `nexo-automation-${event.ruleId}`,
+              onClick: () => {
+                if (event.channelId) void activateChannel(event.channelId, bootRef.current)
+              },
+            })
+          }
+          break
+        }
         case 'agent.turn': {
           const snapshot = event.turn
           setAgentTurns((previous) => ({
@@ -2015,6 +2036,16 @@ export function App() {
     setPanel(next)
     setSidebarOpen(false)
     setAgentsVersion((version) => version + 1)
+  }, [commitThread])
+
+  const openAutomations = useCallback(() => {
+    threadRequestRef.current += 1
+    commitThread(null)
+    const next: PanelState = { type: 'automations' }
+    panelRef.current = next
+    setPanel(next)
+    setSidebarOpen(false)
+    setAutomationsVersion((version) => version + 1)
   }, [commitThread])
 
   const openNote = useCallback(
@@ -2907,6 +2938,7 @@ export function App() {
       onOpenActivity: openActivity,
       onOpenSaved: openSaved,
       onOpenAgents: openAgents,
+      onOpenAutomations: openAutomations,
       onCreateAgent: () => setModal({ type: 'create-agent' }),
       onOpenShortcuts: () => setModal({ type: 'shortcuts' }),
       onLogout: () => {
@@ -2919,6 +2951,7 @@ export function App() {
       logout,
       openActivity,
       openAgents,
+      openAutomations,
       openMembers,
       openSaved,
       openSearchPanel,
@@ -2948,6 +2981,7 @@ export function App() {
       onOpenActivity: openActivity,
       onOpenSaved: openSaved,
       onOpenAgents: openAgents,
+      onOpenAutomations: openAutomations,
       onCreateAgent: () => setModal({ type: 'create-agent' }),
       onOpenPinned: openPinned,
       onOpenShortcuts: () => setModal({ type: 'shortcuts' }),
@@ -2964,6 +2998,7 @@ export function App() {
       logout,
       openActivity,
       openAgents,
+      openAutomations,
       openMembers,
       openPinned,
       openSaved,
@@ -3059,6 +3094,7 @@ export function App() {
           onOpenSaved={handlers.onOpenSaved}
           onOpenScheduled={openScheduled}
           onOpenAgents={handlers.onOpenAgents}
+          onOpenAutomations={openAutomations}
           onCreateAgent={handlers.onCreateAgent}
           canManageAgents={canManageAgents}
           onOpenShortcuts={handlers.onOpenShortcuts}
@@ -3357,6 +3393,18 @@ export function App() {
                   onOpenChannel={(channelId) => {
                     void activateChannel(channelId, bootRef.current)
                   }}
+                  onToast={toast}
+                />
+              </Suspense>
+            )}
+
+            {panel?.type === 'automations' && (
+              <Suspense fallback={<PanelFallback label="Abriendo automatizaciones" />}>
+                <AutomationsPanel
+                  boot={boot}
+                  me={me}
+                  refreshKey={automationsVersion}
+                  onClose={closePanel}
                   onToast={toast}
                 />
               </Suspense>

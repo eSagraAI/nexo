@@ -8,6 +8,7 @@ import websocket from '@fastify/websocket'
 import { FILE_MAX_BYTES } from '@nexo/shared'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { AgentManager, type AgentManagerOptions, registerAcpRoute } from './agents/manager.js'
+import { AutomationEngine, startAutomationScheduler } from './automations.js'
 import { CallManager } from './calls.js'
 import { type AppConfig, loadConfig } from './config.js'
 import { openDatabase } from './db.js'
@@ -16,6 +17,7 @@ import { NoteCollab } from './notes-collab.js'
 import { RealtimeHub, registerRealtimeRoute } from './realtime.js'
 import { registerAgentRoutes } from './routes/agents.js'
 import { registerAuthRoutes } from './routes/auth.js'
+import { registerAutomationRoutes } from './routes/automations.js'
 import { registerCallRoutes } from './routes/calls.js'
 import { registerChannelRoutes } from './routes/channels.js'
 import { registerFileRoutes } from './routes/files.js'
@@ -33,6 +35,8 @@ export interface BuildAppOptions {
   logger?: boolean
   agents?: AgentManagerOptions
   schedulerIntervalMs?: number
+  automationIntervalMs?: number
+  automationNow?: () => Date
 }
 
 const CONTENT_SECURITY_POLICY = [
@@ -79,9 +83,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       error: (message) => app.log.error(message),
     },
   })
+  const automations = new AutomationEngine(db, hub, agents, { now: options.automationNow })
   const collab = new NoteCollab(db, hub)
   const calls = new CallManager(db, hub, agents)
-  const deps = { db, config, hub, agents, calls }
+  const deps = { db, config, hub, agents, calls, automations }
 
   app.addHook('onSend', async (request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff')
@@ -106,6 +111,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerFileRoutes(app, deps)
   registerSearchRoutes(app, deps)
   registerAgentRoutes(app, deps)
+  registerAutomationRoutes(app, deps)
   registerNoteRoutes(app, deps)
   registerListRoutes(app, deps)
   registerScheduledRoutes(app, deps)
@@ -122,7 +128,17 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     },
   })
   registerAcpRoute(app, agents)
-  const stopScheduler = startScheduler(db, hub, agents, options.schedulerIntervalMs ?? 1000)
+  const stopScheduler = startScheduler(
+    db,
+    hub,
+    agents,
+    options.schedulerIntervalMs ?? 1000,
+    automations,
+  )
+  const stopAutomationScheduler = startAutomationScheduler(
+    automations,
+    options.automationIntervalMs ?? 1000,
+  )
 
   const hasWebBuild = fs.existsSync(path.join(config.webDistDir, 'index.html'))
   if (hasWebBuild) {
@@ -180,6 +196,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   app.addHook('onClose', async () => {
     stopScheduler()
+    stopAutomationScheduler()
     collab.close()
     calls.close()
     agents.close()

@@ -6,12 +6,12 @@ import zlib from 'node:zlib'
 
 const assetsDir = path.resolve(process.cwd(), 'apps', 'web', 'dist', 'assets')
 
-// Presupuesto revisado en el hito de búsqueda global, enlaces permanentes y marcadores.
+// Presupuesto revisado en el hito de automatizaciones.
 // La justificación y las cifras medidas están en docs/PLAN.md y README.md.
 const BUDGETS = {
-  js: 170 * 1024,
-  css: 34 * 1024,
-  total: 204 * 1024,
+  js: 181 * 1024,
+  css: 36 * 1024,
+  total: 217 * 1024,
 }
 
 function formatSize(bytes) {

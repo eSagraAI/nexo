@@ -38,6 +38,7 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 - Notas colaborativas (Canvas) por canal, tema de foro y DM: documento por bloques (títulos, párrafos, listas, casillas, código, citas, enlaces, tablas simples e imágenes), panel lateral, edición concurrente con merge de texto por bloque (tres vías, sin CRDT) por WebSocket, cursores y presencia, historial de versiones con ver y restaurar; las imágenes son enlaces URL.
 - Listas por canal: columnas configurables (texto, persona, fecha, estado, etiqueta), plantillas (en blanco, tareas, proyecto, reunión), asignación de filas, filtro, orden, comentarios y vencimiento por fila; vista de lista o nota insertada en un mensaje.
 - Mensajes programados y recordatorios: envío a una hora concreta, recordatorio sobre un mensaje, panel propio y cancelación; el ticker corre en un solo proceso.
+- Automatizaciones por espacio: panel **Automatizaciones** con reglas que se activan, pausan, editan, duplican y borran; disparadores por mensaje (palabra, persona y etiqueta), tema o respuesta de foro, fila añadida o cambiada de lista y hora fija o diaria; acciones encadenadas para enviar mensajes, crear filas, abrir temas, avisar a personas y mencionar agentes con contexto; vista previa antes de activar, historial con resultado y error, límite de 10 ejecuciones por minuto, anti-bucle en cadena, permisos de administrador y auditoría.
 - Enlaces internos con tarjeta: al pegar `/notes/:id`, `/lists/:id`, `/forum/topics/:id` o `/m/:id` en el chat se muestra una tarjeta con título y contexto (en mensajes, autor, canal y texto); también se puede insertar una nota o lista como vista previa.
 - Llamadas de voz y vídeo en canales de chat y DM, estilo Huddles: WebRTC directo en malla para hasta 6 personas con señalización propia por WebSocket, cámara y pantalla compartida (destacada en escritorio y en panel desplegable en móvil), indicador de quién habla, silencio, minimizar, aviso en el canal al empezar, tono y aviso al entrar alguien, confirmación si ya estás en otra llamada, estado «En llamada» junto al nombre y mensaje final con duración y participantes. Sin servicios de pago; coturn es opcional y se documenta en [docs/CALLS.md](docs/CALLS.md).
 - Interfaz adaptable: en móvil la conversación ocupa el ancho, la navegación es un cajón lateral y los paneles se abren a pantalla completa.
@@ -46,7 +47,7 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 
 ## Lo que todavía no está
 
-Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: grabación, transcripción y moderación de llamadas, Clips, workflows, SDK y MCP para agentes, SSO/SCIM, auditoría general (los foros y los agentes ya tienen la suya) y retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. Las llamadas funcionan en malla WebRTC para grupos pequeños (máximo 6 participantes, sin SFU LiveKit todavía) y las activas viven en memoria de un solo proceso. Canvas y Listas ya tienen una primera versión propia; faltan automatizaciones de listas y edición colaborativa con Yjs/TipTap si la carga lo pide. El merge de notas es por bloque de texto, sin CRDT; las imágenes son enlaces URL; y los programados y recordatorios usan un ticker en un solo proceso. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
+Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: grabación, transcripción y moderación de llamadas, Clips, workflows avanzados con cola persistente y reintentos, SDK y MCP para agentes, SSO/SCIM, auditoría general (los foros, los agentes y las automatizaciones ya tienen la suya) y retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. Las llamadas funcionan en malla WebRTC para grupos pequeños (máximo 6 participantes, sin SFU LiveKit todavía) y las activas viven en memoria de un solo proceso. Canvas y Listas ya tienen una primera versión propia; faltan vistas guardadas y edición colaborativa con Yjs/TipTap si la carga lo pide. El merge de notas es por bloque de texto, sin CRDT; las imágenes son enlaces URL; los programados, recordatorios y automatizaciones usan un planificador en un solo proceso. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
 
 ## Empezar
 
@@ -245,6 +246,30 @@ Prueba manual documentada (16 de diciembre de 2026, dos cuentas reales en navega
 
 Capturas revisadas en escritorio (1280×720) y móvil (390×720): [no leídos](docs/screenshots/no-leidos-escritorio.png), [búsqueda global](docs/screenshots/busqueda-escritorio.png), [guardados](docs/screenshots/guardados-escritorio.png), [tarjeta de mensaje enlazado](docs/screenshots/enlace-tarjeta-escritorio.png), [enlace permanente con hilo](docs/screenshots/enlace-mensaje-escritorio.png), [búsqueda móvil](docs/screenshots/busqueda-movil.png) y [guardados móvil](docs/screenshots/guardados-movil.png).
 
+## Automatizaciones
+
+Abre **Automatizaciones** en la barra lateral o desde la paleta (`Ctrl/Cmd + K`). Solo `owner` y `admin` crean, editan, duplican, activan, pausan y borran reglas; el resto de miembros puede consultar las reglas y el historial de los canales a los que pertenece, sin botones de edición.
+
+Cada regla tiene nombre, descripción, un disparador y una o varias acciones en orden. El editor visual permite reordenar y quitar acciones, insertar datos del disparo con variables (`{{autor}}`, `{{canal}}`, `{{texto}}`, `{{enlace}}`, `{{titulo}}`, `{{tema}}`, `{{lista}}`, `{{fila}}`, `{{fecha}}`, `{{disparador}}`) y pulsar **Vista previa** para simular la regla sin enviar nada. Al guardar puedes dejarla pausada o activarla; después se puede pausar, editar, duplicar o borrar desde el panel.
+
+- **Disparadores:** mensaje publicado en un canal de chat que cumpla una o varias condiciones combinadas con `AND` (contiene una palabra, lo escribe una persona concreta, lleva una etiqueta `#palabra`); tema de foro abierto; respuesta en un tema; fila añadida o actualizada en una lista; hora fija una vez; o cada día a una hora con zona horaria. Los disparadores de mensaje ignoran mensajes de agentes, DM y canales de foro.
+- **Acciones:** enviar un mensaje a un canal; crear una fila en una lista; abrir un tema de foro; avisar a una persona (crea o reutiliza el DM y emite una notificación); mencionar a un agente para que responda con el contexto del disparo. Las acciones se ejecutan en orden y cada paso queda en el historial.
+- **Seguridad:** las reglas solo las mutan administradores; las menciones a agentes reutilizan los límites, el modo de prueba y las políticas de aprobación existentes; una acción que publica un mensaje no vuelve a disparar la misma regla en la misma cadena (se propaga la cadena de reglas y se registra `run.loop_blocked`); cada regla admite como máximo 10 ejecuciones por minuto (las demás se registran como omitidas por límite); todo queda en `automation_audit` y en el historial de ejecuciones. Los canales privados solo se muestran a sus miembros.
+- **Límites actuales:** el planificador y la ejecución corren en el proceso del servidor, sin cola persistente ni reintentos; las acciones usan como actor a quien creó la regla; la etiqueta del disparador es un hashtag `#palabra`; las reglas programadas se ejecutan una vez o una vez al día.
+
+Pruebas automáticas del hito:
+
+```bash
+pnpm --filter @nexo/server test -- automations.test.ts
+pnpm --filter @nexo/web test
+```
+
+`automations.test.ts` cubre CRUD, permisos y vista previa; cada disparador y acción; historial y auditoría; anti-bucle y límite por minuto; aislamiento de canales privados; y menciones a agentes en modo de prueba, con aprobación y con límite alcanzado. `AutomationsPanel` y `AutomationEditor` se cargan con `React.lazy` (el CSS de automatizaciones solo se carga al abrir el panel).
+
+Prueba manual documentada (16 de diciembre de 2026, dos cuentas reales en perfiles aislados y agente demo local): Alice (propietaria) creó y previsualizó una regla con disparador por mensaje de Bob, palabra `urgente`, etiqueta `#incidencia` y tres acciones; Bob escribió en `#general` y se verificaron el mensaje publicado, el aviso por DM, la mención a Demo y su respuesta con resumen del canal, el historial con los tres pasos y la auditoría. También se verificaron editar, duplicar, borrar, la vista de solo lectura de Bob como miembro, el bloqueo de un bucle con una segunda regla (`Bucle evitado: la regla ya se ejecutó en esta cadena`) y el límite por minuto en las pruebas automáticas.
+
+Capturas revisadas en escritorio (1280×720) y móvil (390×720): [panel](docs/screenshots/automatizaciones-escritorio.png), [historial y auditoría](docs/screenshots/automatizaciones-historial-escritorio.png), [editor visual](docs/screenshots/automatizaciones-editor-escritorio.png), [vista previa](docs/screenshots/automatizaciones-editor-preview-escritorio.png), [chat con la mención y la respuesta del agente](docs/screenshots/automatizaciones-chat-escritorio.png), [panel móvil](docs/screenshots/automatizaciones-movil.png) y [editor móvil](docs/screenshots/automatizaciones-editor-movil.png).
+
 ## Llamadas de voz y vídeo
 
 En la cabecera de un canal de chat o de un DM hay un botón de teléfono para **iniciar una llamada**. Al empezar, el canal muestra un aviso con las personas que hay dentro y el botón **Unirse**; la cabecera y la barra lateral marcan la llamada en curso, y junto al nombre de quien está dentro aparece **En llamada**. Si ya estás en otra llamada, Nexo te pide confirmación antes de cambiarte. Dentro de la sala puedes silenciar el micrófono, activar la cámara, compartir pantalla, minimizar, colgar y ver quién habla; al entrar alguien suena un tono y aparece un aviso. Al terminar queda en el canal un mensaje con la duración y todas las personas que participaron.
@@ -335,9 +360,9 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 
 | Medida                                      | Resultado                           | Presupuesto |
 | ------------------------------------------- | ----------------------------------- | ----------- |
-| Bundle JS (gzip)                            | 167,83 KB (sin comprimir 562,70 KB) | 170 KB      |
-| Bundle CSS (gzip)                           | 33,12 KB (sin comprimir 166,96 KB)  | 34 KB       |
-| JS + CSS (gzip)                             | 200,94 KB                           | 204 KB      |
+| Bundle JS (gzip)                            | 178,47 KB (sin comprimir 601,03 KB) | 181 KB      |
+| Bundle CSS (gzip)                           | 35,39 KB (sin comprimir 179,22 KB)  | 36 KB       |
+| JS + CSS (gzip)                             | 213,86 KB                           | 217 KB      |
 | Acuse del servidor al enviar (p95, n=40)    | 1,46 ms                             | < 200 ms    |
 | Carga de mensajes del canal (p95, n=20)     | 4,18 ms                             | < 150 ms    |
 | Búsqueda global FTS5 (p95, n=10)            | 6,78 ms                             | < 300 ms    |
@@ -356,7 +381,7 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 | Programar mensaje (p95, n=10)               | 1,58 ms                             | < 200 ms    |
 | Crear recordatorio (p95, n=10)              | 1,01 ms                             | < 200 ms    |
 
-El presupuesto del bundle se revisó en el hito de búsqueda de 165/32/196 KB a 170/34/204 KB gzip. La búsqueda global y los guardados se cargan con `React.lazy`: `SearchPanel` (3,76 KB gzip de JS), `SavedPanel` (2,34 KB), `BookmarkModal` (1,21 KB) y el CSS de descubrimiento (1,77 KB, solo al abrir uno de esos paneles). El trozo principal queda en 123,71 KB gzip, por debajo del límite anterior de 135 KB. El total incluye los trozos perezosos; el margen nuevo es de ~2,2 KB JS, ~0,9 KB CSS y ~3,1 KB total. La justificación completa está en [docs/PLAN.md](docs/PLAN.md).
+El presupuesto del bundle se revisó en el hito de automatizaciones de 170/34/204 KB a 181/36/217 KB gzip. El panel y el editor se cargan con `React.lazy`: `AutomationsPanel` (4,73 KB gzip de JS y 2,33 KB de CSS) y `AutomationEditor` (5,35 KB gzip de JS), solo al abrir el panel o el editor. El trozo principal queda en 124,38 KB gzip (+0,67 KB respecto al hito anterior). El total incluye los trozos perezosos; el margen nuevo es de ~2,5 KB JS, ~0,6 KB CSS y ~3,1 KB total. La justificación completa está en [docs/PLAN.md](docs/PLAN.md).
 
 Medidas de interfaz en Chromium local con `window.__nexoPerf.summary()` (escritorio 1360×860, build de producción y pocos mensajes):
 

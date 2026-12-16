@@ -358,6 +358,11 @@ export class AgentManager {
     return repo.listAgentRows(this.db, workspaceId).map((row) => this.summarizeAgent(row))
   }
 
+  isAgentOnline(agentId: string): boolean {
+    const connection = this.connections.get(agentId)
+    return Boolean(connection?.ready && !connection.closed)
+  }
+
   getOverview(workspaceId: string, viewerId: string): AgentsOverviewResponse {
     return {
       agents: this.listAgents(workspaceId),

@@ -8,6 +8,14 @@ import type {
   AgentsOverviewResponse,
   Attachment,
   AuthResponse,
+  AutomationActionConfig,
+  AutomationActionType,
+  AutomationPreviewResponse,
+  AutomationRule,
+  AutomationRun,
+  AutomationsOverviewResponse,
+  AutomationTriggerConfig,
+  AutomationTriggerType,
   BootstrapResponse,
   CallsConfigResponse,
   CallsResponse,
@@ -45,6 +53,21 @@ import type {
   WorkspaceSummary,
 } from '@nexo/shared'
 import { buildForumQuery } from './lib/forum'
+
+export interface AutomationActionInput {
+  id?: string
+  type: AutomationActionType
+  config?: AutomationActionConfig
+}
+
+export interface AutomationRuleInput {
+  name: string
+  description?: string
+  enabled?: boolean
+  triggerType: AutomationTriggerType
+  triggerConfig?: AutomationTriggerConfig
+  actions: AutomationActionInput[]
+}
 
 export class ApiError extends Error {
   readonly status: number
@@ -399,6 +422,42 @@ export const api = {
       method: 'POST',
       body: { content },
     }),
+
+  automations: (workspaceId: string) =>
+    request<AutomationsOverviewResponse>(`/workspaces/${workspaceId}/automations`),
+  createAutomation: (workspaceId: string, input: AutomationRuleInput) =>
+    request<{ rule: AutomationRule }>(`/workspaces/${workspaceId}/automations`, {
+      method: 'POST',
+      body: input,
+    }),
+  updateAutomation: (workspaceId: string, ruleId: string, input: Partial<AutomationRuleInput>) =>
+    request<{ rule: AutomationRule }>(
+      `/workspaces/${workspaceId}/automations/${encodeURIComponent(ruleId)}`,
+      { method: 'PATCH', body: input },
+    ),
+  toggleAutomation: (workspaceId: string, ruleId: string, enabled: boolean) =>
+    request<{ rule: AutomationRule }>(
+      `/workspaces/${workspaceId}/automations/${encodeURIComponent(ruleId)}/toggle`,
+      { method: 'POST', body: { enabled } },
+    ),
+  duplicateAutomation: (workspaceId: string, ruleId: string) =>
+    request<{ rule: AutomationRule }>(
+      `/workspaces/${workspaceId}/automations/${encodeURIComponent(ruleId)}/duplicate`,
+      { method: 'POST' },
+    ),
+  deleteAutomation: (workspaceId: string, ruleId: string) =>
+    request<{ ok: true }>(`/workspaces/${workspaceId}/automations/${encodeURIComponent(ruleId)}`, {
+      method: 'DELETE',
+    }),
+  previewAutomation: (workspaceId: string, input: AutomationRuleInput & { ruleId?: string }) =>
+    request<AutomationPreviewResponse>(`/workspaces/${workspaceId}/automations/preview`, {
+      method: 'POST',
+      body: input,
+    }),
+  automationRuns: (workspaceId: string, ruleId: string) =>
+    request<{ runs: AutomationRun[] }>(
+      `/workspaces/${workspaceId}/automations/${encodeURIComponent(ruleId)}/runs`,
+    ),
 
   scheduledMessages: (workspaceId: string) =>
     request<{ scheduled: ScheduledMessage[] }>(

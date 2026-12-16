@@ -8,6 +8,7 @@ import {
   type ScheduledMessage,
 } from '@nexo/shared'
 import type { AgentManager } from './agents/manager.js'
+import type { AutomationEngine } from './automations.js'
 import { all, type Db, get, run } from './db.js'
 import { parseEmbedInput } from './embeds.js'
 import { HttpError } from './errors.js'
@@ -359,6 +360,7 @@ export function runSchedulerTick(
   hub: RealtimeHub,
   agents: AgentManager,
   now: Date = new Date(),
+  automations?: AutomationEngine,
 ): SchedulerResult {
   const nowIso = now.toISOString()
   let sentScheduled = 0
@@ -386,13 +388,19 @@ export function runSchedulerTick(
     try {
       const embed =
         row.embed_type && row.embed_id ? { type: row.embed_type, id: row.embed_id } : null
-      const { message } = createMessage(db, hub, agents, {
-        channelId: row.channel_id,
-        user: user as UserRow,
-        content: row.content,
-        parentId: row.parent_id,
-        embed,
-      })
+      const { message } = createMessage(
+        db,
+        hub,
+        agents,
+        {
+          channelId: row.channel_id,
+          user: user as UserRow,
+          content: row.content,
+          parentId: row.parent_id,
+          embed,
+        },
+        automations,
+      )
       run(
         db,
         "UPDATE scheduled_messages SET status = 'sent', sent_message_id = ?, sent_at = ?, error = NULL WHERE id = ?",
@@ -441,13 +449,14 @@ export function startScheduler(
   hub: RealtimeHub,
   agents: AgentManager,
   intervalMs: number,
+  automations?: AutomationEngine,
 ): () => void {
   let running = false
   const tick = () => {
     if (running) return
     running = true
     try {
-      runSchedulerTick(db, hub, agents)
+      runSchedulerTick(db, hub, agents, new Date(), automations)
     } catch {
       // Un fallo puntual del planificador no debe tumbar el servidor.
     } finally {

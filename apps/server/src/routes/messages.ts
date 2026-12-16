@@ -74,22 +74,28 @@ const saveSchema = z.object({
 })
 
 export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void {
-  const { db, hub, agents } = deps
+  const { db, hub, agents, automations } = deps
 
   app.post('/api/channels/:id/messages', async (request, reply) => {
     const user = requireUser(request, db)
     const channelId = param(request, 'id')
     const input = parseBody(sendMessageSchema, request.body)
-    const { message } = createMessage(db, hub, agents, {
-      channelId,
-      user,
-      content: input.content,
-      clientMsgId: input.clientMsgId,
-      parentId: input.parentId,
-      fileIds: input.fileIds,
-      quoteMessageId: input.quoteMessageId,
-      embed: input.embed,
-    })
+    const { message } = createMessage(
+      db,
+      hub,
+      agents,
+      {
+        channelId,
+        user,
+        content: input.content,
+        clientMsgId: input.clientMsgId,
+        parentId: input.parentId,
+        fileIds: input.fileIds,
+        quoteMessageId: input.quoteMessageId,
+        embed: input.embed,
+      },
+      automations,
+    )
     reply.code(201)
     return message
   })

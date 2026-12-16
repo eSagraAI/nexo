@@ -23,6 +23,7 @@ import {
   UserRound,
   WifiOff,
   X,
+  Zap,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '../lib/format'
@@ -105,6 +106,7 @@ interface SidebarProps {
   onOpenSaved: () => void
   onOpenScheduled: () => void
   onOpenAgents: () => void
+  onOpenAutomations: () => void
   onCreateAgent: () => void
   canManageAgents: boolean
   onOpenShortcuts: () => void
@@ -140,6 +142,7 @@ export function Sidebar({
   onOpenSaved,
   onOpenScheduled,
   onOpenAgents,
+  onOpenAutomations,
   onCreateAgent,
   canManageAgents,
   onOpenShortcuts,
@@ -423,6 +426,17 @@ export function Sidebar({
           >
             <Bot size={15} aria-hidden="true" />
             <span>Agentes</span>
+          </button>
+          <button
+            type="button"
+            className="sidebar-quick-btn"
+            onClick={() => {
+              onOpenAutomations()
+              onCloseMobile()
+            }}
+          >
+            <Zap size={15} aria-hidden="true" />
+            <span>Automatizaciones</span>
           </button>
         </nav>
 

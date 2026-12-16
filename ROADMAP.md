@@ -114,6 +114,18 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Pruebas automáticas de búsqueda con filtros y permisos, enlaces permanentes, marcadores y no leídos, más prueba de rendimiento con 10.000 mensajes (p95 4,14 ms) y prueba manual con dos cuentas.
 - [x] Capturas revisadas en escritorio y móvil y documentación actualizada (README, ROADMAP, paridad, arquitectura y plan).
 
+## Hito — Automatizaciones (fases 5 y 6)
+
+**Estado: completado en lo esencial (motor local sin cola persistente).**
+
+- [x] Panel **Automatizaciones** para administradores: crear, activar, pausar, editar, duplicar y borrar reglas con nombre, descripción, disparador y acciones encadenadas; historial con hora, resultado y error; auditoría.
+- [x] Disparadores por mensaje (palabra, persona y etiqueta), tema o respuesta de foro, fila añadida o actualizada de lista y hora fija o diaria.
+- [x] Acciones para enviar mensaje, crear fila, abrir tema, avisar a una persona y mencionar a un agente con contexto; plantillas con datos del disparo y vista previa antes de activar.
+- [x] Seguridad: solo `owner`/`admin` crean y editan; las menciones a agentes respetan límites, modo de prueba y aprobaciones; anti-bucle por cadena (máx. 5), límite de 10 ejecuciones por minuto por regla y auditoría (`automation_audit`).
+- [x] Editor visual por bloques con `React.lazy` para panel y editor; usable con teclado y revisado en móvil; presupuesto del bundle revisado a 181/36/217 KB gzip con justificación.
+- [x] Pruebas automáticas de cada disparador y acción, anti-bucle, límite por minuto, permisos, aislamiento de canales privados, agente en modo prueba/aprobación/límite e historial; prueba manual con dos cuentas y agente demo; capturas de escritorio y móvil.
+- [ ] Cola persistente, reintentos y acciones adicionales (reacción, archivo, formulario) para workflows avanzados.
+
 ## Fase 3 — Búsqueda, archivos y retención
 
 **Estado: parcial, con búsqueda de texto completo local funcionando.**
@@ -143,15 +155,20 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Listas con columnas configurables, plantillas, asignación, filtro, orden, comentarios y vencimiento por fila.
 - [x] Historial de versiones con ver y restaurar, y permisos por canal.
 - [ ] Comentarios y menciones dentro de Canvas (las listas ya tienen comentarios por fila).
-- [ ] Automatizaciones sencillas de listas y vistas guardadas.
+- [x] Automatizaciones de listas: disparadores al añadir o cambiar filas y acción para crear filas.
+- [ ] Vistas guardadas.
 - [ ] Migrar el editor a Yjs + TipTap si la edición colaborativa necesita más precisión.
 
 ## Fase 6 — Workflows
 
-- [ ] Motor de workflows con cola persistente.
-- [ ] Disparadores por mensaje, reacción, horario o formulario.
-- [ ] Acciones sobre canales, mensajes, archivos y Listas.
-- [ ] Historial de ejecuciones, reintentos y límites.
+**Estado: parcial, con automatizaciones locales funcionando de extremo a extremo.**
+
+- [x] Motor de automatizaciones local con reglas, disparadores, acciones encadenadas, historial y auditoría (sin cola persistente todavía).
+- [x] Disparadores por mensaje, foro, lista y horario.
+- [x] Acciones sobre canales, foros, listas, personas y agentes.
+- [x] Historial de ejecuciones y límites anti-bucle y por minuto.
+- [ ] Cola persistente y reintentos.
+- [ ] Disparadores por reacción o formulario y acciones sobre archivos.
 
 ## Fase 7 — Agentes, SDK y MCP
 
@@ -213,6 +230,7 @@ Las metas se medirán en CI y en pruebas de carga antes de una 1.0:
 - **Búsqueda.** FTS5 de SQLite funciona en local y está medido con 10.000 mensajes (p95 ~4 ms), pero el índice vive en el mismo proceso y no reemplaza a OpenSearch para despliegues grandes o federados.
 - **Tiempo real.** Un solo proceso con hub en memoria; no hay puente entre réplicas todavía.
 - **Llamadas.** La malla WebRTC funciona para hasta 6 participantes y necesita señalización en el mismo proceso; las llamadas activas se pierden si el servidor se reinicia y no hay grabación, transcripción, moderación ni credenciales TURN efímeras. En NAT estricta sin coturn configurado puede no haber conexión; la guía local está en `docs/CALLS.md`.
+- **Automatizaciones.** El planificador y la ejecución corren en el proceso del servidor; no hay cola persistente ni reintentos, y los disparadores de mensaje ignoran agentes, DM y foros. Las acciones usan como actor a quien creó la regla.
 - **Seguridad.** Faltan verificación de correo, recuperación de contraseña, auditoría general del espacio y límites distribuidos. Los foros tienen auditoría propia (`forum_audit`) y permisos de publicación/moderación; los agentes tienen auditoría propia (`agent_audit`), aprobaciones humanas, límites, modo de prueba y defensa básica ante inyección. Las notas y listas comprueban pertenencia al canal, pero no tienen auditoría propia ni cifrado en reposo.
 - **Programados y notas.** El ticker de mensajes programados y recordatorios corre en el proceso del servidor; con varias réplicas hará falta un coordinador o cola persistente. La edición concurrente de notas usa merge de texto por bloque, no CRDT, y las imágenes son enlaces externos.
 - **Agentes.** El puente y el flujo ACP funcionan y están medidos en loopback; la calidad y la latencia con Claude Code o Codex dependen de sus adaptadores y de sus modelos externos, que no se incluyen en el repositorio.
