@@ -5,7 +5,7 @@ import type {
   WorkspaceMember,
   WorkspaceRole,
 } from '@nexo/shared'
-import { Bot, MessageCircle, UserPlus, X } from 'lucide-react'
+import { Bot, MessageCircle, PhoneCall, UserPlus, X } from 'lucide-react'
 import { Avatar } from './Avatar'
 
 const ROLE_LABELS: Record<WorkspaceRole, string> = {
@@ -22,6 +22,7 @@ interface MembersPanelProps {
   onClose: () => void
   onAddMembers: () => void
   onOpenDm: (userId: string) => void
+  inCallIds?: Set<string>
 }
 
 interface MemberRowProps {
@@ -29,10 +30,11 @@ interface MemberRowProps {
   me: User
   online: boolean
   channelRole?: 'in-channel'
+  inCall?: boolean
   onOpenDm: (userId: string) => void
 }
 
-function MemberRow({ member, me, online, channelRole, onOpenDm }: MemberRowProps) {
+function MemberRow({ member, me, online, channelRole, inCall = false, onOpenDm }: MemberRowProps) {
   const isSelf = member.id === me.id
   const adapter = member.agent?.adapterName
     ? `${member.agent.adapterName}${member.agent.adapterVersion ? ` ${member.agent.adapterVersion}` : ''}`
@@ -59,6 +61,12 @@ function MemberRow({ member, me, online, channelRole, onOpenDm }: MemberRowProps
             <span className="member-chip is-agent">
               <Bot size={11} aria-hidden="true" />
               Agente
+            </span>
+          )}
+          {inCall && (
+            <span className="member-chip is-call">
+              <PhoneCall size={10} aria-hidden="true" />
+              En llamada
             </span>
           )}
           {channelRole && <span className="member-chip">En el canal</span>}
@@ -91,6 +99,7 @@ export function MembersPanel({
   onClose,
   onAddMembers,
   onOpenDm,
+  inCallIds,
 }: MembersPanelProps) {
   const channelMemberIds = new Set(channel?.memberIds ?? [])
   const isChannelList = Boolean(channel && channel.kind !== 'dm')
@@ -133,6 +142,7 @@ export function MembersPanel({
               member={member}
               me={me}
               online={onlineIds.has(member.id)}
+              inCall={inCallIds?.has(member.id)}
               onOpenDm={onOpenDm}
             />
           ))}
@@ -150,6 +160,7 @@ export function MembersPanel({
                   member={member}
                   me={me}
                   online={onlineIds.has(member.id)}
+                  inCall={inCallIds?.has(member.id)}
                   onOpenDm={onOpenDm}
                 />
               ))}

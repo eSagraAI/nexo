@@ -4,6 +4,7 @@ import type {
   AgentSummary,
   Attachment,
   BootstrapResponse,
+  CallSnapshot,
   ChannelSummary,
   InviteInfo,
   MeResponse,
@@ -44,6 +45,7 @@ import { type ToastItem, Toasts } from './components/Toasts'
 import { WorkspaceRail } from './components/WorkspaceRail'
 import { useRealtime } from './hooks/useRealtime'
 import { type AppLink, type AppLinkType, parseAppLink, parseLocationTarget } from './lib/app-links'
+import { findOtherCallForUser } from './lib/calls'
 import {
   ensureNotificationPermission,
   initDesktopBridge,
@@ -65,6 +67,7 @@ const NotePanel = lazy(() => import('./components/NotePanel'))
 const ListsPanel = lazy(() => import('./components/ListsPanel'))
 const ScheduledPanel = lazy(() => import('./components/ScheduledPanel'))
 const RemindModal = lazy(() => import('./components/RemindModal'))
+const CallRoom = lazy(() => import('./components/CallRoom'))
 
 type Theme = 'light' | 'dark'
 type Density = 'comfortable' | 'compact'
@@ -104,6 +107,12 @@ interface ConfirmState {
   confirmLabel: string
   danger?: boolean
   onConfirm: () => Promise<void>
+}
+
+interface CallSession {
+  channelId: string
+  channelName: string
+  kind: ChannelSummary['kind']
 }
 
 interface ChannelCacheEntry {
@@ -335,6 +344,9 @@ export function App() {
   const [favorites, setFavorites] = useState<string[]>([])
   const [notifyEnabled, setNotifyEnabled] = useState<boolean>(readNotifyPref)
   const [remindMessage, setRemindMessage] = useState<Message | null>(null)
+  const [callsByChannel, setCallsByChannel] = useState<Record<string, CallSnapshot>>({})
+  const [callSession, setCallSession] = useState<CallSession | null>(null)
+  const [callMinimized, setCallMinimized] = useState(false)
 
   const favoritesKey =
     me && activeWorkspaceId ? `nexo.favorites.${me.id}.${activeWorkspaceId}` : null
@@ -357,6 +369,8 @@ export function App() {
   const forumNonceRef = useRef(0)
   const initialLoadRecordedRef = useRef(false)
   const initialTargetRef = useRef<AppLink | null>(parseLocationTarget())
+  const callSessionRef = useRef<CallSession | null>(null)
+  const callsByChannelRef = useRef<Record<string, CallSnapshot>>({})
 
   activeWorkspaceRef.current = activeWorkspaceId
   activeChannelRef.current = activeChannelId
@@ -367,6 +381,15 @@ export function App() {
   channelCacheRef.current = channelCache
   favoritesKeyRef.current = favoritesKey
   notifyEnabledRef.current = notifyEnabled
+  callSessionRef.current = callSession
+  callsByChannelRef.current = callsByChannel
+  const inCallIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const call of Object.values(callsByChannel)) {
+      for (const participant of call.participants) ids.add(participant.userId)
+    }
+    return ids
+  }, [callsByChannel])
   const favoriteIds = useMemo(() => new Set(favorites), [favorites])
 
   const toast = useCallback((message: string, tone: ToastItem['tone'] = 'info') => {
@@ -1090,6 +1113,19 @@ export function App() {
     [activateChannel],
   )
 
+  const applyCallsSnapshot = useCallback((calls: CallSnapshot[]) => {
+    setCallsByChannel(Object.fromEntries(calls.map((call) => [call.channelId, call])))
+  }, [])
+
+  const refreshCalls = useCallback(async () => {
+    try {
+      const data = await api.calls()
+      applyCallsSnapshot(data.calls)
+    } catch {
+      // Si falla la carga inicial, los eventos en directo mantendrán el estado.
+    }
+  }, [applyCallsSnapshot])
+
   const handleRealtimeEvent = useCallback(
     (event: ServerRealtimeEvent) => {
       emitRealtimeEvent(event)
@@ -1305,6 +1341,27 @@ export function App() {
           toast(`Recordatorio en ${channelLabel} · ${body}`, 'info')
           break
         }
+        case 'call.state': {
+          setCallsByChannel((previous) => {
+            if (event.call) {
+              if (previous[event.channelId] === event.call) return previous
+              return { ...previous, [event.channelId]: event.call }
+            }
+            if (!(event.channelId in previous)) return previous
+            const next = { ...previous }
+            delete next[event.channelId]
+            return next
+          })
+          break
+        }
+        case 'call.error': {
+          if (callSessionRef.current?.channelId !== event.channelId) {
+            toast(event.message, 'error')
+          }
+          break
+        }
+        case 'call.joined':
+        case 'call.signal':
         case 'scheduled.refresh':
         case 'lists.refresh':
         case 'note.sync':
@@ -1545,6 +1602,8 @@ export function App() {
         setForumOpenTopic(null)
         setAgentTurns({})
         setApprovals({})
+        setCallSession(null)
+        setCallMinimized(false)
       }
       activeChannelRef.current = null
       try {
@@ -1599,12 +1658,23 @@ export function App() {
     if (!wsId) return
     await refreshWorkspace(wsId)
     await refreshMe()
-  }, [refreshMe, refreshWorkspace])
+    await refreshCalls()
+  }, [refreshCalls, refreshMe, refreshWorkspace])
 
   refreshAllRef.current = refreshAll
   refreshWorkspaceRef.current = async () => {
     await refreshAllRef.current()
   }
+
+  const meId = me?.id ?? null
+  // biome-ignore lint/correctness/useExhaustiveDependencies: al cambiar de espacio se recargan las llamadas activas.
+  useEffect(() => {
+    if (!meId) {
+      setCallsByChannel({})
+      return
+    }
+    void refreshCalls()
+  }, [meId, activeWorkspaceId, refreshCalls])
 
   // Abrir el primer espacio cuando hay sesión y todavía no hay ninguno cargado.
   useEffect(() => {
@@ -1692,6 +1762,9 @@ export function App() {
     setApprovals({})
     setAgentsVersion(0)
     setRemindMessage(null)
+    setCallsByChannel({})
+    setCallSession(null)
+    setCallMinimized(false)
     setMe(session.user)
     setMyWorkspaces(session.workspaces)
     setSessionChecked(true)
@@ -1731,6 +1804,9 @@ export function App() {
     setApprovals({})
     setAgentsVersion(0)
     setRemindMessage(null)
+    setCallsByChannel({})
+    setCallSession(null)
+    setCallMinimized(false)
     initialTargetRef.current = null
     bootRef.current = null
     activeWorkspaceRef.current = null
@@ -2613,6 +2689,56 @@ export function App() {
     }
   }, [confirm, confirmBusy])
 
+  const startCall = useCallback(
+    (channel: ChannelSummary) => {
+      const currentSession = callSessionRef.current
+      if (currentSession?.channelId === channel.id) {
+        setCallMinimized(false)
+        return
+      }
+      const viewer = meRef.current
+      const other = viewer
+        ? findOtherCallForUser(Object.values(callsByChannelRef.current), viewer.id, channel.id)
+        : undefined
+      const enter = () => {
+        setCallSession({ channelId: channel.id, channelName: channel.name, kind: channel.kind })
+        setCallMinimized(false)
+      }
+      if (other) {
+        const currentBoot = bootRef.current
+        const otherChannel = currentBoot
+          ? [...currentBoot.channels, ...currentBoot.dms].find(
+              (item) => item.id === other.channelId,
+            )
+          : undefined
+        const otherName = otherChannel
+          ? otherChannel.kind === 'dm'
+            ? otherChannel.name
+            : `#${otherChannel.name}`
+          : 'otra conversación'
+        const targetName = channel.kind === 'dm' ? channel.name : `#${channel.name}`
+        setConfirm({
+          title: 'Ya estás en otra llamada',
+          body: `Estás en una llamada en ${otherName}. Si te unes a la llamada de ${targetName}, saldrás de la anterior.`,
+          confirmLabel: 'Salir y unirme aquí',
+          onConfirm: async () => {
+            const session = callSessionRef.current
+            const channelsToLeave = new Set<string>()
+            if (session) channelsToLeave.add(session.channelId)
+            channelsToLeave.add(other.channelId)
+            for (const channelId of channelsToLeave) {
+              if (channelId !== channel.id) sendRealtime({ type: 'call.leave', channelId })
+            }
+            enter()
+          },
+        })
+        return
+      }
+      enter()
+    },
+    [sendRealtime],
+  )
+
   const activeChannel = useMemo(() => {
     if (!boot || !activeChannelId) return null
     return [...boot.channels, ...boot.dms].find((channel) => channel.id === activeChannelId) ?? null
@@ -2860,6 +2986,7 @@ export function App() {
           onToggleNotifications={() => {
             void toggleNotifications()
           }}
+          inCallIds={inCallIds}
         />
       ) : (
         <aside className="sidebar sidebar-ghost" aria-hidden="true">
@@ -2941,6 +3068,18 @@ export function App() {
                 onOpenSidebar={() => setSidebarOpen(true)}
                 onOpenMembers={openMembers}
                 onOpenPinned={openPinned}
+                inCallIds={inCallIds}
+                activeCall={activeChannelId ? (callsByChannel[activeChannelId] ?? null) : null}
+                inCall={Boolean(
+                  activeChannelId &&
+                    me &&
+                    callsByChannel[activeChannelId]?.participants.some(
+                      (participant) => participant.userId === me.id,
+                    ),
+                )}
+                onCall={() => {
+                  if (activeChannel) startCall(activeChannel)
+                }}
                 onOpenNote={() =>
                   openNote({ scopeType: 'channel', scopeId: activeChannelId ?? undefined })
                 }
@@ -3017,6 +3156,7 @@ export function App() {
                 me={me}
                 onlineIds={onlineIds}
                 channel={activeChannel}
+                inCallIds={inCallIds}
                 onClose={closePanel}
                 onAddMembers={() => setModal({ type: 'add-members' })}
                 onOpenDm={handlers.onOpenDm}
@@ -3257,6 +3397,43 @@ export function App() {
             void openExistingInvitedWorkspace()
           }}
         />
+      )}
+
+      {callSession && me && (
+        <Suspense
+          fallback={
+            <div className="call-lazy-fallback" role="status">
+              <LoaderCircle size={16} className="spin" aria-hidden="true" />
+              Abriendo llamada…
+            </div>
+          }
+        >
+          <CallRoom
+            key={callSession.channelId}
+            channelId={callSession.channelId}
+            channelName={
+              boot
+                ? ([...boot.channels, ...boot.dms].find((item) => item.id === callSession.channelId)
+                    ?.name ?? callSession.channelName)
+                : callSession.channelName
+            }
+            channelKind={
+              boot
+                ? ([...boot.channels, ...boot.dms].find((item) => item.id === callSession.channelId)
+                    ?.kind ?? callSession.kind)
+                : callSession.kind
+            }
+            me={me}
+            sendRealtime={sendRealtime}
+            minimized={callMinimized}
+            onMinimize={() => setCallMinimized(true)}
+            onRestore={() => setCallMinimized(false)}
+            onClose={() => {
+              setCallSession(null)
+              setCallMinimized(false)
+            }}
+          />
+        </Suspense>
       )}
 
       <Toasts toasts={toasts} onDismiss={dismissToast} />

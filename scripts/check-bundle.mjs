@@ -6,12 +6,12 @@ import zlib from 'node:zlib'
 
 const assetsDir = path.resolve(process.cwd(), 'apps', 'web', 'dist', 'assets')
 
-// Presupuesto revisado en el hito de notas, listas, programados y recordatorios.
+// Presupuesto revisado en el hito de llamadas de voz y vídeo.
 // La justificación y las cifras medidas están en docs/PLAN.md y README.md.
 const BUDGETS = {
-  js: 155 * 1024,
-  css: 30 * 1024,
-  total: 185 * 1024,
+  js: 165 * 1024,
+  css: 32 * 1024,
+  total: 196 * 1024,
 }
 
 function formatSize(bytes) {

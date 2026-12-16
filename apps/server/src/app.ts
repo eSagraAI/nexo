@@ -8,6 +8,7 @@ import websocket from '@fastify/websocket'
 import { FILE_MAX_BYTES } from '@nexo/shared'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { AgentManager, type AgentManagerOptions, registerAcpRoute } from './agents/manager.js'
+import { CallManager } from './calls.js'
 import { type AppConfig, loadConfig } from './config.js'
 import { openDatabase } from './db.js'
 import { HttpError } from './errors.js'
@@ -15,6 +16,7 @@ import { NoteCollab } from './notes-collab.js'
 import { RealtimeHub, registerRealtimeRoute } from './realtime.js'
 import { registerAgentRoutes } from './routes/agents.js'
 import { registerAuthRoutes } from './routes/auth.js'
+import { registerCallRoutes } from './routes/calls.js'
 import { registerChannelRoutes } from './routes/channels.js'
 import { registerFileRoutes } from './routes/files.js'
 import { registerForumRoutes } from './routes/forum.js'
@@ -78,13 +80,17 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     },
   })
   const collab = new NoteCollab(db, hub)
-  const deps = { db, config, hub, agents }
+  const calls = new CallManager(db, hub, agents)
+  const deps = { db, config, hub, agents, calls }
 
   app.addHook('onSend', async (request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff')
     reply.header('Referrer-Policy', 'same-origin')
     reply.header('X-Frame-Options', 'DENY')
-    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    reply.header(
+      'Permissions-Policy',
+      'camera=(self), microphone=(self), display-capture=(self), geolocation=()',
+    )
     if (!request.url.startsWith('/api/files/')) {
       reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY)
     }
@@ -92,6 +98,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   })
 
   registerAuthRoutes(app, deps)
+  registerCallRoutes(app, deps)
   registerWorkspaceRoutes(app, deps)
   registerChannelRoutes(app, deps)
   registerMessageRoutes(app, deps)
@@ -103,9 +110,16 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerListRoutes(app, deps)
   registerScheduledRoutes(app, deps)
   registerRealtimeRoute(app, db, hub, {
-    attach: (socket, userId) => collab.attachSocket(socket, userId),
-    handleMessage: (socket, userId, message) => collab.handleMessage(socket, userId, message),
-    detach: (socket) => collab.detachSocket(socket),
+    attach: (socket, userId) => {
+      collab.attachSocket(socket, userId)
+      calls.attachSocket(socket, userId)
+    },
+    handleMessage: (socket, userId, message) =>
+      collab.handleMessage(socket, userId, message) || calls.handleMessage(socket, userId, message),
+    detach: (socket) => {
+      collab.detachSocket(socket)
+      calls.detachSocket(socket)
+    },
   })
   registerAcpRoute(app, agents)
   const stopScheduler = startScheduler(db, hub, agents, options.schedulerIntervalMs ?? 1000)
@@ -167,6 +181,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.addHook('onClose', async () => {
     stopScheduler()
     collab.close()
+    calls.close()
     agents.close()
     hub.closeAll()
     db.close()

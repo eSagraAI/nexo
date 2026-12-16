@@ -12,6 +12,9 @@ export interface AppConfig {
   sessionTtlDays: number
   logger: boolean
   logLevel: string
+  turnUrl?: string
+  turnUsername?: string
+  turnCredential?: string
 }
 
 const LOG_LEVELS = new Set(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
@@ -49,5 +52,8 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     sessionTtlDays: overrides.sessionTtlDays ?? 30,
     logger: overrides.logger ?? env.NODE_ENV !== 'test',
     logLevel: LOG_LEVELS.has(logLevel) ? logLevel : 'info',
+    turnUrl: overrides.turnUrl ?? env.NEXO_TURN_URL,
+    turnUsername: overrides.turnUsername ?? env.NEXO_TURN_USERNAME,
+    turnCredential: overrides.turnCredential ?? env.NEXO_TURN_CREDENTIAL,
   }
 }

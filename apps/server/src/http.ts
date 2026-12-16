@@ -1,5 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { AgentManager } from './agents/manager.js'
+import type { CallManager } from './calls.js'
 import type { AppConfig } from './config.js'
 import type { Db } from './db.js'
 import { HttpError } from './errors.js'
@@ -12,6 +13,7 @@ export interface AppDeps {
   config: AppConfig
   hub: RealtimeHub
   agents: AgentManager
+  calls: CallManager
 }
 
 interface SafeParser<T> {

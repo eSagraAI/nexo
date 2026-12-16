@@ -86,6 +86,22 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Tarjetas de vista previa al pegar enlaces internos a notas, listas y temas de foro.
 - [x] Paneles nuevos con carga perezosa, presupuesto de bundle revisado con justificación escrita, pruebas de servidor y cliente con dos usuarios reales en edición concurrente, mediciones y capturas de escritorio y móvil.
 
+## Hito — Llamadas de voz y vídeo (fase 4)
+
+**Estado: completado en lo esencial (malla para grupos pequeños).**
+
+- [x] Iniciar llamada en un canal de chat y en un DM, con participantes, quién habla, silenciar micrófono, activar cámara, compartir pantalla, minimizar y colgar.
+- [x] WebRTC directo en malla con señalización propia por WebSocket, tope claro de 6 participantes y aviso al llegar al límite; sin servicios de pago.
+- [x] Rejilla de vídeo adaptable, pantalla compartida destacada en escritorio y panel desplegable en móvil.
+- [x] Tono y aviso al entrar alguien, aviso en el canal al empezar, confirmación antes de unirte si ya estás en otra llamada y estado «En llamada» junto al nombre en barra lateral, personas y mensajes.
+- [x] Fallback de solo escuchar con explicación en pantalla si el navegador niega micrófono o cámara, y textos claros para errores de pantalla.
+- [x] Mensaje final en el canal con duración y todas las personas que participaron.
+- [x] Carga perezosa de `CallRoom` y su CSS, presupuesto de bundle revisado con justificación, accesibilidad por teclado y regiones en vivo.
+- [x] Pruebas automáticas de señalización, permisos, tope, avisos y lógica de cliente, más prueba manual documentada con dos navegadores reales y capturas de escritorio y móvil.
+- [x] Guía para levantar coturn open source en local (`NEXO_TURN_URL`, `NEXO_TURN_USERNAME`, `NEXO_TURN_CREDENTIAL`) en [docs/CALLS.md](docs/CALLS.md).
+- [ ] SFU LiveKit para llamadas grandes (la malla actual es para grupos pequeños).
+- [ ] Grabación, transcripción, audio del sistema al compartir pantalla y moderación/roles de llamada.
+
 ## Fase 3 — Búsqueda, archivos y retención
 
 - [ ] Índice de texto completo con permisos por canal.
@@ -96,10 +112,14 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 
 ## Fase 4 — Voz y vídeo
 
-- [ ] Huddles de audio y vídeo con LiveKit y coturn.
-- [ ] Compartir pantalla, grabación y transcripción.
+**Estado: parcial, con llamadas propias en malla WebRTC funcionando de extremo a extremo.**
+
+- [x] Llamadas de audio y vídeo en canales y DM con WebRTC en malla, señalización propia y coturn opcional documentado.
+- [x] Compartir pantalla (destacada en escritorio y desplegable en móvil).
+- [ ] Migrar a LiveKit para llamadas grandes (más de 6 participantes).
+- [ ] Grabación y transcripción.
 - [ ] Clips de vídeo y audio.
-- [ ] Controles de moderación y permisos por canal.
+- [ ] Controles de moderación y permisos por canal para llamadas.
 
 ## Fase 5 — Canvas y Listas
 
@@ -178,6 +198,7 @@ Las metas se medirán en CI y en pruebas de carga antes de una 1.0:
 - **Escala de SQLite.** Suficiente para un equipo pequeño; el camino a Postgres está documentado, pero no implementado.
 - **Búsqueda.** `LIKE` es simple y predecible; un índice dedicado llegará con la fase 3.
 - **Tiempo real.** Un solo proceso con hub en memoria; no hay puente entre réplicas todavía.
+- **Llamadas.** La malla WebRTC funciona para hasta 6 participantes y necesita señalización en el mismo proceso; las llamadas activas se pierden si el servidor se reinicia y no hay grabación, transcripción, moderación ni credenciales TURN efímeras. En NAT estricta sin coturn configurado puede no haber conexión; la guía local está en `docs/CALLS.md`.
 - **Seguridad.** Faltan verificación de correo, recuperación de contraseña, auditoría general del espacio y límites distribuidos. Los foros tienen auditoría propia (`forum_audit`) y permisos de publicación/moderación; los agentes tienen auditoría propia (`agent_audit`), aprobaciones humanas, límites, modo de prueba y defensa básica ante inyección. Las notas y listas comprueban pertenencia al canal, pero no tienen auditoría propia ni cifrado en reposo.
 - **Programados y notas.** El ticker de mensajes programados y recordatorios corre en el proceso del servidor; con varias réplicas hará falta un coordinador o cola persistente. La edición concurrente de notas usa merge de texto por bloque, no CRDT, y las imágenes son enlaces externos.
 - **Agentes.** El puente y el flujo ACP funcionan y están medidos en loopback; la calidad y la latencia con Claude Code o Codex dependen de sus adaptadores y de sus modelos externos, que no se incluyen en el repositorio.

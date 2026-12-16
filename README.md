@@ -38,13 +38,14 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 - Listas por canal: columnas configurables (texto, persona, fecha, estado, etiqueta), plantillas (en blanco, tareas, proyecto, reunión), asignación de filas, filtro, orden, comentarios y vencimiento por fila; vista de lista o nota insertada en un mensaje.
 - Mensajes programados y recordatorios: envío a una hora concreta, recordatorio sobre un mensaje, panel propio y cancelación; el ticker corre en un solo proceso.
 - Enlaces internos con tarjeta: al pegar `/notes/:id`, `/lists/:id` o `/forum/topics/:id` en el chat se muestra una tarjeta con título y contexto; también se puede insertar una nota o lista como vista previa.
+- Llamadas de voz y vídeo en canales de chat y DM, estilo Huddles: WebRTC directo en malla para hasta 6 personas con señalización propia por WebSocket, cámara y pantalla compartida (destacada en escritorio y en panel desplegable en móvil), indicador de quién habla, silencio, minimizar, aviso en el canal al empezar, tono y aviso al entrar alguien, confirmación si ya estás en otra llamada, estado «En llamada» junto al nombre y mensaje final con duración y participantes. Sin servicios de pago; coturn es opcional y se documenta en [docs/CALLS.md](docs/CALLS.md).
 - Interfaz adaptable: en móvil la conversación ocupa el ancho, la navegación es un cajón lateral y los paneles se abren a pantalla completa.
 - Listas largas con pintado diferido (`content-visibility`), paneles pesados con carga perezosa y componentes de mensaje memoizados.
 - Diseño propio con Manrope y Newsreader, sin recursos de Slack.
 
 ## Lo que todavía no está
 
-Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: Huddles y vídeo, Clips, workflows, SDK y MCP para agentes, SSO/SCIM, auditoría general (los foros y los agentes ya tienen la suya) y retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. Canvas y Listas ya tienen una primera versión propia; faltan automatizaciones de listas y edición colaborativa con Yjs/TipTap si la carga lo pide. El merge de notas es por bloque de texto, sin CRDT; las imágenes son enlaces URL; y los programados y recordatorios usan un ticker en un solo proceso. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
+Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: grabación, transcripción y moderación de llamadas, Clips, workflows, SDK y MCP para agentes, SSO/SCIM, auditoría general (los foros y los agentes ya tienen la suya) y retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. Las llamadas funcionan en malla WebRTC para grupos pequeños (máximo 6 participantes, sin SFU LiveKit todavía) y las activas viven en memoria de un solo proceso. Canvas y Listas ya tienen una primera versión propia; faltan automatizaciones de listas y edición colaborativa con Yjs/TipTap si la carga lo pide. El merge de notas es por bloque de texto, sin CRDT; las imágenes son enlaces URL; y los programados y recordatorios usan un ticker en un solo proceso. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
 
 ## Empezar
 
@@ -218,19 +219,43 @@ pnpm build && pnpm perf   # incluye notas, listas, programados y recordatorios
 
 Capturas revisadas en escritorio (1280×720) y móvil (390×720): [chat con tarjetas](docs/screenshots/notas-chat-escritorio.png), [nota con presencia](docs/screenshots/notas-panel-escritorio.png), [historial](docs/screenshots/notas-historial-escritorio.png), [lista](docs/screenshots/listas-escritorio.png), [programados](docs/screenshots/programados-escritorio.png), [recordatorios](docs/screenshots/recordatorios-escritorio.png), [chat móvil con tarjetas](docs/screenshots/notas-chat-movil.png), [nota móvil](docs/screenshots/notas-panel-movil.png), [lista móvil](docs/screenshots/listas-movil.png), [programados móvil](docs/screenshots/programados-movil.png) y [recordatorios móvil](docs/screenshots/recordatorios-movil.png).
 
+## Llamadas de voz y vídeo
+
+En la cabecera de un canal de chat o de un DM hay un botón de teléfono para **iniciar una llamada**. Al empezar, el canal muestra un aviso con las personas que hay dentro y el botón **Unirse**; la cabecera y la barra lateral marcan la llamada en curso, y junto al nombre de quien está dentro aparece **En llamada**. Si ya estás en otra llamada, Nexo te pide confirmación antes de cambiarte. Dentro de la sala puedes silenciar el micrófono, activar la cámara, compartir pantalla, minimizar, colgar y ver quién habla; al entrar alguien suena un tono y aparece un aviso. Al terminar queda en el canal un mensaje con la duración y todas las personas que participaron.
+
+Límites y requisitos:
+
+- **WebRTC en malla para grupos pequeños, máximo 6 participantes.** El servidor de Nexo solo señaliza por WebSocket (`/ws`); el audio, el vídeo y la pantalla viajan directos entre navegadores y no se graban. Al llegar al tope, el aviso del canal lo indica y el servidor rechaza nuevas entradas.
+- Hace falta un contexto seguro (`http://127.0.0.1` o `https://`) para que el navegador permita cámara, micrófono y pantalla. Si se deniegan, la sala explica el motivo y deja seguir solo escuchando, con botón para reintentar el micrófono.
+- En la misma máquina o en una red local sin NAT restrictiva no hace falta configurar nada. Para NAT estricta se puede levantar **coturn** (open source) en local y definir `NEXO_TURN_URL`, `NEXO_TURN_USERNAME` y `NEXO_TURN_CREDENTIAL`; los pasos completos están en [docs/CALLS.md](docs/CALLS.md). Hay que reiniciar el servidor; la respuesta de `GET /api/calls/config` lleva los servidores ICE al navegador.
+- La pantalla compartida se destaca en escritorio; en móvil se ve en un panel desplegable. Toda la sala se maneja con teclado (`Esc` minimiza) y anuncia cambios con regiones `aria-live`.
+- `CallRoom` y su CSS se cargan con `React.lazy` solo al abrir una llamada; el presupuesto del bundle se revisó de 155/30/185 a 165/32/196 KB gzip con la justificación en [docs/PLAN.md](docs/PLAN.md).
+
+Pruebas del hito:
+
+```bash
+pnpm --filter @nexo/server test -- calls.test.ts
+pnpm --filter @nexo/web test -- calls.test.ts
+```
+
+Prueba manual documentada (16 de diciembre de 2026, dos instancias reales de Edge con dispositivos simulados y perfiles aislados): se verificaron el aviso en el canal, la entrada de dos participantes, vídeo remoto por WebRTC en ambos sentidos (320×180), silencio y recuperación del micrófono, indicador de quién habla, compartición de pantalla real recibida por la otra ventana (800×450), minimizar y volver, panel móvil desplegable a 390×720, mensaje final con duración y participantes, aviso y cambio desde otra llamada, y fallback de solo escuchar con micrófono denegado. El registro completo y la guía de coturn están en [docs/CALLS.md](docs/CALLS.md).
+
+Capturas revisadas en escritorio (1280×720) y móvil (390×720): [aviso de llamada en el canal](docs/screenshots/llamadas-banner-escritorio.png), [sala con vídeo y pantalla compartida](docs/screenshots/llamadas-escritorio.png) y [sala móvil con panel de pantalla](docs/screenshots/llamadas-movil.png).
+
 ## Stack
 
-| Capa        | Tecnología                                           |
-| ----------- | ---------------------------------------------------- |
-| Monorepo    | pnpm workspaces, TypeScript 7                        |
-| Servidor    | Node.js 24, Fastify 5, Zod 4, `node:sqlite`          |
-| Tiempo real | WebSocket con `@fastify/websocket`                   |
-| Agentes     | ACP v1 (JSON-RPC), puente WebSocket ↔ stdio con `ws` |
-| Cliente     | React 19, Vite 8, CSS propio                         |
-| Escritorio  | Tauri 2 (Rust, WebView2)                             |
-| Pruebas     | Vitest 5                                             |
-| Calidad     | Biome 2, `tsc --noEmit`                              |
-| CI          | GitHub Actions                                       |
+| Capa        | Tecnología                                               |
+| ----------- | -------------------------------------------------------- |
+| Monorepo    | pnpm workspaces, TypeScript 7                            |
+| Servidor    | Node.js 24, Fastify 5, Zod 4, `node:sqlite`              |
+| Tiempo real | WebSocket con `@fastify/websocket`                       |
+| Voz y vídeo | WebRTC en malla (navegador a navegador), coturn opcional |
+| Agentes     | ACP v1 (JSON-RPC), puente WebSocket ↔ stdio con `ws`     |
+| Cliente     | React 19, Vite 8, CSS propio                             |
+| Escritorio  | Tauri 2 (Rust, WebView2)                                 |
+| Pruebas     | Vitest 5                                                 |
+| Calidad     | Biome 2, `tsc --noEmit`                                  |
+| CI          | GitHub Actions                                           |
 
 No hay Postgres, Valkey, S3, OpenSearch ni Docker en esta etapa. La decisión está documentada en [ADR 0001](docs/DECISIONS/0001-local-first-sqlite.md).
 
@@ -283,9 +308,9 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 
 | Medida                                      | Resultado                           | Presupuesto |
 | ------------------------------------------- | ----------------------------------- | ----------- |
-| Bundle JS (gzip)                            | 151,77 KB (sin comprimir 514,11 KB) | 155 KB      |
-| Bundle CSS (gzip)                           | 28,64 KB (sin comprimir 147,99 KB)  | 30 KB       |
-| JS + CSS (gzip)                             | 180,41 KB                           | 185 KB      |
+| Bundle JS (gzip)                            | 161,36 KB (sin comprimir 543,84 KB) | 165 KB      |
+| Bundle CSS (gzip)                           | 31,24 KB (sin comprimir 159,17 KB)  | 32 KB       |
+| JS + CSS (gzip)                             | 192,60 KB                           | 196 KB      |
 | Acuse del servidor al enviar (p95, n=40)    | 1,23 ms                             | < 200 ms    |
 | Carga de mensajes del canal (p95, n=20)     | 3,90 ms                             | < 150 ms    |
 | Búsqueda local (p95, n=10)                  | 11,20 ms                            | < 300 ms    |
@@ -303,7 +328,7 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 | Programar mensaje (p95, n=10)               | 1,23 ms                             | < 200 ms    |
 | Crear recordatorio (p95, n=10)              | 1,04 ms                             | < 200 ms    |
 
-El presupuesto del bundle subió de 135/26/161 KB a 155/30/185 KB en el hito de notas y listas. Los paneles nuevos se cargan con `React.lazy` (`NotePanel` 7,24 KB gzip, `ListsPanel` 5,18 KB, `ScheduledPanel` 2,00 KB y `RemindModal` 1,17 KB); el trozo principal queda en 120,92 KB gzip, por debajo del límite anterior de 135 KB. El total incluye los trozos perezosos y crece ~21 KB de JS y ~3,4 KB de CSS por las funciones nuevas; el margen es de ~3,2 KB JS, ~1,4 KB CSS y ~4,6 KB total. La justificación completa está en [docs/PLAN.md](docs/PLAN.md).
+El presupuesto del bundle subió de 155/30/185 KB a 165/32/196 KB en el hito de llamadas. La sala de llamadas se carga con `React.lazy` (`CallRoom` 7,55 KB gzip de JS y 2,29 KB de CSS, solo al abrir una llamada); el trozo principal queda en 123,21 KB gzip, por debajo del límite anterior de 135 KB. Los estilos mínimos del aviso en el canal y del estado «En llamada» van en el CSS base. El total incluye los trozos perezosos y crece ~9,6 KB de JS y ~2,6 KB de CSS por las llamadas; el margen es de ~3,6 KB JS, ~0,8 KB CSS y ~3,4 KB total. La justificación completa está en [docs/PLAN.md](docs/PLAN.md).
 
 Medidas de interfaz en Chromium local con `window.__nexoPerf.summary()` (escritorio 1360×860, build de producción y pocos mensajes):
 
@@ -351,6 +376,9 @@ Copia `.env.example` a `.env` solo si necesitas cambiar algo. Nexo funciona sin 
 | `NEXO_AGENT_CWD`             | directorio del servidor | Directorio de trabajo para `session/new` |
 | `NEXO_AGENT_CONNECT_WAIT_MS` | `1500`                  | Espera máxima a que conecte un agente    |
 | `NEXO_AGENT_CANCEL_GRACE_MS` | `4000`                  | Margen para confirmar una cancelación    |
+| `NEXO_TURN_URL`              | vacío                   | URLs de coturn (separadas por comas)     |
+| `NEXO_TURN_USERNAME`         | vacío                   | Usuario de coturn                        |
+| `NEXO_TURN_CREDENTIAL`       | vacío                   | Contraseña de coturn                     |
 
 ## Seguridad y alcance
 
@@ -368,6 +396,7 @@ Nexo no contiene código, marca, iconos, textos ni recursos de Slack. La compati
 - [Matriz de paridad con Slack](docs/PARITY.md)
 - [Arquitectura](docs/ARCHITECTURE.md)
 - [Agentes ACP](docs/AGENTS.md)
+- [Llamadas de voz y vídeo y coturn local](docs/CALLS.md)
 - [Decisiones de arquitectura](docs/DECISIONS/0001-local-first-sqlite.md)
 - [Hoja de ruta](ROADMAP.md)
 - [Contribuir](CONTRIBUTING.md)

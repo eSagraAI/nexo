@@ -9,6 +9,8 @@ import type {
   Attachment,
   AuthResponse,
   BootstrapResponse,
+  CallsConfigResponse,
+  CallsResponse,
   ChannelApprovalsResponse,
   ChannelAssets,
   ChannelMessagesResponse,
@@ -127,6 +129,8 @@ export const api = {
 
   bootstrap: (workspaceId: string) =>
     request<BootstrapResponse>(`/workspaces/${workspaceId}/bootstrap`),
+  calls: () => request<CallsResponse>('/calls'),
+  callConfig: () => request<CallsConfigResponse>('/calls/config'),
   createWorkspace: (input: { name: string; description?: string }) =>
     request<{ workspaceId: string }>('/workspaces', { method: 'POST', body: input }),
   createChannel: (

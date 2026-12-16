@@ -1565,6 +1565,169 @@
 }
 
 /* Compositor: insertar y programar */
+/* Llamadas: aviso en el canal y estados «En llamada» (siempre cargados) */
+.call-lazy-fallback {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 65;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink-2);
+  box-shadow: var(--shadow-lg);
+  font-size: 12.5px;
+  font-weight: 650;
+  transform: translateX(-50%);
+}
+
+.head-call.is-live {
+  position: relative;
+  color: var(--brand-ink);
+  background: var(--brand-soft);
+}
+
+.head-call.is-live::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.head-call:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.call-banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--brand) 24%, var(--line));
+  background: color-mix(in srgb, var(--brand-soft) 60%, var(--surface));
+}
+
+.call-banner-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 9px;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+
+.call-banner-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.call-banner-body strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.call-banner-body span {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.call-banner .btn-sm {
+  flex: none;
+  height: 31px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.msg-flag.is-call {
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+  color: var(--success);
+}
+
+.member-chip.is-call {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+  color: var(--success);
+  font-size: 9.5px;
+  font-weight: 750;
+}
+
+.side-dm-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+}
+
+.side-call-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: #8fead0;
+}
+
+.people-call {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 5px;
+  color: #8fead0 !important;
+  font-size: 10px !important;
+  font-style: normal;
+  font-weight: 700 !important;
+}
+
+.me-call-flag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(143, 234, 208, 0.16);
+  color: #8fead0;
+  font-size: 9.5px;
+  font-weight: 750;
+  vertical-align: middle;
+}
+
+@media (max-width: 680px) {
+  .call-banner {
+    padding: 7px 10px;
+    gap: 8px;
+  }
+
+  .call-banner-body span {
+    white-space: normal;
+  }
+}
+
 .composer-tool.is-active {
   background: var(--brand-soft);
   color: var(--brand-ink);

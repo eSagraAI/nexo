@@ -1,6 +1,7 @@
 import type {
   AgentApproval,
   BootstrapResponse,
+  CallSnapshot,
   ChannelSummary,
   Message,
   User,
@@ -15,6 +16,7 @@ import {
   LoaderCircle,
   Lock,
   Menu,
+  PhoneCall,
   Pin,
   Search,
   Sparkles,
@@ -51,6 +53,10 @@ interface ChatViewProps {
   onOpenSidebar: () => void
   onOpenMembers: () => void
   onOpenPinned: () => void
+  inCallIds: Set<string>
+  activeCall: CallSnapshot | null
+  inCall: boolean
+  onCall: () => void
   onOpenNote: () => void
   onOpenLists: () => void
   onOpenScheduled: () => void
@@ -101,6 +107,10 @@ export function ChatView({
   onOpenSidebar,
   onOpenMembers,
   onOpenPinned,
+  inCallIds,
+  activeCall,
+  inCall,
+  onCall,
   onOpenNote,
   onOpenLists,
   onOpenScheduled,
@@ -349,6 +359,7 @@ export function ChatView({
           mentionNames={mentionNames}
           grouped={grouped}
           highlight={highlightMessageId === message.id}
+          inCall={inCallIds.has(message.author.id)}
           onReact={onReact}
           onOpenThread={onOpenThread}
           onEdit={onEdit}
@@ -378,6 +389,20 @@ export function ChatView({
 
     return nodes
   }
+
+  const callFull = Boolean(
+    activeCall && activeCall.participants.length >= activeCall.maxParticipants,
+  )
+  const callLabel = activeCall
+    ? inCall
+      ? 'Volver a la llamada'
+      : callFull
+        ? `Llamada completa (${activeCall.maxParticipants} de ${activeCall.maxParticipants})`
+        : 'Unirse a la llamada'
+    : isDm
+      ? `Iniciar llamada con ${channel.name}`
+      : 'Iniciar llamada en este canal'
+  const callButtonDisabled = Boolean(activeCall && !inCall && callFull)
 
   return (
     <section className="chat-column" aria-label={`Conversación con ${channel.name}`}>
@@ -438,6 +463,16 @@ export function ChatView({
           </div>
         </div>
         <div className="chat-head-actions">
+          <button
+            type="button"
+            className={cn('icon-btn head-feature head-call', activeCall && 'is-live')}
+            onClick={onCall}
+            disabled={callButtonDisabled}
+            aria-label={callLabel}
+            title={callLabel}
+          >
+            <PhoneCall size={17} />
+          </button>
           <button
             type="button"
             className="icon-btn head-feature"
@@ -510,6 +545,38 @@ export function ChatView({
           </button>
         </div>
       </header>
+
+      {activeCall && (
+        <div className="call-banner" role="status">
+          <span className="call-banner-icon" aria-hidden="true">
+            <PhoneCall size={16} />
+          </span>
+          <div className="call-banner-body">
+            <strong>
+              {inCall
+                ? 'Estás en una llamada en esta conversación'
+                : activeCall.participants.length === 1
+                  ? 'Hay una llamada en curso'
+                  : `Llamada en curso · ${activeCall.participants.length} personas`}
+            </strong>
+            <span>
+              {activeCall.participants.map((participant) => participant.name).join(', ')}
+              {callFull && !inCall
+                ? ` · Llamada completa (${activeCall.maxParticipants} de ${activeCall.maxParticipants}). No caben más participantes.`
+                : ` · Máximo ${activeCall.maxParticipants} participantes`}
+            </span>
+          </div>
+          <button
+            type="button"
+            className={cn('btn-sm', inCall ? 'btn-primary' : 'btn-secondary')}
+            onClick={onCall}
+            disabled={callButtonDisabled}
+            title={callButtonDisabled ? 'La llamada alcanzó el límite de participantes' : callLabel}
+          >
+            {inCall ? 'Volver a la llamada' : callFull ? 'Completa' : 'Unirse'}
+          </button>
+        </div>
+      )}
 
       <div className="messages-scroll" ref={scrollRef} tabIndex={-1}>
         <div className="messages-inner">

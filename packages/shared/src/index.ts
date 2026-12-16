@@ -3,6 +3,8 @@ export const APP_TAGLINE = 'Conversaciones que mueven cosas.'
 export const MESSAGE_MAX_LENGTH = 4000
 export const FILE_MAX_BYTES = 10 * 1024 * 1024
 export const MAX_FILES_PER_MESSAGE = 5
+/** Tope de participantes por llamada en malla WebRTC (sin servidor de medios). */
+export const CALL_MAX_PARTICIPANTS = 6
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '🙌'] as const
 
@@ -831,6 +833,56 @@ export interface ChannelApprovalsResponse {
   approvals: AgentApproval[]
 }
 
+export interface CallParticipant {
+  userId: string
+  name: string
+  avatarColor: string
+  isAgent: boolean
+  joinedAt: string
+  muted: boolean
+  cameraOn: boolean
+  screenSharing: boolean
+}
+
+export interface CallSnapshot {
+  channelId: string
+  workspaceId: string
+  startedAt: string
+  maxParticipants: number
+  participants: CallParticipant[]
+}
+
+export type CallErrorCode =
+  | 'call_full'
+  | 'already_in_call'
+  | 'not_member'
+  | 'unsupported_channel'
+  | 'not_in_call'
+  | 'bad_signal'
+
+export type CallSignal =
+  | { kind: 'offer'; sdp: string }
+  | { kind: 'answer'; sdp: string }
+  | {
+      kind: 'candidate'
+      candidate: {
+        candidate: string
+        sdpMid?: string | null
+        sdpMLineIndex?: number | null
+        usernameFragment?: string | null
+      }
+    }
+
+export interface CallsResponse {
+  maxParticipants: number
+  calls: CallSnapshot[]
+}
+
+export interface CallsConfigResponse {
+  maxParticipants: number
+  iceServers: Array<{ urls: string[]; username?: string; credential?: string }>
+}
+
 export type ServerRealtimeEvent =
   | { type: 'hello'; onlineUserIds: string[] }
   | { type: 'presence.changed'; userId: string; online: boolean }
@@ -898,6 +950,10 @@ export type ServerRealtimeEvent =
   | { type: 'scheduled.refresh' }
   | { type: 'reminder.due'; reminder: Reminder }
   | { type: 'lists.refresh'; channelId: string }
+  | { type: 'call.state'; channelId: string; call: CallSnapshot | null }
+  | { type: 'call.joined'; call: CallSnapshot }
+  | { type: 'call.signal'; channelId: string; from: string; signal: CallSignal }
+  | { type: 'call.error'; channelId: string; code: CallErrorCode; message: string }
 
 export type ClientRealtimeEvent =
   | { type: 'typing'; channelId: string }
@@ -911,6 +967,16 @@ export type ClientRealtimeEvent =
       cursor: NoteCursor | null
       editing: boolean
     }
+  | { type: 'call.join'; channelId: string }
+  | { type: 'call.leave'; channelId: string }
+  | {
+      type: 'call.update'
+      channelId: string
+      muted?: boolean
+      cameraOn?: boolean
+      screenSharing?: boolean
+    }
+  | { type: 'call.signal'; channelId: string; to: string; signal: CallSignal }
 
 export interface ApiErrorBody {
   error: string

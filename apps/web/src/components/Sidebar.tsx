@@ -13,6 +13,7 @@ import {
   LogOut,
   MessagesSquare,
   Moon,
+  PhoneCall,
   Plus,
   Search,
   Settings,
@@ -116,6 +117,7 @@ interface SidebarProps {
   onToggleFavorite: (channelId: string) => void
   notificationsEnabled: boolean
   onToggleNotifications: () => void
+  inCallIds: Set<string>
 }
 
 export function Sidebar({
@@ -150,6 +152,7 @@ export function Sidebar({
   onToggleFavorite,
   notificationsEnabled,
   onToggleNotifications,
+  inCallIds,
 }: SidebarProps) {
   const [sections, setSections] = useState<Record<SectionKey, boolean>>(readSections)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -304,7 +307,15 @@ export function Sidebar({
             agent={dm.dmUser?.isAgent}
           />
           <span className="side-dm-body">
-            <span className="side-dm-name">{dm.name}</span>
+            <span className="side-dm-name">
+              {dm.name}
+              {dm.dmUserId && inCallIds.has(dm.dmUserId) && (
+                <span className="side-call-chip" title="En llamada">
+                  <PhoneCall size={11} aria-hidden="true" />
+                  <span className="visually-hidden">En llamada</span>
+                </span>
+              )}
+            </span>
             {dm.lastMessagePreview && (
               <span className="side-dm-preview">
                 {dm.lastMessageAuthorId === me.id ? 'Tú: ' : ''}
@@ -623,6 +634,12 @@ export function Sidebar({
                           {member.name}
                           {isSelf && <em>tú</em>}
                           {member.isAgent && <em className="people-bot">Agente</em>}
+                          {inCallIds.has(member.id) && (
+                            <em className="people-call">
+                              <PhoneCall size={10} aria-hidden="true" />
+                              En llamada
+                            </em>
+                          )}
                         </span>
                         {secondary && <span className="people-sub">{secondary}</span>}
                       </span>
@@ -672,7 +689,10 @@ export function Sidebar({
               presence={onlineIds.has(me.id) ? 'online' : 'offline'}
             />
             <span className="me-body">
-              <span className="me-name">{me.name}</span>
+              <span className="me-name">
+                {me.name}
+                {inCallIds.has(me.id) && <span className="me-call-flag">En llamada</span>}
+              </span>
               <span className="me-status">{statusLine || me.title || 'En línea'}</span>
             </span>
             <Settings size={15} aria-hidden="true" />

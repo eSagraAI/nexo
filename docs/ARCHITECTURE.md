@@ -26,9 +26,9 @@ En esta etapa el servidor sirve el cliente compilado y la API desde el mismo ori
 
 Contratos que comparten servidor y cliente:
 
-- DTO de usuario, espacio, canal, mensaje, archivo, reacción, búsqueda, foros (temas, respuestas, permisos y auditoría), notas (bloques, operaciones, presencia y versiones), listas (columnas, filas, celdas, comentarios y plantillas), mensajes programados, recordatorios y tarjetas de enlace (`LinkPreview`, `MessageEmbed`).
-- Eventos de WebSocket del servidor y del cliente, incluidos `note.join/leave/op/presence/sync/replaced/version`, `lists.refresh`, `scheduled.refresh` y `reminder.due`.
-- Límites: 4.000 caracteres por mensaje, 10 MB por archivo, 5 archivos por mensaje.
+- DTO de usuario, espacio, canal, mensaje, archivo, reacción, búsqueda, foros (temas, respuestas, permisos y auditoría), notas (bloques, operaciones, presencia y versiones), listas (columnas, filas, celdas, comentarios y plantillas), mensajes programados, recordatorios, tarjetas de enlace (`LinkPreview`, `MessageEmbed`) y llamadas (`CallSnapshot`, `CallParticipant`, `CallSignal`, `CallsResponse`, `CallsConfigResponse`).
+- Eventos de WebSocket del servidor y del cliente, incluidos `note.join/leave/op/presence/sync/replaced/version`, `lists.refresh`, `scheduled.refresh`, `reminder.due` y `call.join/leave/update/signal/state/joined/error/signal`.
+- Límites: 4.000 caracteres por mensaje, 10 MB por archivo, 5 archivos por mensaje y 6 participantes por llamada en malla.
 - Emojis permitidos y reacciones rápidas.
 
 No contiene lógica de base de datos ni de React.
@@ -56,12 +56,13 @@ Agente ACP de demostración local, determinista y sin red. Interpreta el prompt 
 - `store.ts`: consultas, serialización, no leídos, hilos, búsqueda y bootstrap.
 - `forums.ts`: temas, respuestas, permisos de foro, suscripciones, moderación, auditoría y serialización.
 - `notes.ts`, `notes-collab.ts`: notas por ámbito (canal o tema), bloques, versiones, merge de texto de tres vías por bloque (sin CRDT), operaciones y presencia por WebSocket; las imágenes son enlaces URL.
+- `calls.ts`, `routes/calls.ts`: llamadas en memoria por canal o DM (`CallManager`), participantes, silencio/cámara/pantalla, señalización SDP/ICE entre participantes, tope de 6, limpieza al cerrar sesión o socket, mensaje final con duración y participantes mediante `createMessage`, y configuración de servidores ICE desde `NEXO_TURN_*`.
 - `lists.ts`: listas por canal, plantillas, columnas, filas, celdas, filtros, orden y comentarios por fila.
 - `scheduled.ts`: mensajes programados y recordatorios, ticker del servidor en un solo proceso y entrega reutilizando `createMessage`.
 - `embeds.ts`, `message-service.ts`: creación de mensajes con adjuntos, citas y embeds; extracción y resolución de tarjetas de enlaces internos.
 - `workspace-service.ts`: creación de espacios, canales y DMs.
-- `realtime.ts`: hub de WebSocket, presencia y escritura, con hooks para notas.
-- `routes/*`: auth, espacios, canales, mensajes, archivos, búsqueda, foros, agentes, notas, listas y programados/recordatorios.
+- `realtime.ts`: hub de WebSocket, presencia y escritura, con hooks para notas y llamadas.
+- `routes/*`: auth, espacios, canales, mensajes, archivos, búsqueda, foros, agentes, notas, listas, programados/recordatorios y llamadas (`GET /api/calls`, `GET /api/calls/config`).
 - `agents/*`: tokens de agente, repositorio SQLite (límites, uso y reglas), `security.ts` (detección y neutralización de inyección y menciones cruzadas), `context.ts` (prompt marcado como contenido no confiable), `manager.ts` (`AgentManager`: turnos, cola, límites, timeout, modo de prueba, políticas de aprobación, auditoría) y `routes/agents.ts`.
 - `app.ts`: plugins, cabeceras, límites, estáticos, ruta WebSocket `/acp` y manejo de errores.
 - `index.ts`: arranque y cierre ordenado.
@@ -70,9 +71,9 @@ Agente ACP de demostración local, determinista y sin red. Interpreta el prompt 
 
 - `App.tsx`: estado global, bootstrap, caché por canal, envío optimista, WebSocket y modales.
 - `hooks/useRealtime.ts`: conexión, reconexión y eventos.
-- `components/*`: rail, sidebar, chat, mensajes, compositor, paneles, modales, paleta, foros (`ForumView`, carga perezosa), componentes de agentes (`AgentStream`, `AgentModal`, `AgentsPanel`, `AgentSettingsModal` con carga perezosa), notas (`NotePanel`), listas (`ListsPanel`), programados (`ScheduledPanel`, `RemindModal`) y tarjetas de enlace (`ChatEmbeds`), todos los paneles nuevos con carga perezosa.
-- `styles/*`: tokens, base, autenticación, aplicación, `redesign.css`, `features.css` y overlays.
-- `lib/*`: formato, fechas, texto enriquecido, `agents.ts`, `notes.ts` (merge y operaciones), `lists.ts`, `schedule.ts`, `app-links.ts`, `realtime-bus.ts` y pruebas.
+- `components/*`: rail, sidebar, chat, mensajes, compositor, paneles, modales, paleta, foros (`ForumView`, carga perezosa), componentes de agentes (`AgentStream`, `AgentModal`, `AgentsPanel`, `AgentSettingsModal` con carga perezosa), notas (`NotePanel`), listas (`ListsPanel`), programados (`ScheduledPanel`, `RemindModal`), tarjetas de enlace (`ChatEmbeds`) y sala de llamadas (`CallRoom`, carga perezosa, motor WebRTC en malla), todos los paneles nuevos con carga perezosa.
+- `styles/*`: tokens, base, autenticación, aplicación, `redesign.css`, `features.css` (incluye aviso de llamada en el canal y chips «En llamada»), overlays y `calls.css` (solo se carga con `CallRoom`).
+- `lib/*`: formato, fechas, texto enriquecido, `agents.ts`, `notes.ts` (merge y operaciones), `lists.ts`, `schedule.ts`, `app-links.ts`, `calls.ts` (temporizador, diferencia de participantes, aviso de otra llamada, tope y textos de error de medios), `realtime-bus.ts` y pruebas.
 
 No hay router de terceros: se leen `/invite/:code` y las rutas SPA `/notes/:id`, `/lists/:id` y `/forum/topics/:id` (o las query `?note=`, `?list=`, `?topic=`) al arrancar; al cerrar un panel se restaura `/?c=...` con `history.pushState`. El resto del estado vive en memoria.
 
@@ -280,13 +281,15 @@ En canales de tipo foro, `App.tsx` renderiza `ForumView` (carga perezosa) con es
 
 Los paneles de **nota**, **listas** y **programados** se cargan con `React.lazy` y se abren desde la cabecera del canal, el tema de foro o la barra lateral. `App.tsx` mantiene el estado del panel, la ruta SPA (`/notes/:id`, `/lists/:id`, `/forum/topics/:id`) y el enrutado de clics en enlaces internos; `lib/realtime-bus.ts` comparte el WebSocket entre `App` y `NotePanel` para unir/abandonar notas, enviar operaciones y presencia y recibir `note.*`. `NotePanel` pinta cursores remotos con un espejo del textarea y muestra quién mira o escribe; `ListsPanel` abre el editor en un modal ancho con filtro/orden en servidor; `ScheduledPanel` tiene pestañas de mensajes y recordatorios; `RemindModal` crea recordatorios rápidos o con fecha concreta.
 
+Las **llamadas** viven en `CallManager` (memoria del proceso, sin tabla nueva) y se señalan por el mismo WebSocket `/ws` con oferta/respuesta SDP y candidatos ICE entre participantes. El cliente abre `CallRoom` con `React.lazy` solo al entrar o volver a una llamada; mantiene una conexión `RTCPeerConnection` por persona con tres transceptores fijos (audio, cámara y pantalla) y `replaceTrack` para activar o quitar pistas sin renegociar. El recién llegado inicia las ofertas a quienes ya estaban; el resto espera la oferta. `App.tsx` guarda las llamadas activas en `callsByChannel`, derivada de `GET /api/calls` y de `call.state`, y pinta el aviso en el canal, el botón de la cabecera y los estados «En llamada» de barra lateral, personas y mensajes. `CallRoom` usa `lib/realtime-bus.ts` para `call.joined/state/signal/error`; el tono de entrada, el indicador de quién habla (análisis de volumen con WebAudio) y la pantalla compartida destacada son locales al navegador. Al quedarse la llamada sin participantes, el servidor publica un mensaje normal con duración y nombres usando `createMessage` y emite `call.state` con `null`. El detalle de protocolo, límites, coturn y pruebas está en [CALLS.md](CALLS.md).
+
 ## 9. Seguridad
 
 - Cookies `HttpOnly` y `SameSite=Lax`; no hay token en `localStorage`.
 - `scrypt` para contraseñas; hash de token para sesiones.
 - Comprobación de pertenencia en cada ruta de espacio, canal, mensaje, archivo y búsqueda.
 - Archivos servidos con `Content-Disposition` y MIME seguro; imágenes solo para tipos permitidos.
-- CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` y `Permissions-Policy`.
+- CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` y `Permissions-Policy` (`camera=(self), microphone=(self), display-capture=(self), geolocation=()`).
 - Límite de cuerpo (1 MB), archivos (10 MB) y peticiones (1.200/minuto por proceso).
 - Validación de entrada con Zod.
 - Tokens de agente `nexo_ag_…` con hash SHA-256, rotación que invalida el anterior y alcance limitado a los canales donde el agente es miembro.
@@ -294,8 +297,9 @@ Los paneles de **nota**, **listas** y **programados** se cargan con `React.lazy`
 - Control de agentes: límites de turnos, tokens, coste y tiempo por turno; modo de prueba que impide ejecutar herramientas con efecto que pidan permiso; marcado y neutralización de contenido no confiable y bloqueo de menciones cruzadas entre agentes, con auditoría de cada hallazgo.
 - Permisos de foro comprobados en cada ruta: lectura solo para miembros del canal, publicación según `post_permission`, moderación solo para `owner`/`admin`/creador del canal y auditoría de cada acción en `forum_audit`.
 - Notas, listas y tarjetas de enlace comprueban pertenencia al canal del visor; las operaciones de nota y la presencia se validan por WebSocket; programados y recordatorios solo son visibles y cancelables por su autor; borrar una lista requiere ser su creador o `owner`/`admin`.
+- Llamadas: solo entran miembros del canal o DM (los foros no admiten llamadas), un usuario solo puede estar en una llamada a la vez, la señalización se reenvía únicamente entre participantes de la misma llamada y el tope de 6 se aplica en el servidor; las señales SDP/ICE se validan y acotan. El medio viaja directo entre navegadores (WebRTC, cifrado con DTLS-SRTP); el servidor no graba ni almacena audio, vídeo o pantalla. Las credenciales TURN estáticas se sirven a usuarios autenticados, así que para producción conviene usar credenciales efímeras.
 
-Riesgos pendientes: sin CSRF token explícito (se apoya en `SameSite=Lax` y JSON), sin verificación de correo, sin auditoría general fuera de foros y agentes, sin antivirus y sin cifrado en reposo. La defensa ante inyección se basa en patrones y marcado de contexto, no es una garantía; el modo de prueba no es una sandbox y no cubre acciones que un adaptador ejecute sin pedir permiso. Los topes de tokens y coste solo funcionan si el adaptador informa uso.
+Riesgos pendientes: sin CSRF token explícito (se apoya en `SameSite=Lax` y JSON), sin verificación de correo, sin auditoría general fuera de foros y agentes, sin antivirus y sin cifrado en reposo. Las llamadas activas viven en memoria de un solo proceso y se pierden si el servidor se reinicia; no hay grabación, transcripción, moderación de llamadas ni credenciales TURN efímeras. La defensa ante inyección se basa en patrones y marcado de contexto, no es una garantía; el modo de prueba no es una sandbox y no cubre acciones que un adaptador ejecute sin pedir permiso. Los topes de tokens y coste solo funcionan si el adaptador informa uso.
 
 ## 10. Rendimiento
 
@@ -307,7 +311,7 @@ Riesgos pendientes: sin CSRF token explícito (se apoya en `SameSite=Lax` y JSON
 - Búsqueda con `LIKE` y límite de 40 resultados; se mide `tookMs`.
 - Fuentes locales, sin peticiones a terceros.
 - CSS propio, sin framework de componentes.
-- Paneles nuevos (`NotePanel`, `ListsPanel`, `ScheduledPanel`, `RemindModal`) con carga perezosa; presupuesto del bundle revisado a 155/30/185 KB gzip con justificación en `docs/PLAN.md`.
+- Paneles nuevos (`NotePanel`, `ListsPanel`, `ScheduledPanel`, `RemindModal`) y sala de llamadas (`CallRoom` con su CSS) con carga perezosa; presupuesto del bundle revisado a 165/32/196 KB gzip con justificación en `docs/PLAN.md`.
 
 ## 11. Camino de escala
 
@@ -318,7 +322,7 @@ Cuando las pruebas de carga lo pidan:
 3. Servir archivos desde S3 compatible.
 4. Indexar búsqueda en OpenSearch con filtros de permisos.
 5. Separar gateway WebSocket y workers.
-6. Añadir LiveKit + coturn para voz y vídeo.
+6. Añadir LiveKit (SFU) para llamadas grandes; la malla WebRTC actual y coturn opcional ya cubren grupos pequeños.
 7. Migrar Canvas a Yjs + TipTap si la edición colaborativa necesita más precisión que el merge de texto por bloque actual.
 8. Añadir una cola persistente para workflows.
 9. Desplegar con Kubernetes/Helm y copias con recuperación a un punto en el tiempo.
@@ -333,6 +337,7 @@ La API y los eventos deben versionarse antes de separar servicios.
 - `apps/server/test/forums.test.ts`: listado/filtros/búsqueda y foros privados; respuestas con citas, reacciones, edición, adjuntos, solución, fijado, suscripción y cierre/reapertura; permisos, movimiento, borrado y auditoría; agentes respondiendo en temas con streaming y aprobaciones.
 - `apps/server/test/notes.test.ts`: nota por canal y tema, edición concurrente con dos usuarios reales por WebSocket, presencia y cursores, versiones y restauración, permisos y tarjetas de enlace.
 - `apps/server/test/lists.test.ts`: plantillas, columnas, filas, asignación, filtro, orden, comentarios, vencimiento, permisos y embeds.
+- `apps/server/test/calls.test.ts`: unirse/salir, actualizar silencio/cámara/pantalla, señalización oferta/respuesta/candidato y errores, tope de participantes, aviso de otra llamada, permisos de canal/foro, limpieza al desconectar, mensaje final con duración y participantes, cabecera `Permissions-Policy` y configuración ICE de coturn.
 - `apps/server/test/scheduled.test.ts`: programados (entrega, cancelación, fallo), recordatorios (entrega y cancelación) y eventos en directo.
 - `apps/server/test/support.ts`: utilidades de integración con servidor real y clientes WebSocket.
 - `packages/acp/test/*`: peer, cliente y agente en memoria, framing, puente WS↔stdio con un agente fixture, token rechazado y caída del agente.
@@ -344,6 +349,7 @@ La API y los eventos deben versionarse antes de separar servicios.
 - `apps/web/src/lib/lists.test.ts`: opciones, fechas, vencimiento, valores de celda, orden local y query.
 - `apps/web/src/lib/schedule.test.ts`: fechas locales, opciones rápidas y etiquetas de estado.
 - `apps/web/src/lib/app-links.test.ts`: parseo de rutas y query de enlaces internos.
+- `apps/web/src/lib/calls.test.ts`: temporizador, diferencia de participantes (entradas, salidas y avisos), tope, aviso de otra llamada y mensajes de error de micrófono/cámara/pantalla.
 - `pnpm typecheck`: tipos en todo el monorepo.
 - `pnpm build`: compilación de shared, acp, demo-agent, servidor y cliente.
 - `pnpm perf` y `pnpm perf:agents`: medición de latencias del servidor (incluidos foros, notas, listas, programados y recordatorios) y de agentes por ACP.

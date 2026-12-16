@@ -13,6 +13,7 @@ import {
   MessageCircle,
   MoreHorizontal,
   Pencil,
+  PhoneCall,
   Pin,
   PinOff,
   Reply,
@@ -49,6 +50,7 @@ interface MessageItemProps {
   inThread?: boolean
   hidePin?: boolean
   highlight?: boolean
+  inCall?: boolean
   onReact: (messageId: string, emoji: string) => void
   onOpenThread?: (messageId: string) => void
   onEdit: (messageId: string, content: string) => Promise<boolean>
@@ -112,6 +114,7 @@ export const MessageItem = memo(function MessageItem({
   inThread = false,
   hidePin = false,
   highlight = false,
+  inCall = false,
   onReact,
   onOpenThread,
   onEdit,
@@ -350,6 +353,12 @@ export const MessageItem = memo(function MessageItem({
         {!grouped && (
           <header className="msg-head">
             <strong className="msg-author">{message.author.name}</strong>
+            {inCall && !deleted && (
+              <span className="msg-flag is-call" title="En llamada">
+                <PhoneCall size={11} aria-hidden="true" />
+                En llamada
+              </span>
+            )}
             {message.author.isAgent && (
               <span className="msg-flag is-agent" title="Agente de Nexo">
                 <Bot size={11} aria-hidden="true" />
