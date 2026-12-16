@@ -125,7 +125,11 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): void {
     const input = parseBody(loginSchema, request.body)
     const email = input.email.toLowerCase()
     const userRow = get<UserRow>(db, 'SELECT * FROM users WHERE email = ?', email)
-    if (!userRow || !verifyPassword(input.password, userRow.password_hash)) {
+    if (
+      !userRow ||
+      userRow.is_agent === 1 ||
+      !verifyPassword(input.password, userRow.password_hash)
+    ) {
       throw new HttpError(401, 'Correo o contraseña incorrectos.')
     }
     clearExpiredSessions(db)

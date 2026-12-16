@@ -1,8 +1,13 @@
 import type {
   ActivityResponse,
+  AgentApproval,
+  AgentCredentialsResponse,
+  AgentSummary,
+  AgentsOverviewResponse,
   Attachment,
   AuthResponse,
   BootstrapResponse,
+  ChannelApprovalsResponse,
   ChannelMessagesResponse,
   ChannelSummary,
   InviteInfo,
@@ -161,6 +166,42 @@ export const api = {
     request<SavedMessagesResponse>(`/workspaces/${workspaceId}/saved`),
   activity: (workspaceId: string) =>
     request<ActivityResponse>(`/workspaces/${workspaceId}/activity`),
+
+  createAgent: (
+    workspaceId: string,
+    input: { name: string; title?: string; description?: string; channelIds?: string[] },
+  ) =>
+    request<AgentCredentialsResponse>(`/workspaces/${workspaceId}/agents`, {
+      method: 'POST',
+      body: input,
+    }),
+  updateAgent: (
+    workspaceId: string,
+    agentId: string,
+    input: { name?: string; title?: string; description?: string; channelIds?: string[] },
+  ) =>
+    request<{ agent: AgentSummary }>(
+      `/workspaces/${workspaceId}/agents/${encodeURIComponent(agentId)}`,
+      { method: 'PATCH', body: input },
+    ),
+  rotateAgentToken: (workspaceId: string, agentId: string) =>
+    request<AgentCredentialsResponse>(
+      `/workspaces/${workspaceId}/agents/${encodeURIComponent(agentId)}/token`,
+      { method: 'POST' },
+    ),
+  agentsOverview: (workspaceId: string) =>
+    request<AgentsOverviewResponse>(`/workspaces/${workspaceId}/agents/activity`),
+  channelApprovals: (channelId: string) =>
+    request<ChannelApprovalsResponse>(`/channels/${channelId}/approvals`),
+  decideApproval: (approvalId: string, optionId: string) =>
+    request<{ approval: AgentApproval }>(`/approvals/${encodeURIComponent(approvalId)}/decide`, {
+      method: 'POST',
+      body: { optionId },
+    }),
+  cancelAgentTurn: (turnId: string) =>
+    request<{ ok: true }>(`/agent-turns/${encodeURIComponent(turnId)}/cancel`, {
+      method: 'POST',
+    }),
   markRead: (channelId: string, seq: number) =>
     request<{ lastReadSeq: number }>(`/channels/${channelId}/read`, {
       method: 'POST',

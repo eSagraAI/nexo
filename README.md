@@ -28,13 +28,16 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 - Compositor con barra de formato, autocompletado de menciones con `@` y atajos (`Ctrl/Cmd+B`, `I`, `E`).
 - Notificaciones del escritorio: nativas en la app de Windows y con la API del navegador si concedes permiso.
 - App de escritorio para Windows con Tauri 2: ventana propia, icono, menú, bandeja del sistema, instancia única y notificaciones nativas.
+- Agentes ACP como miembros: se crean desde la interfaz, tienen usuario, avatar, perfil y chip «Agente», se unen a canales o DM con permisos por canal, reciben el historial reciente y responden en streaming con «escribiendo…» y el texto creciendo.
+- Puente ACP por WebSocket (`/acp`) en el servidor y paquete `@nexo/acp` para conectar agentes locales por stdio desde otro proceso u otra máquina, con adaptadores listos para Claude Code, Codex y un agente de demostración local gratuito.
+- Herramientas y control de agentes: llamadas visibles en el canal, aprobaciones humanas con botones cuando el agente pide permiso, botón **Detener turno**, panel **Agentes** con presencia, aprobaciones y auditoría, y rotación de tokens.
 - Interfaz adaptable: en móvil la conversación ocupa el ancho, la navegación es un cajón lateral y los paneles se abren a pantalla completa.
 - Listas largas con pintado diferido (`content-visibility`), paneles pesados con carga perezosa y componentes de mensaje memoizados.
 - Diseño propio con Manrope y Newsreader, sin recursos de Slack.
 
 ## Lo que todavía no está
 
-Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: Huddles y vídeo, Clips, Canvas, Listas, workflows, agentes y MCP, SSO/SCIM, auditoría y retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
+Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: Huddles y vídeo, Clips, Canvas, Listas, workflows, SDK y MCP para agentes, presupuesto y modo de prueba de agentes, SSO/SCIM, auditoría general y retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
 
 ## Empezar
 
@@ -123,18 +126,46 @@ Comprueba en una terminal nueva que responden `cargo --version` y `rustc --versi
 
 El instalador NSIS no está firmado: Windows SmartScreen avisará al ejecutarlo. Para distribuirlo sin avisos hace falta un certificado de firma de código. El icono se regenera desde `apps/desktop/src-tauri/icons/icon.svg` con `pnpm --filter @nexo/desktop icon`.
 
+## Agentes ACP (Claude Code, Codex y demo local)
+
+Un agente es un miembro más del espacio: tiene usuario propio, avatar, perfil, chip «Agente» y permisos por canal. Habla con Nexo mediante ACP (Agent Client Protocol) a través de un puente WebSocket. Los administradores lo crean en el panel **Agentes** (barra lateral o paleta `Ctrl/Cmd + K`); el token `nexo_ag_…` se muestra una sola vez.
+
+### Probarlo en local con el agente de demostración
+
+1. Compila y arranca Nexo: `pnpm build && pnpm start` (o `pnpm dev`).
+2. Abre **Agentes → Nuevo agente**, elige un canal (por ejemplo `#general`) y copia el comando que aparece.
+3. En otra terminal, con Nexo arrancado:
+
+   ```bash
+   pnpm agent:demo -- --token nexo_ag_...
+   ```
+
+4. En `#general` escribe `@Demo resumen del canal`, `@Demo guarda una nota: probar aprobaciones`, `@Demo cuenta hasta 60` o abre un DM con **Demo** y escribe `ayuda`.
+
+El agente demo funciona sin red y sin servicios de pago. Para Claude Code y Codex:
+
+```bash
+pnpm agent:claude -- --token nexo_ag_...
+pnpm agent:codex -- --token nexo_ag_...
+```
+
+Usan los adaptadores ACP `@agentclientprotocol/claude-agent-acp` y `@agentclientprotocol/codex-acp` vía `npx`. Necesitan Node/npx, conexión a Internet la primera vez y tu cuenta o sesión de Claude Code o Codex; no son necesarios para probar Nexo. Con `pnpm agent:bridge -- --token … -- <comando> --stdio` conectas cualquier otro agente ACP.
+
+La referencia completa (protocolo, API, permisos, aprobaciones, auditoría, variables y límites) está en [docs/AGENTS.md](docs/AGENTS.md).
+
 ## Stack
 
-| Capa        | Tecnología                                  |
-| ----------- | ------------------------------------------- |
-| Monorepo    | pnpm workspaces, TypeScript 7               |
-| Servidor    | Node.js 24, Fastify 5, Zod 4, `node:sqlite` |
-| Tiempo real | WebSocket con `@fastify/websocket`          |
-| Cliente     | React 19, Vite 8, CSS propio                |
-| Escritorio  | Tauri 2 (Rust, WebView2)                    |
-| Pruebas     | Vitest 5                                    |
-| Calidad     | Biome 2, `tsc --noEmit`                     |
-| CI          | GitHub Actions                              |
+| Capa        | Tecnología                                           |
+| ----------- | ---------------------------------------------------- |
+| Monorepo    | pnpm workspaces, TypeScript 7                        |
+| Servidor    | Node.js 24, Fastify 5, Zod 4, `node:sqlite`          |
+| Tiempo real | WebSocket con `@fastify/websocket`                   |
+| Agentes     | ACP v1 (JSON-RPC), puente WebSocket ↔ stdio con `ws` |
+| Cliente     | React 19, Vite 8, CSS propio                         |
+| Escritorio  | Tauri 2 (Rust, WebView2)                             |
+| Pruebas     | Vitest 5                                             |
+| Calidad     | Biome 2, `tsc --noEmit`                              |
+| CI          | GitHub Actions                                       |
 
 No hay Postgres, Valkey, S3, OpenSearch ni Docker en esta etapa. La decisión está documentada en [ADR 0001](docs/DECISIONS/0001-local-first-sqlite.md).
 
@@ -142,51 +173,59 @@ No hay Postgres, Valkey, S3, OpenSearch ni Docker en esta etapa. La decisión es
 
 ```text
 apps/
-  server/        API HTTP, WebSocket, SQLite, archivos
+  server/        API HTTP, WebSocket, SQLite, archivos, agentes
   web/           Cliente React, estilos y componentes
   desktop/       App de Windows con Tauri 2 (Rust)
+  demo-agent/    Agente ACP de demostración local por stdio
 packages/
   shared/        Tipos, constantes y eventos compartidos
-docs/            Plan, paridad, arquitectura y decisiones
+  acp/           Cliente y agente ACP, puente WebSocket ↔ stdio
+docs/            Plan, paridad, arquitectura, agentes y decisiones
 ```
 
 ## Scripts
 
-| Comando              | Qué hace                                                         |
-| -------------------- | ---------------------------------------------------------------- |
-| `pnpm dev`           | Compila `shared` y arranca servidor y cliente en modo desarrollo |
-| `pnpm build`         | Compila `shared`, servidor y cliente                             |
-| `pnpm start`         | Sirve la versión compilada en `127.0.0.1:4000`                   |
-| `pnpm test`          | Pruebas del servidor y del cliente                               |
-| `pnpm typecheck`     | Comprueba tipos en todo el monorepo                              |
-| `pnpm lint`          | Biome sobre el repositorio                                       |
-| `pnpm format`        | Aplica formato y arreglos seguros de Biome                       |
-| `pnpm bundle:check`  | Falla si el bundle web supera el presupuesto de peso             |
-| `pnpm perf`          | Mide latencias del servidor compilado con una base temporal      |
-| `pnpm desktop:dev`   | Abre la app de escritorio en modo desarrollo                     |
-| `pnpm desktop:build` | Compila la web y genera el ejecutable y el instalador de Windows |
-| `pnpm desktop:app`   | Genera solo el ejecutable de Windows, sin instalador             |
-| `pnpm check`         | Lint, tipos, pruebas, build, presupuesto de bundle y medición    |
+| Comando              | Qué hace                                                              |
+| -------------------- | --------------------------------------------------------------------- |
+| `pnpm dev`           | Compila `shared` y arranca servidor y cliente en modo desarrollo      |
+| `pnpm build`         | Compila `shared`, servidor y cliente                                  |
+| `pnpm start`         | Sirve la versión compilada en `127.0.0.1:4000`                        |
+| `pnpm test`          | Pruebas del servidor y del cliente                                    |
+| `pnpm typecheck`     | Comprueba tipos en todo el monorepo                                   |
+| `pnpm lint`          | Biome sobre el repositorio                                            |
+| `pnpm format`        | Aplica formato y arreglos seguros de Biome                            |
+| `pnpm bundle:check`  | Falla si el bundle web supera el presupuesto de peso                  |
+| `pnpm perf`          | Mide latencias del servidor compilado con una base temporal           |
+| `pnpm perf:agents`   | Mide latencias reales de agentes por ACP con el demo local            |
+| `pnpm agent:demo`    | Conecta el agente de demostración local al puente ACP                 |
+| `pnpm agent:claude`  | Conecta Claude Code por ACP (requiere tu cuenta o sesión)             |
+| `pnpm agent:codex`   | Conecta Codex por ACP (requiere tu cuenta o sesión)                   |
+| `pnpm agent:bridge`  | Puente ACP genérico: `-- -- <comando> --stdio`                        |
+| `pnpm desktop:dev`   | Abre la app de escritorio en modo desarrollo                          |
+| `pnpm desktop:build` | Compila la web y genera el ejecutable y el instalador de Windows      |
+| `pnpm desktop:app`   | Genera solo el ejecutable de Windows, sin instalador                  |
+| `pnpm check`         | Lint, tipos, pruebas, build, bundle y mediciones (servidor y agentes) |
 
 ## Rendimiento y presupuestos
 
-`pnpm check` ejecuta dos comprobaciones automáticas después del build:
+`pnpm check` ejecuta tres comprobaciones automáticas después del build:
 
 - **Presupuesto del bundle** (`scripts/check-bundle.mjs`): falla si el JavaScript o el CSS comprimidos con gzip superan su límite.
 - **Objetivos locales** (`scripts/perf-check.mjs`): arranca el servidor compilado con una base SQLite temporal, ejecuta un flujo real y falla si el p95 supera el objetivo indicado.
+- **Objetivos de agentes** (`scripts/agent-check.mjs`): arranca el servidor compilado con una base temporal, lanza el puente ACP real con el agente de demostración y falla si el p95 de streaming, aprobación o cancelación supera su objetivo, o si falla la auditoría.
 
 Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local, base temporal). Cada ejecución varía unas décimas de milisegundo:
 
 | Medida                                   | Resultado                           | Presupuesto |
 | ---------------------------------------- | ----------------------------------- | ----------- |
-| Bundle JS (gzip)                         | 112,59 KB (sin comprimir 377,70 KB) | 135 KB      |
-| Bundle CSS (gzip)                        | 22,53 KB (sin comprimir 108,79 KB)  | 26 KB       |
-| JS + CSS (gzip)                          | 135,11 KB                           | 161 KB      |
-| Acuse del servidor al enviar (p95, n=40) | 1,27 ms                             | < 200 ms    |
-| Carga de mensajes del canal (p95, n=20)  | 3,70 ms                             | < 150 ms    |
-| Búsqueda local (p95, n=10)               | 11,61 ms                            | < 300 ms    |
-| Bandeja de actividad (p95, n=10)         | 2,03 ms                             | < 300 ms    |
-| Carga inicial o bootstrap (p95, n=10)    | 2,05 ms                             | < 2 s       |
+| Bundle JS (gzip)                         | 118,73 KB (sin comprimir 400,17 KB) | 135 KB      |
+| Bundle CSS (gzip)                        | 23,68 KB (sin comprimir 115,17 KB)  | 26 KB       |
+| JS + CSS (gzip)                          | 142,41 KB                           | 161 KB      |
+| Acuse del servidor al enviar (p95, n=40) | 1,23 ms                             | < 200 ms    |
+| Carga de mensajes del canal (p95, n=20)  | 4,01 ms                             | < 150 ms    |
+| Búsqueda local (p95, n=10)               | 4,46 ms                             | < 300 ms    |
+| Bandeja de actividad (p95, n=10)         | 2,09 ms                             | < 300 ms    |
+| Carga inicial o bootstrap (p95, n=10)    | 2,06 ms                             | < 2 s       |
 
 Medidas de interfaz en Chromium local con `window.__nexoPerf.summary()` (escritorio 1360×860, build de producción y pocos mensajes):
 
@@ -204,19 +243,35 @@ App de escritorio medida en Windows con el servidor local en marcha (pantalla de
 | Memoria privada de `nexo-desktop` y sus procesos WebView2 (suma) | 205,2 MB        | < 400 MB    |
 | Ejecutable sin instalador / instalador NSIS                      | 5,6 MB / 2,2 MB | —           |
 
-Son mediciones locales con pocos datos; no equivalen a las metas de 10.000 usuarios concurrentes de la fase 9. Para repetirlas: `pnpm build && pnpm perf` para el servidor, y en la app abierta ejecuta `window.__nexoPerf.summary()` en la consola del navegador.
+Agentes ACP medidos con el servidor compilado, el puente WebSocket real y el agente de demostración por stdio en loopback (`pnpm perf:agents`):
+
+| Medida                                            | Resultado   | Presupuesto |
+| ------------------------------------------------- | ----------- | ----------- |
+| Acuse HTTP del mensaje (p95, n=10)                | 3,41 ms     | < 200 ms    |
+| Envío → «escribiendo…» (p95, n=4)                 | 3,51 ms     | < 300 ms    |
+| Envío → primer texto en streaming (p95, n=4)      | 172,52 ms   | < 300 ms    |
+| Envío → respuesta completa del resumen (p95, n=4) | 1.020,44 ms | < 3 s       |
+| Envío → solicitud de aprobación (p95, n=3)        | 3,97 ms     | < 300 ms    |
+| Decisión humana → siguiente texto (p95, n=3)      | 5,12 ms     | < 500 ms    |
+| Detener turno → turno cancelado (p95, n=3)        | 1,80 ms     | < 600 ms    |
+| Conexión del agente (puente + ACP, una muestra)   | 127 ms      | —           |
+
+La latencia del primer texto incluye la pausa intencionada del agente demo para simular que «piensa»; no incluye modelos externos como Claude o Codex. Son mediciones locales con pocos datos; no equivalen a las metas de 10.000 usuarios concurrentes de la fase 9. Para repetirlas: `pnpm build && pnpm perf` para el servidor, `pnpm build && pnpm perf:agents` para agentes, y en la app abierta ejecuta `window.__nexoPerf.summary()` en la consola del navegador.
 
 ## Configuración
 
 Copia `.env.example` a `.env` solo si necesitas cambiar algo. Nexo funciona sin configuración adicional.
 
-| Variable        | Por defecto | Uso                             |
-| --------------- | ----------- | ------------------------------- |
-| `HOST`          | `127.0.0.1` | Interfaz de escucha             |
-| `PORT`          | `4000`      | Puerto del servidor             |
-| `NEXO_DATA_DIR` | `./data`    | Base de datos y archivos        |
-| `COOKIE_SECURE` | `false`     | Ponlo en `true` detrás de HTTPS |
-| `LOG_LEVEL`     | `info`      | Nivel de registro de Fastify    |
+| Variable                     | Por defecto             | Uso                                      |
+| ---------------------------- | ----------------------- | ---------------------------------------- |
+| `HOST`                       | `127.0.0.1`             | Interfaz de escucha                      |
+| `PORT`                       | `4000`                  | Puerto del servidor                      |
+| `NEXO_DATA_DIR`              | `./data`                | Base de datos y archivos                 |
+| `COOKIE_SECURE`              | `false`                 | Ponlo en `true` detrás de HTTPS          |
+| `LOG_LEVEL`                  | `info`                  | Nivel de registro de Fastify             |
+| `NEXO_AGENT_CWD`             | directorio del servidor | Directorio de trabajo para `session/new` |
+| `NEXO_AGENT_CONNECT_WAIT_MS` | `1500`                  | Espera máxima a que conecte un agente    |
+| `NEXO_AGENT_CANCEL_GRACE_MS` | `4000`                  | Margen para confirmar una cancelación    |
 
 ## Seguridad y alcance
 
@@ -233,6 +288,7 @@ Nexo no contiene código, marca, iconos, textos ni recursos de Slack. La compati
 - [Plan de producto y fases](docs/PLAN.md)
 - [Matriz de paridad con Slack](docs/PARITY.md)
 - [Arquitectura](docs/ARCHITECTURE.md)
+- [Agentes ACP](docs/AGENTS.md)
 - [Decisiones de arquitectura](docs/DECISIONS/0001-local-first-sqlite.md)
 - [Hoja de ruta](ROADMAP.md)
 - [Contribuir](CONTRIBUTING.md)

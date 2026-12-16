@@ -145,6 +145,75 @@ const migrations: Migration[] = [
       CREATE INDEX idx_saved_user_created ON saved_messages(user_id, created_at DESC);
     `,
   },
+  {
+    version: 3,
+    sql: `
+      ALTER TABLE users ADD COLUMN is_agent INTEGER NOT NULL DEFAULT 0;
+
+      CREATE TABLE agents (
+        user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        description TEXT NOT NULL DEFAULT '',
+        token_hash TEXT NOT NULL UNIQUE,
+        adapter_name TEXT,
+        adapter_version TEXT,
+        created_by TEXT REFERENCES users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_agents_workspace ON agents(workspace_id);
+
+      CREATE TABLE agent_turns (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+        agent_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        trigger_message_id TEXT,
+        reply_message_id TEXT,
+        parent_id TEXT,
+        status TEXT NOT NULL CHECK (status IN ('running', 'waiting_approval', 'completed', 'cancelled', 'failed')),
+        stop_reason TEXT,
+        error TEXT,
+        created_at TEXT NOT NULL,
+        finished_at TEXT
+      );
+      CREATE INDEX idx_agent_turns_channel ON agent_turns(channel_id, created_at DESC);
+      CREATE INDEX idx_agent_turns_agent ON agent_turns(agent_id, created_at DESC);
+
+      CREATE TABLE agent_approvals (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+        agent_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        turn_id TEXT NOT NULL REFERENCES agent_turns(id) ON DELETE CASCADE,
+        tool_call_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        kind TEXT,
+        input TEXT,
+        options TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled')),
+        selected_option_id TEXT,
+        decided_by TEXT REFERENCES users(id),
+        decided_at TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_agent_approvals_channel ON agent_approvals(channel_id, status, created_at);
+      CREATE INDEX idx_agent_approvals_turn ON agent_approvals(turn_id);
+
+      CREATE TABLE agent_audit (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        channel_id TEXT REFERENCES channels(id) ON DELETE SET NULL,
+        agent_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        turn_id TEXT,
+        type TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        data TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_agent_audit_workspace ON agent_audit(workspace_id, created_at DESC);
+    `,
+  },
 ]
 
 export function openDatabase(dbPath: string): Db {

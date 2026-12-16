@@ -1,4 +1,11 @@
-import type { BootstrapResponse, ChannelSummary, Message, User, UserSummary } from '@nexo/shared'
+import type {
+  AgentApproval,
+  BootstrapResponse,
+  ChannelSummary,
+  Message,
+  User,
+  UserSummary,
+} from '@nexo/shared'
 import {
   ChevronUp,
   Hash,
@@ -14,6 +21,7 @@ import {
 import { useEffect, useMemo, useRef } from 'react'
 import { cn } from '../lib/format'
 import { formatDayLabel, formatFullDate, isSameDay } from '../lib/time'
+import { AgentStream, type AgentStreamState } from './AgentStream'
 import { Avatar } from './Avatar'
 import { Composer } from './Composer'
 import { MessageItem } from './MessageItem'
@@ -28,6 +36,10 @@ interface ChatViewProps {
   loadingOlder: boolean
   onlineIds: Set<string>
   typingUsers: UserSummary[]
+  agentTurns: AgentStreamState[]
+  approvals: AgentApproval[]
+  onDecideApproval: (approvalId: string, optionId: string) => Promise<void>
+  onCancelTurn: (turnId: string) => Promise<void>
   highlightMessageId: string | null
   unreadMarkerSeq: number | null
   isFavorite: boolean
@@ -59,6 +71,10 @@ export function ChatView({
   loadingOlder,
   onlineIds,
   typingUsers,
+  agentTurns,
+  approvals,
+  onDecideApproval,
+  onCancelTurn,
   highlightMessageId,
   unreadMarkerSeq,
   isFavorite,
@@ -81,6 +97,7 @@ export function ChatView({
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const lastChannelRef = useRef<string | null>(null)
+  const streamKeyRef = useRef('')
   const prevCountRef = useRef(0)
   const olderRef = useRef({ active: false, height: 0, top: 0 })
 
@@ -90,6 +107,26 @@ export function ChatView({
     ],
     [boot.members],
   )
+  const channelStreams = useMemo(
+    () =>
+      agentTurns
+        .filter((turn) => turn.channelId === channel?.id && turn.parentId === null)
+        .sort((left, right) => left.createdAt.localeCompare(right.createdAt)),
+    [agentTurns, channel?.id],
+  )
+  useEffect(() => {
+    const element = scrollRef.current
+    if (!element) return
+    if (channelStreams.length === 0) {
+      streamKeyRef.current = ''
+      return
+    }
+    const key = channelStreams.map((turn) => turn.id).join(',')
+    const started = key !== streamKeyRef.current
+    streamKeyRef.current = key
+    const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 260
+    if (started || nearBottom) element.scrollTo({ top: element.scrollHeight, behavior: 'instant' })
+  }, [channelStreams])
 
   useEffect(() => {
     const element = scrollRef.current
@@ -113,7 +150,7 @@ export function ChatView({
     if (channelChanged) {
       lastChannelRef.current = channel?.id ?? null
       prevCountRef.current = messages.length
-      element.scrollTop = element.scrollHeight
+      element.scrollTo({ top: element.scrollHeight, behavior: 'instant' })
       return
     }
     if (loadingOlder || olderRef.current.active) {
@@ -132,7 +169,9 @@ export function ChatView({
       const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 240
       const latest = messages[messages.length - 1]
       const isOwn = latest?.author.id === me.id
-      if (nearBottom || isOwn) {
+      if (prevCountRef.current === 0) {
+        element.scrollTo({ top: element.scrollHeight, behavior: 'instant' })
+      } else if (nearBottom || isOwn) {
         element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' })
       }
     } else if (messages.length < prevCountRef.current) {
@@ -198,6 +237,7 @@ export function ChatView({
                 name={channel.dmUser?.name ?? channel.name}
                 color={channel.dmUser?.avatarColor}
                 size={44}
+                agent={channel.dmUser?.isAgent}
               />
             ) : channel.kind === 'private' ? (
               <Lock size={22} aria-hidden="true" />
@@ -295,6 +335,20 @@ export function ChatView({
       )
     })
 
+    for (const turn of channelStreams) {
+      nodes.push(
+        <AgentStream
+          key={`stream-${turn.id}`}
+          turn={turn}
+          member={boot.members.find((member) => member.id === turn.agentId)}
+          approvals={approvals.filter((approval) => approval.turnId === turn.id)}
+          mentionNames={mentionNames}
+          onDecideApproval={onDecideApproval}
+          onCancelTurn={onCancelTurn}
+        />,
+      )
+    }
+
     return nodes
   }
 
@@ -316,6 +370,7 @@ export function ChatView({
               color={channel.dmUser?.avatarColor}
               size={32}
               presence={channel.dmUserId ? (dmOnline ? 'online' : 'offline') : null}
+              agent={channel.dmUser?.isAgent}
             />
           ) : (
             <span className="chat-head-hash" aria-hidden="true">
@@ -385,7 +440,13 @@ export function ChatView({
             {previewMembers.length > 0 ? (
               <span className="head-avatar-stack" aria-hidden="true">
                 {previewMembers.map((member) => (
-                  <Avatar key={member.id} name={member.name} color={member.avatarColor} size={22} />
+                  <Avatar
+                    key={member.id}
+                    name={member.name}
+                    color={member.avatarColor}
+                    size={22}
+                    agent={member.isAgent}
+                  />
                 ))}
               </span>
             ) : (
@@ -429,7 +490,7 @@ export function ChatView({
                 </div>
               ))}
             </div>
-          ) : messages.length === 0 ? (
+          ) : messages.length === 0 && channelStreams.length === 0 ? (
             <div className="channel-blank">
               <span className={cn('channel-intro-icon channel-intro-icon-large', isDm && 'is-dm')}>
                 {isDm ? (
@@ -437,6 +498,7 @@ export function ChatView({
                     name={channel.dmUser?.name ?? channel.name}
                     color={channel.dmUser?.avatarColor}
                     size={48}
+                    agent={channel.dmUser?.isAgent}
                   />
                 ) : channel.kind === 'private' ? (
                   <Lock size={26} aria-hidden="true" />

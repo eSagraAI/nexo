@@ -88,13 +88,22 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 
 ## Fase 7 — Agentes, SDK y MCP
 
-- [ ] Identidad de agente y tokens de alcance mínimo.
-- [ ] API REST y eventos versionados.
+**Estado: parcial, con agentes ACP funcionando de extremo a extremo en local.**
+
+- [x] Protocolo ACP v1 por WebSocket (`/acp`) y puente a agentes locales por stdio (`packages/acp`).
+- [x] Agentes como miembros: identidad, perfil, avatar, canales o DM, historial reciente, streaming con «escribiendo…» y permisos por canal.
+- [x] Tokens de agente con alcance por espacio y canales, guardados como hash y con rotación; gestión solo para administradores.
+- [x] Herramientas propias del agente visibles en el canal y aprobaciones humanas (`session/request_permission`) con tarjeta en el canal y bandeja en el panel Agentes.
+- [x] Cancelación de turnos desde la interfaz, con texto parcial guardado y auditoría.
+- [x] Auditoría de agentes (`agent_audit`): altas, tokens, conexiones, turnos, herramientas y aprobaciones.
+- [x] Adaptadores preconfigurados para Claude Code y Codex por ACP, más un agente de demostración local gratuito.
+- [x] Pruebas del puente y del flujo de agente, y medición de latencias (`pnpm perf:agents`).
+- [ ] API REST versionada con OpenAPI (ya hay REST de agentes y eventos `agent.*` internos).
 - [ ] SDK TypeScript y Python.
 - [ ] Servidor MCP y cliente MCP.
-- [ ] Aprobaciones humanas, modo de prueba, presupuesto y auditoría.
-- [ ] Defensa ante instrucciones maliciosas en contenido.
-- [ ] Entrega a una persona y trazas de cada acción.
+- [ ] Modo de prueba, presupuesto y límite de gasto.
+- [ ] Defensa ante instrucciones maliciosas en contenido y entrega a una persona.
+- [ ] Trazas de cada acción y permisos granulares por herramienta.
 
 ## Fase 8 — Empresa y federación
 
@@ -132,5 +141,6 @@ Las metas se medirán en CI y en pruebas de carga antes de una 1.0:
 - **Escala de SQLite.** Suficiente para un equipo pequeño; el camino a Postgres está documentado, pero no implementado.
 - **Búsqueda.** `LIKE` es simple y predecible; un índice dedicado llegará con la fase 3.
 - **Tiempo real.** Un solo proceso con hub en memoria; no hay puente entre réplicas todavía.
-- **Seguridad.** Faltan verificación de correo, recuperación de contraseña, auditoría y límites distribuidos.
+- **Seguridad.** Faltan verificación de correo, recuperación de contraseña, auditoría general del espacio y límites distribuidos. Los agentes ya tienen auditoría propia, aprobaciones humanas y permisos por canal, pero no presupuesto, modo de prueba ni defensa completa ante inyección de instrucciones.
+- **Agentes.** El puente y el flujo ACP funcionan y están medidos en loopback; la calidad y la latencia con Claude Code o Codex dependen de sus adaptadores y de sus modelos externos, que no se incluyen en el repositorio.
 - **Clientes nativos.** La app de escritorio de Windows (Tauri 2) se compila y funciona; la app móvil con Expo y las compilaciones firmadas para distribuir quedan pendientes.

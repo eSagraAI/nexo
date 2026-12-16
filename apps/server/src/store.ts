@@ -32,6 +32,7 @@ export interface UserRow {
   status_text: string
   avatar_color: string
   password_hash: string
+  is_agent: number
   created_at: string
 }
 
@@ -97,6 +98,7 @@ export function toUser(row: UserRow): User {
     statusEmoji: row.status_emoji,
     statusText: row.status_text,
     avatarColor: row.avatar_color,
+    isAgent: row.is_agent === 1,
     createdAt: row.created_at,
   }
 }
@@ -109,6 +111,7 @@ export function toUserSummary(row: UserRow): UserSummary {
     statusEmoji: row.status_emoji,
     statusText: row.status_text,
     avatarColor: row.avatar_color,
+    isAgent: row.is_agent === 1,
   }
 }
 
@@ -405,12 +408,34 @@ export function listBootstrap(
      ORDER BY CASE wm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, lower(u.name)`,
     workspace.id,
   )
-  const members: WorkspaceMember[] = memberRows.map((row) => ({
-    ...toUserSummary(row),
-    email: row.email,
-    role: row.member_role,
-    joinedAt: row.joined_at,
-  }))
+  const agentProfiles = new Map(
+    all<{
+      user_id: string
+      description: string
+      adapter_name: string | null
+      adapter_version: string | null
+    }>(
+      db,
+      'SELECT user_id, description, adapter_name, adapter_version FROM agents WHERE workspace_id = ?',
+      workspace.id,
+    ).map((agent) => [agent.user_id, agent]),
+  )
+  const members: WorkspaceMember[] = memberRows.map((row) => {
+    const profile = agentProfiles.get(row.id)
+    return {
+      ...toUserSummary(row),
+      email: row.email,
+      role: row.member_role,
+      joinedAt: row.joined_at,
+      agent: profile
+        ? {
+            description: profile.description,
+            adapterName: profile.adapter_name,
+            adapterVersion: profile.adapter_version,
+          }
+        : null,
+    }
+  })
   const memberIds = new Set(members.map((member) => member.id))
 
   return {

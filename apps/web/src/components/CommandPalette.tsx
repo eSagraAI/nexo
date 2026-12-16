@@ -2,6 +2,7 @@ import type { BootstrapResponse, User } from '@nexo/shared'
 import {
   Bell,
   Bookmark,
+  Bot,
   Compass,
   Hash,
   Keyboard,
@@ -35,6 +36,8 @@ export interface PaletteActions {
   onOpenMembers: () => void
   onOpenActivity: () => void
   onOpenSaved: () => void
+  onOpenAgents: () => void
+  onCreateAgent: () => void
   onOpenPinned: () => void
   onOpenShortcuts: () => void
   onToggleNotifications: () => void
@@ -58,6 +61,7 @@ interface CommandPaletteProps {
   theme: 'light' | 'dark'
   density: 'comfortable' | 'compact'
   notificationsEnabled: boolean
+  canManageAgents: boolean
   actions: PaletteActions
   onClose: () => void
 }
@@ -68,6 +72,7 @@ export function CommandPalette({
   theme,
   density,
   notificationsEnabled,
+  canManageAgents,
   actions,
   onClose,
 }: CommandPaletteProps) {
@@ -125,6 +130,28 @@ export function CommandPalette({
         keywords: 'nuevo canal crear',
         run: actions.onCreateChannel,
       },
+      {
+        id: 'action-agents',
+        section: 'Acciones',
+        label: 'Abrir el panel de agentes',
+        hint: 'Estado, aprobaciones y auditoría',
+        icon: <Bot size={17} />,
+        keywords: 'agentes ia bots aprobaciones auditoria acp',
+        run: actions.onOpenAgents,
+      },
+      ...(canManageAgents
+        ? [
+            {
+              id: 'action-create-agent',
+              section: 'Acciones',
+              label: 'Crear un agente',
+              hint: 'Conectar un agente por ACP',
+              icon: <Plus size={17} />,
+              keywords: 'crear agente ia bot conectar acp token',
+              run: actions.onCreateAgent,
+            },
+          ]
+        : []),
       {
         id: 'action-activity',
         section: 'Acciones',
@@ -247,7 +274,7 @@ export function CommandPalette({
       },
     )
     return items
-  }, [boot, me, theme, density, notificationsEnabled, actions])
+  }, [boot, me, theme, density, notificationsEnabled, canManageAgents, actions])
 
   const trimmed = query.trim()
   const items = useMemo<PaletteItem[]>(() => {

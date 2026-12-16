@@ -2,7 +2,7 @@
 
 ## 1. Vista general
 
-Nexo es un monorepo TypeScript con tres paquetes:
+Nexo es un monorepo TypeScript con cuatro aplicaciones (`server`, `web`, `desktop`, `demo-agent`) y dos paquetes (`shared`, `acp`):
 
 ```text
 apps/web ───────────────┐
@@ -10,10 +10,12 @@ apps/web ───────────────┐
                         ▼
 apps/server ─────── Fastify + node:sqlite
   API, estáticos, WS    │
-                        ├── data/nexo.db
+  WS /acp (agentes)     ├── data/nexo.db
                         └── data/uploads/
 packages/shared
   tipos, constantes, eventos
+
+apps/demo-agent ──stdio──► packages/acp (puente) ──WS /acp──► apps/server
 ```
 
 En esta etapa el servidor sirve el cliente compilado y la API desde el mismo origen. En desarrollo, Vite escucha en `127.0.0.1:5173` y hace proxy de `/api` y `/ws` a `127.0.0.1:4000`.
@@ -31,6 +33,21 @@ Contratos que comparten servidor y cliente:
 
 No contiene lógica de base de datos ni de React.
 
+### `packages/acp`
+
+Implementación propia de ACP v1 (JSON-RPC 2.0) y puente al servidor:
+
+- `types.ts`: mensajes, bloques de contenido, actualizaciones de sesión y permisos de ACP.
+- `peer.ts`: `AcpPeer` (peticiones, respuestas y notificaciones), errores y `LineFramer`.
+- `client.ts`: `AcpClient`, lado cliente ACP que usa el servidor para hablar con un agente.
+- `agent.ts`: `AcpAgent`, lado agente reutilizable con sesiones, streaming, herramientas y `session/request_permission`.
+- `stdio.ts`: transporte por `stdin`/`stdout`.
+- `bridge.ts` y `bridge-cli.ts`: puente WebSocket ↔ stdio, presets (`demo`, `claude`, `codex`) y CLI `nexo-acp-bridge`.
+
+### `apps/demo-agent`
+
+Agente ACP de demostración local, determinista y sin red. Interpreta el prompt de Nexo y responde con texto en streaming; expone una herramienta segura (`resumen_canal`) y una sensible (`guardar_nota`) que pide permiso y escribe `nexo-demo-notas.md`.
+
 ### `apps/server`
 
 - `config.ts`: variables de entorno y rutas de datos.
@@ -39,15 +56,16 @@ No contiene lógica de base de datos ni de React.
 - `store.ts`: consultas, serialización, no leídos, hilos, búsqueda y bootstrap.
 - `workspace-service.ts`: creación de espacios, canales y DMs.
 - `realtime.ts`: hub de WebSocket, presencia y escritura.
-- `routes/*`: auth, espacios, canales, mensajes, archivos y búsqueda.
-- `app.ts`: plugins, cabeceras, límites, estáticos y manejo de errores.
+- `routes/*`: auth, espacios, canales, mensajes, archivos, búsqueda y agentes.
+- `agents/*`: tokens de agente, repositorio SQLite, contexto/prompt e `AgentManager` (turnos, cola, aprobaciones y auditoría).
+- `app.ts`: plugins, cabeceras, límites, estáticos, ruta WebSocket `/acp` y manejo de errores.
 - `index.ts`: arranque y cierre ordenado.
 
 ### `apps/web`
 
 - `App.tsx`: estado global, bootstrap, caché por canal, envío optimista, WebSocket y modales.
 - `hooks/useRealtime.ts`: conexión, reconexión y eventos.
-- `components/*`: rail, sidebar, chat, mensajes, compositor, paneles, modales y paleta.
+- `components/*`: rail, sidebar, chat, mensajes, compositor, paneles, modales, paleta y componentes de agentes (`AgentStream`, `AgentModal`, `AgentsPanel`).
 - `styles/*`: tokens, base, autenticación, aplicación y overlays.
 - `lib/*`: formato, fechas, texto enriquecido y pruebas.
 
@@ -57,17 +75,21 @@ No hay router: la ruta `/invite/:code` se lee al arrancar y el resto es estado e
 
 SQLite en modo WAL. Las migraciones son secuencias SQL versionadas con `PRAGMA user_version`.
 
-| Tabla               | Propósito                                                                |
-| ------------------- | ------------------------------------------------------------------------ |
-| `users`             | Cuenta, perfil, estado, color y hash de contraseña                       |
-| `sessions`          | Hash del token, usuario y caducidad                                      |
-| `workspaces`        | Espacio, slug, invitación y creador                                      |
-| `workspace_members` | Rol y fecha de entrada                                                   |
-| `channels`          | Canal público, privado o DM; `last_seq`                                  |
-| `channel_members`   | Rol, `last_read_seq` y fecha de entrada                                  |
-| `messages`          | Contenido, autor, `parent_id`, `seq`, `client_msg_id`, edición y borrado |
-| `reactions`         | Emoji por mensaje y usuario                                              |
-| `files`             | Metadatos, nombre, MIME, tamaño y clave local                            |
+| Tabla               | Propósito                                                                 |
+| ------------------- | ------------------------------------------------------------------------- |
+| `users`             | Cuenta, perfil, estado, color, hash de contraseña y `is_agent`            |
+| `sessions`          | Hash del token, usuario y caducidad                                       |
+| `agents`            | Perfil del agente, `token_hash` (SHA-256), adaptador y creador            |
+| `agent_turns`       | Turnos por agente y canal, estado, herramienta activa y mensaje respuesta |
+| `agent_approvals`   | Permisos solicitados, opciones, decisión y quién la tomó                  |
+| `agent_audit`       | Registro append-only de acciones de agentes                               |
+| `workspaces`        | Espacio, slug, invitación y creador                                       |
+| `workspace_members` | Rol y fecha de entrada                                                    |
+| `channels`          | Canal público, privado o DM; `last_seq`                                   |
+| `channel_members`   | Rol, `last_read_seq` y fecha de entrada                                   |
+| `messages`          | Contenido, autor, `parent_id`, `seq`, `client_msg_id`, edición y borrado  |
+| `reactions`         | Emoji por mensaje y usuario                                               |
+| `files`             | Metadatos, nombre, MIME, tamaño y clave local                             |
 
 Decisiones importantes:
 
@@ -86,36 +108,44 @@ Decisiones importantes:
 5. Cada ruta protegida resuelve la sesión y el usuario.
 6. El cierre de sesión borra el registro y limpia la cookie.
 
-No hay verificación de correo, recuperación de contraseña ni tokens de API en esta versión.
+No hay verificación de correo ni recuperación de contraseña. Los agentes no usan cookies: se autentican con un token propio `nexo_ag_…` cuyo SHA-256 se guarda en `agents.token_hash`.
 
 ## 5. API HTTP
 
-| Método   | Ruta                                | Uso                                           |
-| -------- | ----------------------------------- | --------------------------------------------- |
-| `POST`   | `/api/auth/register`                | Crear cuenta, con o sin invitación            |
-| `POST`   | `/api/auth/login`                   | Iniciar sesión                                |
-| `POST`   | `/api/auth/logout`                  | Cerrar sesión                                 |
-| `GET`    | `/api/me`                           | Usuario y espacios                            |
-| `PATCH`  | `/api/me`                           | Perfil y estado                               |
-| `POST`   | `/api/workspaces`                   | Crear espacio                                 |
-| `GET`    | `/api/workspaces/:id/bootstrap`     | Canales, DMs, personas y presencia            |
-| `GET`    | `/api/invites/:code`                | Información pública de la invitación          |
-| `POST`   | `/api/invites/:code/accept`         | Unirse al espacio                             |
-| `POST`   | `/api/workspaces/:id/channels`      | Crear canal                                   |
-| `POST`   | `/api/channels/:id/join`            | Unirse a un canal público                     |
-| `POST`   | `/api/channels/:id/members`         | Añadir miembro                                |
-| `DELETE` | `/api/channels/:id/members/:userId` | Quitar miembro o salir                        |
-| `POST`   | `/api/workspaces/:id/dms`           | Abrir DM 1:1                                  |
-| `POST`   | `/api/channels/:id/messages`        | Enviar mensaje o respuesta                    |
-| `GET`    | `/api/channels/:id/messages`        | Historial (`limit`, `beforeSeq`, `aroundSeq`) |
-| `POST`   | `/api/channels/:id/read`            | Marcar leído hasta `seq`                      |
-| `GET`    | `/api/messages/:id/thread`          | Mensaje raíz y respuestas                     |
-| `PATCH`  | `/api/messages/:id`                 | Editar mensaje propio                         |
-| `DELETE` | `/api/messages/:id`                 | Borrar mensaje                                |
-| `POST`   | `/api/messages/:id/reactions`       | Alternar reacción                             |
-| `POST`   | `/api/workspaces/:id/files`         | Subir archivo                                 |
-| `GET`    | `/api/files/:id/content`            | Descargar o ver archivo                       |
-| `GET`    | `/api/workspaces/:id/search`        | Buscar con filtros                            |
+| Método   | Ruta                                        | Uso                                           |
+| -------- | ------------------------------------------- | --------------------------------------------- |
+| `POST`   | `/api/auth/register`                        | Crear cuenta, con o sin invitación            |
+| `POST`   | `/api/auth/login`                           | Iniciar sesión                                |
+| `POST`   | `/api/auth/logout`                          | Cerrar sesión                                 |
+| `GET`    | `/api/me`                                   | Usuario y espacios                            |
+| `PATCH`  | `/api/me`                                   | Perfil y estado                               |
+| `POST`   | `/api/workspaces`                           | Crear espacio                                 |
+| `GET`    | `/api/workspaces/:id/bootstrap`             | Canales, DMs, personas y presencia            |
+| `GET`    | `/api/invites/:code`                        | Información pública de la invitación          |
+| `POST`   | `/api/invites/:code/accept`                 | Unirse al espacio                             |
+| `POST`   | `/api/workspaces/:id/channels`              | Crear canal                                   |
+| `POST`   | `/api/channels/:id/join`                    | Unirse a un canal público                     |
+| `POST`   | `/api/channels/:id/members`                 | Añadir miembro                                |
+| `DELETE` | `/api/channels/:id/members/:userId`         | Quitar miembro o salir                        |
+| `POST`   | `/api/workspaces/:id/dms`                   | Abrir DM 1:1                                  |
+| `POST`   | `/api/channels/:id/messages`                | Enviar mensaje o respuesta                    |
+| `GET`    | `/api/channels/:id/messages`                | Historial (`limit`, `beforeSeq`, `aroundSeq`) |
+| `POST`   | `/api/channels/:id/read`                    | Marcar leído hasta `seq`                      |
+| `GET`    | `/api/messages/:id/thread`                  | Mensaje raíz y respuestas                     |
+| `PATCH`  | `/api/messages/:id`                         | Editar mensaje propio                         |
+| `DELETE` | `/api/messages/:id`                         | Borrar mensaje                                |
+| `POST`   | `/api/messages/:id/reactions`               | Alternar reacción                             |
+| `POST`   | `/api/workspaces/:id/files`                 | Subir archivo                                 |
+| `GET`    | `/api/files/:id/content`                    | Descargar o ver archivo                       |
+| `GET`    | `/api/workspaces/:id/search`                | Buscar con filtros                            |
+| `POST`   | `/api/workspaces/:id/agents`                | Crear agente y devolver su token (admin)      |
+| `GET`    | `/api/workspaces/:id/agents`                | Listar agentes con presencia                  |
+| `GET`    | `/api/workspaces/:id/agents/activity`       | Agentes, aprobaciones pendientes y auditoría  |
+| `PATCH`  | `/api/workspaces/:id/agents/:agentId`       | Editar perfil o canales del agente (admin)    |
+| `POST`   | `/api/workspaces/:id/agents/:agentId/token` | Rotar token del agente (admin)                |
+| `GET`    | `/api/channels/:id/approvals`               | Aprobaciones pendientes del canal             |
+| `POST`   | `/api/approvals/:id/decide`                 | Decidir una aprobación (miembro del canal)    |
+| `POST`   | `/api/agent-turns/:id/cancel`               | Cancelar un turno en curso                    |
 
 Los errores tienen la forma `{ "error": "...", "code": "..." }`. Los códigos HTTP habituales son 400, 401, 403, 404, 409, 413, 429 y 500.
 
@@ -137,8 +167,32 @@ Eventos del servidor:
 - `typing.started`, `typing.stopped`.
 - `workspace.refresh`: cambió la estructura del espacio.
 - `member.updated`: cambió un perfil.
+- `agents.refresh`: cambió la lista o presencia de agentes.
+- `agent.turn`, `agent.turn.delta`, `agent.turn.finished`: estado, texto en streaming y fin de un turno de agente.
+- `agent.approval`: aprobación nueva o resuelta.
 
 El cliente aplica eventos al canal activo y refresca el bootstrap cuando cambia la estructura. Si se reconecta, vuelve a pedir bootstrap y mensajes.
+
+### Agentes ACP
+
+```text
+agente local (stdio) ◄──► nexo-acp-bridge (WebSocket) ◄──► /acp (AgentManager)
+                                                               │
+  mensaje humano con mención o DM ──► historial (20) + prompt ACP
+                                                               │
+  session/update ──► agent.turn / agent.turn.delta ──► cliente web
+  tool_call ──► auditoría y línea de herramienta
+  session/request_permission ──► agent.approval ──► decisión humana
+  session/cancel ──► fin cancelado con texto parcial guardado
+                                                               │
+  respuesta final ──► mensaje normal del canal o hilo
+```
+
+- El hub mantiene la presencia de agentes conectados como presencia externa.
+- `AgentManager` encola los turnos por agente (FIFO), espera a que conecte (`NEXO_AGENT_CONNECT_WAIT_MS`) y descarta el turno si no aparece.
+- Los permisos pendientes solo los resuelven miembros del canal; al cancelar o desconectarse el agente se responden como `cancelled`.
+- Cada paso relevante (conexión, turno, herramienta, aprobación, cancelación) se escribe en `agent_audit`.
+- El puente admite cualquier agente ACP local tras `--` y trae presets para `demo`, `claude` y `codex`.
 
 ## 7. Envío de un mensaje
 
@@ -180,8 +234,10 @@ La caché permite cambiar de canal sin volver a pedir todo. Al abrir un canal se
 - CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` y `Permissions-Policy`.
 - Límite de cuerpo (1 MB), archivos (10 MB) y peticiones (1.200/minuto por proceso).
 - Validación de entrada con Zod.
+- Tokens de agente `nexo_ag_…` con hash SHA-256, rotación que invalida el anterior y alcance limitado a los canales donde el agente es miembro.
+- Aprobaciones humanas para permisos ACP, decisiones restringidas a miembros del canal y auditoría en `agent_audit`.
 
-Riesgos pendientes: sin CSRF token explícito (se apoya en `SameSite=Lax` y JSON), sin verificación de correo, sin auditoría, sin antivirus y sin cifrado en reposo.
+Riesgos pendientes: sin CSRF token explícito (se apoya en `SameSite=Lax` y JSON), sin verificación de correo, sin auditoría general fuera de agentes, sin antivirus y sin cifrado en reposo. Los agentes no tienen aún presupuesto, modo de prueba ni defensa completa contra instrucciones maliciosas en el historial del canal.
 
 ## 10. Rendimiento
 
@@ -213,9 +269,13 @@ La API y los eventos deben versionarse antes de separar servicios.
 ## 12. Pruebas
 
 - `apps/server/test/api.test.ts`: registro, aislamiento, invitaciones, canales, mensajes, hilos, reacciones, no leídos, búsqueda y archivos.
+- `apps/server/test/agents.test.ts`: identidad y tokens de agentes, permisos por canal, streaming, historial, aprobaciones, cancelación, cola, desconexión y reconexión.
+- `packages/acp/test/*`: peer, cliente y agente en memoria, framing, puente WS↔stdio con un agente fixture, token rechazado y caída del agente.
+- `apps/demo-agent/test/*`: intenciones, extracción de notas y resumen del agente demo.
 - `apps/web/src/lib/format.test.ts`: formato, menciones, texto enriquecido y fechas.
 - `pnpm typecheck`: tipos en todo el monorepo.
-- `pnpm build`: compilación de servidor y cliente.
+- `pnpm build`: compilación de shared, acp, demo-agent, servidor y cliente.
+- `pnpm perf` y `pnpm perf:agents`: medición de latencias del servidor y de agentes por ACP.
 - CI ejecuta `pnpm check` en cada push y pull request.
 
 ## 13. Decisiones relacionadas

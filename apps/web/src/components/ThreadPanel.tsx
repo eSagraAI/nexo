@@ -1,6 +1,7 @@
-import type { BootstrapResponse, ChannelSummary, Message, User } from '@nexo/shared'
+import type { AgentApproval, BootstrapResponse, ChannelSummary, Message, User } from '@nexo/shared'
 import { Hash, LoaderCircle, Lock, MessageCircle, X } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
+import { AgentStream, type AgentStreamState } from './AgentStream'
 import { Composer } from './Composer'
 import { MessageItem } from './MessageItem'
 
@@ -16,6 +17,10 @@ interface ThreadPanelProps {
   me: User
   boot: BootstrapResponse
   highlightMessageId: string | null
+  agentTurns: AgentStreamState[]
+  approvals: AgentApproval[]
+  onDecideApproval: (approvalId: string, optionId: string) => Promise<void>
+  onCancelTurn: (turnId: string) => Promise<void>
   onClose: () => void
   onSend: (content: string, files: File[]) => Promise<boolean>
   onTyping: () => void
@@ -34,6 +39,10 @@ export function ThreadPanel({
   me,
   boot,
   highlightMessageId,
+  agentTurns,
+  approvals,
+  onDecideApproval,
+  onCancelTurn,
   onClose,
   onSend,
   onTyping,
@@ -46,6 +55,7 @@ export function ThreadPanel({
   onToast,
 }: ThreadPanelProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  const streamKeyRef = useRef('')
   const lastChannelRef = useRef<string | null>(null)
   const prevCountRef = useRef(0)
 
@@ -58,6 +68,26 @@ export function ThreadPanel({
 
   const parentId = thread?.parent.id ?? null
   const replyCount = thread?.replies.length ?? 0
+  const threadStreams = useMemo(
+    () =>
+      agentTurns
+        .filter((turn) => Boolean(parentId) && turn.parentId === parentId)
+        .sort((left, right) => left.createdAt.localeCompare(right.createdAt)),
+    [agentTurns, parentId],
+  )
+  useEffect(() => {
+    const element = scrollRef.current
+    if (!element) return
+    if (threadStreams.length === 0) {
+      streamKeyRef.current = ''
+      return
+    }
+    const key = threadStreams.map((turn) => turn.id).join(',')
+    const started = key !== streamKeyRef.current
+    streamKeyRef.current = key
+    const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 220
+    if (started || nearBottom) element.scrollTo({ top: element.scrollHeight, behavior: 'instant' })
+  }, [threadStreams])
 
   useEffect(() => {
     const element = scrollRef.current
@@ -140,12 +170,12 @@ export function ThreadPanel({
               </span>
             </div>
 
-            {thread.loading && replyCount === 0 ? (
+            {thread.loading && replyCount === 0 && threadStreams.length === 0 ? (
               <div className="panel-loading">
                 <LoaderCircle size={18} className="spin" aria-hidden="true" />
                 Cargando la conversación…
               </div>
-            ) : replyCount === 0 ? (
+            ) : replyCount === 0 && threadStreams.length === 0 ? (
               <div className="thread-empty">
                 <span>{channel?.kind === 'private' ? <Lock size={18} /> : <Hash size={18} />}</span>
                 <p>Responde aquí para continuar la conversación sin llenar el canal.</p>
@@ -167,6 +197,17 @@ export function ThreadPanel({
                     onPin={onPin}
                     onSave={onSave}
                     onToast={onToast}
+                  />
+                ))}
+                {threadStreams.map((turn) => (
+                  <AgentStream
+                    key={`stream-${turn.id}`}
+                    turn={turn}
+                    member={boot.members.find((member) => member.id === turn.agentId)}
+                    approvals={approvals.filter((approval) => approval.turnId === turn.id)}
+                    mentionNames={mentionNames}
+                    onDecideApproval={onDecideApproval}
+                    onCancelTurn={onCancelTurn}
                   />
                 ))}
               </div>

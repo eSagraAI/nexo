@@ -7,15 +7,33 @@ import { getChannelMemberIds, getWorkspaceMemberIds, isChannelMember } from './s
 
 export class RealtimeHub {
   private readonly sockets = new Map<string, Set<WebSocket>>()
+  /** Presencia de agentes conectados por el puente ACP (sin socket /ws). */
+  private readonly external = new Set<string>()
 
   constructor(private readonly db: Db) {}
 
   isOnline(userId: string): boolean {
-    return (this.sockets.get(userId)?.size ?? 0) > 0
+    return (this.sockets.get(userId)?.size ?? 0) > 0 || this.external.has(userId)
   }
 
   onlineUserIds(): string[] {
-    return [...this.sockets.entries()].filter(([, set]) => set.size > 0).map(([userId]) => userId)
+    const ids = new Set<string>(this.external)
+    for (const [userId, set] of this.sockets.entries()) {
+      if (set.size > 0) ids.add(userId)
+    }
+    return [...ids]
+  }
+
+  markExternalOnline(userId: string): void {
+    if (this.external.has(userId)) return
+    const wasOnline = this.isOnline(userId)
+    this.external.add(userId)
+    if (!wasOnline) this.broadcastPresence(userId, true)
+  }
+
+  markExternalOffline(userId: string): void {
+    if (!this.external.delete(userId)) return
+    if (!this.isOnline(userId)) this.broadcastPresence(userId, false)
   }
 
   add(userId: string, socket: WebSocket): void {
@@ -34,7 +52,7 @@ export class RealtimeHub {
     if (!set || !set.delete(socket)) return
     if (set.size === 0) {
       this.sockets.delete(userId)
-      this.broadcastPresence(userId, false)
+      if (!this.external.has(userId)) this.broadcastPresence(userId, false)
     }
   }
 
@@ -85,6 +103,7 @@ export class RealtimeHub {
       }
     }
     this.sockets.clear()
+    this.external.clear()
   }
 
   private sendSerialized(socket: WebSocket, serialized: string): void {

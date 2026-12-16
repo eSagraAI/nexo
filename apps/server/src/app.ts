@@ -7,10 +7,12 @@ import fastifyStatic from '@fastify/static'
 import websocket from '@fastify/websocket'
 import { FILE_MAX_BYTES } from '@nexo/shared'
 import Fastify, { type FastifyInstance } from 'fastify'
+import { AgentManager, type AgentManagerOptions, registerAcpRoute } from './agents/manager.js'
 import { type AppConfig, loadConfig } from './config.js'
 import { openDatabase } from './db.js'
 import { HttpError } from './errors.js'
 import { RealtimeHub, registerRealtimeRoute } from './realtime.js'
+import { registerAgentRoutes } from './routes/agents.js'
 import { registerAuthRoutes } from './routes/auth.js'
 import { registerChannelRoutes } from './routes/channels.js'
 import { registerFileRoutes } from './routes/files.js'
@@ -21,6 +23,7 @@ import { registerWorkspaceRoutes } from './routes/workspaces.js'
 export interface BuildAppOptions {
   config?: Partial<AppConfig>
   logger?: boolean
+  agents?: AgentManagerOptions
 }
 
 const CONTENT_SECURITY_POLICY = [
@@ -59,7 +62,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   })
 
   const hub = new RealtimeHub(db)
-  const deps = { db, config, hub }
+  const agents = new AgentManager(db, hub, {
+    ...options.agents,
+    logger: options.agents?.logger ?? {
+      info: (message) => app.log.info(message),
+      warn: (message) => app.log.warn(message),
+      error: (message) => app.log.error(message),
+    },
+  })
+  const deps = { db, config, hub, agents }
 
   app.addHook('onSend', async (request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff')
@@ -78,7 +89,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerMessageRoutes(app, deps)
   registerFileRoutes(app, deps)
   registerSearchRoutes(app, deps)
+  registerAgentRoutes(app, deps)
   registerRealtimeRoute(app, db, hub)
+  registerAcpRoute(app, agents)
 
   const hasWebBuild = fs.existsSync(path.join(config.webDistDir, 'index.html'))
   if (hasWebBuild) {
@@ -94,7 +107,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       hasWebBuild &&
       request.method === 'GET' &&
       !request.url.startsWith('/api') &&
-      !request.url.startsWith('/ws')
+      !request.url.startsWith('/ws') &&
+      !request.url.startsWith('/acp')
     ) {
       return reply.type('text/html; charset=utf-8').sendFile('index.html')
     }
@@ -134,6 +148,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   })
 
   app.addHook('onClose', async () => {
+    agents.close()
     hub.closeAll()
     db.close()
   })

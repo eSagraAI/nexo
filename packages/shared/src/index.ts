@@ -41,6 +41,7 @@ export interface User {
   statusEmoji: string
   statusText: string
   avatarColor: string
+  isAgent: boolean
   createdAt: string
 }
 
@@ -51,6 +52,7 @@ export interface UserSummary {
   statusEmoji: string
   statusText: string
   avatarColor: string
+  isAgent: boolean
 }
 
 export interface WorkspaceSummary {
@@ -64,10 +66,17 @@ export interface WorkspaceSummary {
   hasUnreadMentions: boolean
 }
 
+export interface AgentProfile {
+  description: string
+  adapterName: string | null
+  adapterVersion: string | null
+}
+
 export interface WorkspaceMember extends UserSummary {
   email: string
   role: WorkspaceRole
   joinedAt: string
+  agent: AgentProfile | null
 }
 
 export interface WorkspaceInfo {
@@ -228,6 +237,117 @@ export interface AuthResponse {
   me: MeResponse
 }
 
+export interface AgentSummary {
+  id: string
+  workspaceId: string
+  name: string
+  title: string
+  description: string
+  avatarColor: string
+  adapterName: string | null
+  adapterVersion: string | null
+  createdBy: string | null
+  createdAt: string
+  updatedAt: string
+  online: boolean
+  channelIds: string[]
+  activeTurnId: string | null
+}
+
+export interface AgentCredentialsResponse {
+  agent: AgentSummary
+  /** Se muestra una sola vez; el servidor solo guarda su hash. */
+  token: string
+}
+
+export type AgentTurnStatus = 'running' | 'waiting_approval' | 'completed' | 'cancelled' | 'failed'
+
+export interface AgentTurnTool {
+  toolCallId: string
+  title: string
+  kind: string | null
+  status: string
+}
+
+/** Estado público de un turno mientras está en curso (running o waiting_approval). */
+export interface AgentTurnState {
+  id: string
+  agentId: string
+  channelId: string
+  parentId: string | null
+  status: 'running' | 'waiting_approval'
+  tool: AgentTurnTool | null
+  createdAt: string
+}
+
+export type AgentApprovalStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
+
+export interface AgentApprovalOption {
+  optionId: string
+  name: string
+  kind: string
+}
+
+export interface AgentApproval {
+  id: string
+  workspaceId: string
+  channelId: string
+  agentId: string
+  agentName: string
+  agentAvatarColor: string
+  turnId: string
+  toolCallId: string
+  title: string
+  kind: string | null
+  input: unknown
+  options: AgentApprovalOption[]
+  status: AgentApprovalStatus
+  selectedOptionId: string | null
+  decidedBy: string | null
+  decidedByName: string | null
+  decidedAt: string | null
+  createdAt: string
+}
+
+export type AgentAuditType =
+  | 'agent.created'
+  | 'agent.updated'
+  | 'agent.token_rotated'
+  | 'agent.connected'
+  | 'agent.disconnected'
+  | 'turn.started'
+  | 'turn.completed'
+  | 'turn.cancelled'
+  | 'turn.failed'
+  | 'tool.call'
+  | 'tool.update'
+  | 'approval.requested'
+  | 'approval.decided'
+  | 'approval.cancelled'
+
+export interface AgentAuditEntry {
+  id: string
+  workspaceId: string
+  channelId: string | null
+  agentId: string
+  agentName: string
+  turnId: string | null
+  type: AgentAuditType
+  summary: string
+  data: Record<string, unknown> | null
+  createdAt: string
+}
+
+export interface AgentsOverviewResponse {
+  agents: AgentSummary[]
+  pendingApprovals: AgentApproval[]
+  audit: AgentAuditEntry[]
+}
+
+export interface ChannelApprovalsResponse {
+  approvals: AgentApproval[]
+}
+
 export type ServerRealtimeEvent =
   | { type: 'hello'; onlineUserIds: string[] }
   | { type: 'presence.changed'; userId: string; online: boolean }
@@ -253,6 +373,26 @@ export type ServerRealtimeEvent =
   | { type: 'typing.stopped'; channelId: string; userId: string }
   | { type: 'workspace.refresh' }
   | { type: 'member.updated'; user: UserSummary }
+  | { type: 'agents.refresh' }
+  | { type: 'agent.turn'; turn: AgentTurnState }
+  | {
+      type: 'agent.turn.delta'
+      turnId: string
+      agentId: string
+      channelId: string
+      parentId: string | null
+      delta: string
+    }
+  | {
+      type: 'agent.turn.finished'
+      turnId: string
+      agentId: string
+      channelId: string
+      parentId: string | null
+      status: 'completed' | 'cancelled' | 'failed'
+      error?: string
+    }
+  | { type: 'agent.approval'; approval: AgentApproval }
 
 export type ClientRealtimeEvent =
   { type: 'typing'; channelId: string } | { type: 'typing.stop'; channelId: string }

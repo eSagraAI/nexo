@@ -2515,3 +2515,491 @@
     display: none;
   }
 }
+
+/* ============================================================
+   Agentes ACP: burbuja en streaming, aprobaciones y panel
+   ============================================================ */
+.avatar.is-agent {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+.msg-flag.is-agent,
+.member-chip.is-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+
+.people-bot {
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 750;
+}
+
+.agent-stream {
+  content-visibility: visible;
+  border-radius: 0 12px 12px 0;
+  background: color-mix(in srgb, var(--brand-soft) 32%, transparent);
+}
+
+.agent-stream-status {
+  color: var(--brand-ink);
+  font-weight: 650;
+}
+
+.agent-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin: 3px 0 6px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 11.5px;
+}
+
+.agent-tool span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-tool em {
+  flex: none;
+  font-size: 10px;
+  font-style: normal;
+  opacity: 0.8;
+}
+
+.agent-tool.is-in_progress svg {
+  color: var(--accent);
+}
+
+.agent-tool.is-completed em {
+  color: var(--success);
+}
+
+.agent-tool.is-failed em {
+  color: var(--danger);
+}
+
+.stream-caret {
+  display: inline-block;
+  width: 7px;
+  height: 1.05em;
+  margin-left: 2px;
+  border-radius: 1px;
+  background: var(--brand);
+  vertical-align: -2px;
+  animation: agent-blink 1s steps(2, start) infinite;
+}
+
+@keyframes agent-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stream-caret {
+    animation: none;
+  }
+}
+
+.agent-typing {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 0 4px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.agent-approval {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 8px 0 6px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gold) 10%, var(--surface));
+  box-shadow: var(--shadow-xs);
+}
+
+.agent-approval.is-panel {
+  margin: 0 0 7px;
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+
+.agent-approval-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.agent-approval-head > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warning);
+}
+
+.agent-approval-head div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.agent-approval-head strong {
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.agent-approval-head span {
+  color: var(--ink-2);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.agent-approval-input {
+  max-height: 120px;
+  margin: 0;
+  padding: 7px 9px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.agent-approval-actions,
+.agent-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.agent-stream-actions {
+  display: flex;
+  margin-top: 4px;
+}
+
+.agent-stop {
+  height: 26px;
+  padding: 0 8px;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.agent-stop:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+.agents-panel .panel-scroll {
+  padding: 8px 12px 18px;
+}
+
+.agents-create-btn {
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.agent-token-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 11px;
+  background: var(--surface-2);
+}
+
+.agent-token-box > span {
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.agent-token-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.agent-token-row code {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.agent-list,
+.agent-approval-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+.agent-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.agent-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.agent-card-info {
+  min-width: 0;
+}
+
+.agent-card-info strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.agent-card-info em {
+  color: var(--ink-3);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.agent-status {
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.agent-status.is-online {
+  color: var(--success);
+}
+
+.agent-card-desc {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.agent-card-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.agent-audit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-audit-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 4px;
+  border-radius: 8px;
+  font-size: 11.5px;
+}
+
+.agent-audit-time {
+  flex: none;
+  min-width: 58px;
+  padding-top: 1px;
+  color: var(--ink-3);
+  font-size: 10.5px;
+}
+
+.agent-audit-row div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.agent-audit-row strong {
+  color: var(--ink);
+  font-size: 11.5px;
+}
+
+.agent-audit-row div span {
+  color: var(--ink-2);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.agent-channel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+  max-height: 170px;
+  padding: 2px;
+  overflow: auto;
+}
+
+.agent-channel-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.agent-channel-option.is-selected {
+  border-color: color-mix(in srgb, var(--brand) 50%, transparent);
+  background: var(--brand-soft);
+}
+
+.agent-channel-option input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  accent-color: var(--brand);
+}
+
+.agent-channel-option span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.agent-channel-option strong {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-channel-option em {
+  color: var(--ink-3);
+  font-size: 10px;
+  font-style: normal;
+}
+
+.agent-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.agent-note svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--brand);
+}
+
+.agent-success {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.agent-success p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.agent-commands {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agent-command-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.agent-command-row em {
+  color: var(--ink-3);
+  font-size: 11px;
+  font-style: normal;
+}
+
+.agent-command {
+  display: block;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+@media (max-width: 560px) {
+  .field-row {
+    grid-template-columns: 1fr;
+  }
+}

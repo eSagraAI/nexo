@@ -2,6 +2,7 @@ import type { BootstrapResponse, ChannelSummary, User, WorkspaceRole } from '@ne
 import {
   Bell,
   Bookmark,
+  Bot,
   ChevronDown,
   Compass,
   Hash,
@@ -99,6 +100,9 @@ interface SidebarProps {
   onOpenPalette: () => void
   onOpenActivity: () => void
   onOpenSaved: () => void
+  onOpenAgents: () => void
+  onCreateAgent: () => void
+  canManageAgents: boolean
   onOpenShortcuts: () => void
   activityCounts: { mentions: number; threads: number; unread: number }
   density: 'comfortable' | 'compact'
@@ -129,6 +133,9 @@ export function Sidebar({
   onOpenPalette,
   onOpenActivity,
   onOpenSaved,
+  onOpenAgents,
+  onCreateAgent,
+  canManageAgents,
   onOpenShortcuts,
   activityCounts,
   density,
@@ -288,6 +295,7 @@ export function Sidebar({
             color={dm.dmUser?.avatarColor}
             size={26}
             presence={dm.dmUserId ? (online ? 'online' : 'offline') : null}
+            agent={dm.dmUser?.isAgent}
           />
           <span className="side-dm-body">
             <span className="side-dm-name">{dm.name}</span>
@@ -376,6 +384,17 @@ export function Sidebar({
           >
             <Bookmark size={15} aria-hidden="true" />
             <span>Guardados</span>
+          </button>
+          <button
+            type="button"
+            className="sidebar-quick-btn"
+            onClick={() => {
+              onOpenAgents()
+              onCloseMobile()
+            }}
+          >
+            <Bot size={15} aria-hidden="true" />
+            <span>Agentes</span>
           </button>
         </nav>
 
@@ -516,13 +535,16 @@ export function Sidebar({
                           color={member.avatarColor}
                           size={26}
                           presence={onlineIds.has(member.id) ? 'online' : 'offline'}
+                          agent={member.isAgent}
                         />
                         <span>
                           <strong>{member.name}</strong>
                           <em>
-                            {[member.statusEmoji, member.statusText].filter(Boolean).join(' ') ||
-                              member.title ||
-                              'Enviar mensaje directo'}
+                            {member.isAgent
+                              ? member.agent?.description || 'Agente · mensaje directo'
+                              : [member.statusEmoji, member.statusText].filter(Boolean).join(' ') ||
+                                member.title ||
+                                'Enviar mensaje directo'}
                           </em>
                         </span>
                       </button>
@@ -547,15 +569,29 @@ export function Sidebar({
               open={sections.people}
               count={boot.members.length}
               onToggle={() => toggleSection('people')}
+              action={
+                canManageAgents ? (
+                  <button
+                    type="button"
+                    className="side-add"
+                    onClick={onCreateAgent}
+                    aria-label="Crear un agente"
+                    title="Crear un agente"
+                  >
+                    <Bot size={14} />
+                  </button>
+                ) : undefined
+              }
             />
             {sections.people && (
               <div className="side-list people-list">
                 {sortedMembers.map((member) => {
                   const online = onlineIds.has(member.id)
                   const isSelf = member.id === me.id
-                  const secondary =
-                    [member.statusEmoji, member.statusText].filter(Boolean).join(' ') ||
-                    member.title
+                  const secondary = member.isAgent
+                    ? member.agent?.description || 'Agente de Nexo'
+                    : [member.statusEmoji, member.statusText].filter(Boolean).join(' ') ||
+                      member.title
                   const rowContent = (
                     <>
                       <Avatar
@@ -563,11 +599,13 @@ export function Sidebar({
                         color={member.avatarColor}
                         size={24}
                         presence={online ? 'online' : 'offline'}
+                        agent={member.isAgent}
                       />
                       <span className="people-body">
                         <span className="people-name">
                           {member.name}
                           {isSelf && <em>tú</em>}
+                          {member.isAgent && <em className="people-bot">Agente</em>}
                         </span>
                         {secondary && <span className="people-sub">{secondary}</span>}
                       </span>

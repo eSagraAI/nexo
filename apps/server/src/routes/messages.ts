@@ -50,7 +50,7 @@ const saveSchema = z.object({
 })
 
 export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void {
-  const { db, hub } = deps
+  const { db, hub, agents } = deps
 
   app.post('/api/channels/:id/messages', async (request, reply) => {
     const user = requireUser(request, db)
@@ -154,6 +154,11 @@ export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void
     if (!row) throw new HttpError(500, 'No se pudo guardar el mensaje.')
     const message = serializeMessage(db, row, user.id)
     hub.emitToChannel(channelId, { type: 'message.created', message })
+    try {
+      agents.onHumanMessage({ channel, message })
+    } catch (error) {
+      request.log.error(error)
+    }
     reply.code(201)
     return message
   })

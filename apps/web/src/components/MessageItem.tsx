@@ -2,6 +2,7 @@ import type { Attachment, Message, User, WorkspaceMember } from '@nexo/shared'
 import {
   Bookmark,
   BookmarkCheck,
+  Bot,
   Check,
   ChevronRight,
   Copy,
@@ -304,7 +305,12 @@ export const MessageItem = memo(function MessageItem({
     >
       <div className="msg-gutter">
         {!grouped ? (
-          <Avatar name={message.author.name} color={message.author.avatarColor} size={38} />
+          <Avatar
+            name={message.author.name}
+            color={message.author.avatarColor}
+            size={38}
+            agent={message.author.isAgent}
+          />
         ) : (
           <time
             className="msg-gutter-time"
@@ -320,6 +326,12 @@ export const MessageItem = memo(function MessageItem({
         {!grouped && (
           <header className="msg-head">
             <strong className="msg-author">{message.author.name}</strong>
+            {message.author.isAgent && (
+              <span className="msg-flag is-agent" title="Agente de Nexo">
+                <Bot size={11} aria-hidden="true" />
+                Agente
+              </span>
+            )}
             {message.author.title && <span className="msg-role">{message.author.title}</span>}
             <time
               className="msg-time"

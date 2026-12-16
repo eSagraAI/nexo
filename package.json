@@ -10,11 +10,11 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "dev": "pnpm --filter @nexo/shared build && pnpm --parallel --filter @nexo/server --filter @nexo/web dev",
-    "build": "pnpm --filter @nexo/shared build && pnpm --filter @nexo/server build && pnpm --filter @nexo/web build",
+    "dev": "pnpm --filter @nexo/shared build && pnpm --filter @nexo/acp build && pnpm --filter @nexo/demo-agent build && pnpm --parallel --filter @nexo/server --filter @nexo/web dev",
+    "build": "pnpm --filter @nexo/shared build && pnpm --filter @nexo/acp build && pnpm --filter @nexo/demo-agent build && pnpm --filter @nexo/server build && pnpm --filter @nexo/web build",
     "start": "pnpm --filter @nexo/server start",
-    "test": "pnpm --filter @nexo/shared build && pnpm --filter @nexo/server test && pnpm --filter @nexo/web test",
-    "typecheck": "pnpm --filter @nexo/shared build && pnpm -r typecheck",
+    "test": "pnpm --filter @nexo/shared build && pnpm --filter @nexo/acp build && pnpm --filter @nexo/demo-agent build && pnpm --filter @nexo/acp test && pnpm --filter @nexo/demo-agent test && pnpm --filter @nexo/server test && pnpm --filter @nexo/web test",
+    "typecheck": "pnpm --filter @nexo/shared build && pnpm --filter @nexo/acp build && pnpm -r typecheck",
     "lint": "biome check .",
     "format": "biome check --write .",
     "desktop:dev": "pnpm --filter @nexo/desktop dev",
@@ -22,9 +22,15 @@
     "desktop:app": "pnpm --filter @nexo/desktop build:app",
     "bundle:check": "node scripts/check-bundle.mjs",
     "perf": "node scripts/perf-check.mjs",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm bundle:check && pnpm perf"
+    "perf:agents": "node scripts/agent-check.mjs",
+    "agent:bridge": "node packages/acp/dist/bridge-cli.js",
+    "agent:demo": "node packages/acp/dist/bridge-cli.js --preset demo",
+    "agent:claude": "node packages/acp/dist/bridge-cli.js --preset claude",
+    "agent:codex": "node packages/acp/dist/bridge-cli.js --preset codex",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm bundle:check && pnpm perf && pnpm perf:agents"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11"
+    "@biomejs/biome": "^2.6.11",
+    "ws": "^8.18.3"
   }
 }

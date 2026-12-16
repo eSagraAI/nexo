@@ -5,7 +5,7 @@ import type {
   WorkspaceMember,
   WorkspaceRole,
 } from '@nexo/shared'
-import { MessageCircle, UserPlus, X } from 'lucide-react'
+import { Bot, MessageCircle, UserPlus, X } from 'lucide-react'
 import { Avatar } from './Avatar'
 
 const ROLE_LABELS: Record<WorkspaceRole, string> = {
@@ -34,10 +34,14 @@ interface MemberRowProps {
 
 function MemberRow({ member, me, online, channelRole, onOpenDm }: MemberRowProps) {
   const isSelf = member.id === me.id
-  const secondary =
-    [member.statusEmoji, member.statusText].filter(Boolean).join(' ') ||
-    member.title ||
-    ROLE_LABELS[member.role]
+  const adapter = member.agent?.adapterName
+    ? `${member.agent.adapterName}${member.agent.adapterVersion ? ` ${member.agent.adapterVersion}` : ''}`
+    : ''
+  const secondary = member.isAgent
+    ? [member.agent?.description, adapter].filter(Boolean).join(' · ') || 'Agente de Nexo'
+    : [member.statusEmoji, member.statusText].filter(Boolean).join(' ') ||
+      member.title ||
+      ROLE_LABELS[member.role]
   return (
     <div className="member-row">
       <Avatar
@@ -45,13 +49,20 @@ function MemberRow({ member, me, online, channelRole, onOpenDm }: MemberRowProps
         color={member.avatarColor}
         size={34}
         presence={online ? 'online' : 'offline'}
+        agent={member.isAgent}
       />
       <div className="member-body">
         <div className="member-name-line">
           <strong>{member.name}</strong>
           {isSelf && <em>tú</em>}
+          {member.isAgent && (
+            <span className="member-chip is-agent">
+              <Bot size={11} aria-hidden="true" />
+              Agente
+            </span>
+          )}
           {channelRole && <span className="member-chip">En el canal</span>}
-          {(member.role === 'owner' || member.role === 'admin') && (
+          {!member.isAgent && (member.role === 'owner' || member.role === 'admin') && (
             <span className="member-role">{ROLE_LABELS[member.role]}</span>
           )}
         </div>

@@ -1,5 +1,7 @@
 import type {
   ActivityItem,
+  AgentApproval,
+  AgentSummary,
   Attachment,
   BootstrapResponse,
   ChannelSummary,
@@ -17,6 +19,8 @@ import type {
 import { LoaderCircle } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, api } from './api'
+import { AgentModal } from './components/AgentModal'
+import type { AgentStreamState } from './components/AgentStream'
 import {
   AddMembersModal,
   ConfirmDialog,
@@ -50,6 +54,7 @@ import { recordPerf } from './lib/perf'
 const ActivityPanel = lazy(() => import('./components/ActivityPanel'))
 const SavedPanel = lazy(() => import('./components/SavedPanel'))
 const PinnedPanel = lazy(() => import('./components/PinnedPanel'))
+const AgentsPanel = lazy(() => import('./components/AgentsPanel'))
 
 type Theme = 'light' | 'dark'
 type Density = 'comfortable' | 'compact'
@@ -60,6 +65,7 @@ type PanelState =
   | { type: 'activity' }
   | { type: 'saved' }
   | { type: 'pinned' }
+  | { type: 'agents' }
   | null
 type ModalState =
   | { type: 'create-channel' }
@@ -68,6 +74,7 @@ type ModalState =
   | { type: 'profile' }
   | { type: 'explore' }
   | { type: 'add-members' }
+  | { type: 'create-agent' }
   | { type: 'shortcuts' }
   | null
 
@@ -113,6 +120,7 @@ function summaryOf(user: User): UserSummary {
     statusEmoji: user.statusEmoji,
     statusText: user.statusText,
     avatarColor: user.avatarColor,
+    isAgent: user.isAgent,
   }
 }
 
@@ -296,6 +304,9 @@ export function App() {
     unread: 0,
   })
   const [activityVersion, setActivityVersion] = useState(0)
+  const [agentTurns, setAgentTurns] = useState<Record<string, AgentStreamState>>({})
+  const [approvals, setApprovals] = useState<Record<string, AgentApproval>>({})
+  const [agentsVersion, setAgentsVersion] = useState(0)
   const [favorites, setFavorites] = useState<string[]>([])
   const [notifyEnabled, setNotifyEnabled] = useState<boolean>(readNotifyPref)
 
@@ -779,6 +790,24 @@ export function App() {
     }, 500)
   }, [refreshActivity])
 
+  // Aprobaciones pendientes del canal activo (para refrescar tras recargar la página).
+  const loadChannelApprovals = useCallback(async (channelId: string) => {
+    try {
+      const result = await api.channelApprovals(channelId)
+      if (activeChannelRef.current !== channelId) return
+      setApprovals((previous) => {
+        const next = { ...previous }
+        for (const [id, approval] of Object.entries(next)) {
+          if (approval.channelId === channelId && approval.status === 'pending') delete next[id]
+        }
+        for (const approval of result.approvals) next[approval.id] = approval
+        return next
+      })
+    } catch {
+      // Sin permisos o sin conexión: el flujo en directo seguirá actualizando.
+    }
+  }, [])
+
   const activateChannel = useCallback(
     async (
       channelId: string,
@@ -796,6 +825,7 @@ export function App() {
       const closePanels = options.closePanels ?? true
       activeChannelRef.current = channelId
       setActiveChannelId(channelId)
+      void loadChannelApprovals(channelId)
       setHighlightMessageId(null)
       if (!options.preserveUnreadMarker) setUnreadMarker(null)
       if (closePanels) {
@@ -925,7 +955,7 @@ export function App() {
         }
       }
     },
-    [commitThread, scheduleActivityRefresh, toast],
+    [commitThread, loadChannelApprovals, scheduleActivityRefresh, toast],
   )
 
   const notifyIncoming = useCallback(
@@ -1011,6 +1041,70 @@ export function App() {
         }
         case 'workspace.refresh': {
           scheduleRefresh()
+          break
+        }
+        case 'agents.refresh': {
+          setAgentsVersion((version) => version + 1)
+          break
+        }
+        case 'agent.turn': {
+          const snapshot = event.turn
+          setAgentTurns((previous) => ({
+            ...previous,
+            [snapshot.id]: { ...snapshot, text: previous[snapshot.id]?.text ?? '' },
+          }))
+          break
+        }
+        case 'agent.turn.delta': {
+          setAgentTurns((previous) => {
+            const existing: AgentStreamState = previous[event.turnId] ?? {
+              id: event.turnId,
+              agentId: event.agentId,
+              channelId: event.channelId,
+              parentId: event.parentId,
+              status: 'running',
+              tool: null,
+              createdAt: new Date().toISOString(),
+              text: '',
+            }
+            return {
+              ...previous,
+              [event.turnId]: { ...existing, text: existing.text + event.delta },
+            }
+          })
+          break
+        }
+        case 'agent.turn.finished': {
+          setAgentTurns((previous) => {
+            if (!(event.turnId in previous)) return previous
+            const next = { ...previous }
+            delete next[event.turnId]
+            return next
+          })
+          setApprovals((previous) => {
+            let changed = false
+            const next: Record<string, AgentApproval> = {}
+            for (const [id, approval] of Object.entries(previous)) {
+              if (approval.turnId === event.turnId) changed = true
+              else next[id] = approval
+            }
+            return changed ? next : previous
+          })
+          setAgentsVersion((version) => version + 1)
+          if (event.status === 'failed') {
+            toast(
+              event.error
+                ? `El agente no pudo terminar: ${event.error}`
+                : 'El agente no pudo terminar el turno.',
+              'error',
+            )
+          }
+          break
+        }
+        case 'agent.approval': {
+          const approval = event.approval
+          setApprovals((previous) => ({ ...previous, [approval.id]: approval }))
+          setAgentsVersion((version) => version + 1)
           break
         }
         case 'member.updated': {
@@ -1213,6 +1307,7 @@ export function App() {
       notifyIncoming,
       scheduleActivityRefresh,
       scheduleRefresh,
+      toast,
     ],
   )
 
@@ -1312,6 +1407,8 @@ export function App() {
         setHighlightMessageId(null)
         setUnreadMarker(null)
         setSearchSeed(null)
+        setAgentTurns({})
+        setApprovals({})
       }
       activeChannelRef.current = null
       try {
@@ -1449,6 +1546,9 @@ export function App() {
     setHighlightMessageId(null)
     setUnreadMarker(null)
     setActivityCounts({ mentions: 0, threads: 0, unread: 0 })
+    setAgentTurns({})
+    setApprovals({})
+    setAgentsVersion(0)
     setMe(session.user)
     setMyWorkspaces(session.workspaces)
     setSessionChecked(true)
@@ -1483,6 +1583,9 @@ export function App() {
     setUnreadMarker(null)
     setSearchSeed(null)
     setActivityCounts({ mentions: 0, threads: 0, unread: 0 })
+    setAgentTurns({})
+    setApprovals({})
+    setAgentsVersion(0)
     bootRef.current = null
     activeWorkspaceRef.current = null
     activeChannelRef.current = null
@@ -1618,6 +1721,16 @@ export function App() {
     const next: PanelState = { type: 'pinned' }
     panelRef.current = next
     setPanel(next)
+  }, [commitThread])
+
+  const openAgents = useCallback(() => {
+    threadRequestRef.current += 1
+    commitThread(null)
+    const next: PanelState = { type: 'agents' }
+    panelRef.current = next
+    setPanel(next)
+    setSidebarOpen(false)
+    setAgentsVersion((version) => version + 1)
   }, [commitThread])
 
   const navigateChannel = useCallback(
@@ -2027,6 +2140,53 @@ export function App() {
     [applyDeletedLocal, toast],
   )
 
+  const decideApproval = useCallback(
+    async (approvalId: string, optionId: string) => {
+      try {
+        const result = await api.decideApproval(approvalId, optionId)
+        setApprovals((previous) => ({ ...previous, [result.approval.id]: result.approval }))
+        setAgentsVersion((version) => version + 1)
+      } catch (error) {
+        toast(
+          error instanceof ApiError ? error.message : 'No se pudo registrar la aprobación.',
+          'error',
+        )
+      }
+    },
+    [toast],
+  )
+
+  const cancelAgentTurn = useCallback(
+    async (turnId: string) => {
+      try {
+        await api.cancelAgentTurn(turnId)
+      } catch (error) {
+        toast(error instanceof ApiError ? error.message : 'No se pudo detener el turno.', 'error')
+      }
+    },
+    [toast],
+  )
+
+  const handleAgentCreated = useCallback(
+    async (agent: AgentSummary) => {
+      setAgentsVersion((version) => version + 1)
+      const workspaceId = activeWorkspaceRef.current
+      if (workspaceId) {
+        try {
+          const data = await api.bootstrap(workspaceId)
+          if (activeWorkspaceRef.current === workspaceId) {
+            bootRef.current = data
+            setBoot(data)
+          }
+        } catch {
+          // El refresco en directo llegará igualmente.
+        }
+      }
+      toast(`Agente ${agent.name} creado.`, 'success')
+    },
+    [toast],
+  )
+
   const handleOpenDm = useCallback(
     async (userId: string) => {
       const workspaceId = activeWorkspaceRef.current
@@ -2216,6 +2376,25 @@ export function App() {
       .filter((member): member is NonNullable<typeof member> => Boolean(member))
   }, [boot, activeChannelId, typingMap])
 
+  const channelAgentTurns = useMemo(
+    () =>
+      Object.values(agentTurns)
+        .filter((turn) => turn.channelId === activeChannelId && turn.parentId === null)
+        .sort((left, right) => left.createdAt.localeCompare(right.createdAt)),
+    [agentTurns, activeChannelId],
+  )
+
+  const pendingApprovals = useMemo(
+    () => Object.values(approvals).filter((approval) => approval.status === 'pending'),
+    [approvals],
+  )
+
+  const canManageAgents = useMemo(() => {
+    if (!boot || !me) return false
+    const role = boot.members.find((member) => member.id === me.id)?.role
+    return role === 'owner' || role === 'admin'
+  }, [boot, me])
+
   const liveUnreadByWorkspace = useMemo(() => {
     const map: Record<string, number> = {}
     for (const workspace of myWorkspaces) map[workspace.id] = workspace.unreadCount
@@ -2261,6 +2440,8 @@ export function App() {
       onOpenMembers: openMembers,
       onOpenActivity: openActivity,
       onOpenSaved: openSaved,
+      onOpenAgents: openAgents,
+      onCreateAgent: () => setModal({ type: 'create-agent' }),
       onOpenShortcuts: () => setModal({ type: 'shortcuts' }),
       onLogout: () => {
         void logout()
@@ -2271,6 +2452,7 @@ export function App() {
       handleOpenDm,
       logout,
       openActivity,
+      openAgents,
       openMembers,
       openSaved,
       openSearchPanel,
@@ -2298,6 +2480,8 @@ export function App() {
       onOpenMembers: openMembers,
       onOpenActivity: openActivity,
       onOpenSaved: openSaved,
+      onOpenAgents: openAgents,
+      onCreateAgent: () => setModal({ type: 'create-agent' }),
       onOpenPinned: openPinned,
       onOpenShortcuts: () => setModal({ type: 'shortcuts' }),
       onToggleNotifications: () => {
@@ -2312,6 +2496,7 @@ export function App() {
       handleOpenDm,
       logout,
       openActivity,
+      openAgents,
       openMembers,
       openPinned,
       openSaved,
@@ -2405,6 +2590,9 @@ export function App() {
           onOpenPalette={() => setPaletteOpen(true)}
           onOpenActivity={handlers.onOpenActivity}
           onOpenSaved={handlers.onOpenSaved}
+          onOpenAgents={handlers.onOpenAgents}
+          onCreateAgent={handlers.onCreateAgent}
+          canManageAgents={canManageAgents}
           onOpenShortcuts={handlers.onOpenShortcuts}
           activityCounts={activityCounts}
           density={density}
@@ -2450,6 +2638,10 @@ export function App() {
               loadingOlder={activeCache.loadingOlder}
               onlineIds={onlineIds}
               typingUsers={typingUsers}
+              agentTurns={channelAgentTurns}
+              approvals={pendingApprovals}
+              onDecideApproval={decideApproval}
+              onCancelTurn={cancelAgentTurn}
               highlightMessageId={highlightMessageId}
               unreadMarkerSeq={
                 unreadMarker && unreadMarker.channelId === activeChannelId ? unreadMarker.seq : null
@@ -2492,6 +2684,10 @@ export function App() {
                 me={me}
                 boot={boot}
                 highlightMessageId={highlightMessageId}
+                agentTurns={channelAgentTurns}
+                approvals={pendingApprovals}
+                onDecideApproval={decideApproval}
+                onCancelTurn={cancelAgentTurn}
                 onClose={closePanel}
                 onSend={(content, files) =>
                   thread ? sendMessage(content, files, thread.parent.id) : Promise.resolve(false)
@@ -2559,6 +2755,20 @@ export function App() {
               </Suspense>
             )}
 
+            {panel?.type === 'agents' && (
+              <Suspense fallback={<PanelFallback label="Abriendo agentes" />}>
+                <AgentsPanel
+                  boot={boot}
+                  me={me}
+                  refreshKey={agentsVersion}
+                  onClose={closePanel}
+                  onOpenDm={handlers.onOpenDm}
+                  onCreateAgent={() => setModal({ type: 'create-agent' })}
+                  onToast={toast}
+                />
+              </Suspense>
+            )}
+
             {panel?.type === 'pinned' && activeChannel && (
               <Suspense fallback={<PanelFallback label="Abriendo fijados" />}>
                 <PinnedPanel
@@ -2609,6 +2819,20 @@ export function App() {
           onToast={toast}
         />
       )}
+      {modal?.type === 'create-agent' && boot && (
+        <AgentModal
+          boot={boot}
+          me={me}
+          initialChannelId={activeChannel && activeChannel.kind !== 'dm' ? activeChannel.id : null}
+          onClose={() => setModal(null)}
+          onCreated={handleAgentCreated}
+          onOpenDm={(userId) => {
+            setModal(null)
+            void handleOpenDm(userId)
+          }}
+          onToast={toast}
+        />
+      )}
       {modal?.type === 'shortcuts' && <ShortcutsModal onClose={() => setModal(null)} />}
       {modal?.type === 'add-members' && boot && activeChannel && activeChannel.kind !== 'dm' && (
         <AddMembersModal
@@ -2643,6 +2867,7 @@ export function App() {
           theme={theme}
           density={density}
           notificationsEnabled={notifyEnabled}
+          canManageAgents={canManageAgents}
           actions={paletteActions}
           onClose={() => setPaletteOpen(false)}
         />

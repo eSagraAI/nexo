@@ -2,6 +2,22 @@
 
 ## Sin publicar — 2026-12-16
 
+### Añadido — agentes ACP
+
+- Paquete `@nexo/acp` (`packages/acp`): implementación de ACP v1 en JSON-RPC (`AcpPeer`, `AcpClient`, `AcpAgent`), framing por líneas, cliente y agente en memoria, transporte stdio y puente WebSocket ↔ stdio con CLI `nexo-acp-bridge` (`--preset demo|claude|codex`, `--url`, `--token`, `--cwd` o comando propio).
+- Endpoint WebSocket `/acp` en el servidor con autenticación `Bearer nexo_ag_…`; reconexión que reemplaza la anterior (`4000`), token rotado (`4001`) y rechazo (`4401`).
+- Agentes como miembros: migración SQLite v3 (`users.is_agent`, `agents`, `agent_turns`, `agent_approvals`, `agent_audit`), identidad de usuario propia, rol `member`, perfil y avatar de agente, alta/edición/rotación solo para administradores y presencia en línea.
+- Turnos de agente con cola FIFO por agente, historial reciente de 20 mensajes (o raíz + respuestas en hilos), activación por mención en canales donde es miembro o siempre en DM, streaming por WebSocket (`agent.turn`, `agent.turn.delta`, `agent.turn.finished`), «escribiendo…» y respuesta final como mensaje normal del canal o hilo.
+- Herramientas propias del agente visibles en el canal y aprobaciones humanas (`session/request_permission`): tarjeta con botones en la burbuja, bandeja en el panel Agentes, decisiones solo para miembros del canal, cancelación al detenerse el turno o desconectarse el agente.
+- Botón **Detener turno** con `session/cancel`, margen de gracia configurable, texto parcial guardado y estado `cancelled`; si el agente cae, el turno queda `failed` con lo recibido.
+- Auditoría de agentes: altas, cambios, tokens, conexiones, turnos, herramientas y aprobaciones, visible en el panel **Agentes**.
+- Agente de demostración local y gratuito (`apps/demo-agent`): intenciones de resumen del canal (herramienta segura `resumen_canal`), guardar nota con permiso (`guardar_nota`), tarea larga cancelable y ayuda; sin red ni modelos externos.
+- Adaptadores listos para Claude Code (`pnpm agent:claude`) y Codex (`pnpm agent:codex`) por ACP, más `pnpm agent:demo` y `pnpm agent:bridge`.
+- Cliente web: panel **Agentes** (carga perezosa) con agentes, aprobaciones pendientes, auditoría y rotación de tokens; modal de alta con token y comandos de un solo uso; burbuja de streaming con herramienta activa, tarjeta de aprobación y botón de detener; chips y avatares de agente en mensajes, miembros, barra lateral y paleta de comandos; DM con agentes.
+- Pruebas nuevas: 9 del paquete ACP (peer, cliente/agente, cancelación, framing, puente WS↔stdio con agente fixture, token rechazado y caída del agente), 5 del agente demo y 7 de integración del servidor (identidad, permisos, streaming, aprobaciones, cancelación, cola, desconexión y reconexión).
+- Script `scripts/agent-check.mjs` (`pnpm perf:agents`) que mide latencias reales de extremo a extremo con el servidor compilado, el puente y el agente demo, y verifica auditoría y notas; integrado en `pnpm check`.
+- Documentación de agentes en `docs/AGENTS.md` y nuevas variables en `.env.example`.
+
 ### Añadido — rediseño y app de Windows
 
 - Rediseño completo de la interfaz en `apps/web/src/styles/redesign.css`: barra lateral con secciones plegables (Favoritos, Canales, Mensajes directos, Personas), estrellas para marcar favoritos, cabecera de canal con título, pila de miembros y búsqueda, mensajes agrupados por autor, separadores de día fijos, acciones flotantes, menú contextual con clic derecho, estados vacíos y esqueletos de carga.
@@ -62,7 +78,7 @@ Primera alpha local utilizable.
 ### Limitaciones conocidas
 
 - Un solo proceso y un solo nodo; no hay alta disponibilidad.
-- Sin Huddles, Clips, Canvas, Listas, workflows, agentes, SSO/SCIM, federación ni importador de Slack.
+- Sin Huddles, Clips, Canvas, Listas, workflows, agentes (llegaron después del alpha 0.1.0), SSO/SCIM, federación ni importador de Slack.
 - Sin aplicaciones de escritorio o móvil.
 - Sin verificación de correo, recuperación de contraseña, auditoría ni cifrado en reposo.
 - La búsqueda usa `LIKE`, no un índice de texto completo.

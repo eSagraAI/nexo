@@ -35,32 +35,32 @@ Estados: **Hecho** (funciona y está probado), **Parcial** (hay una base utiliza
 
 ## Búsqueda y datos
 
-| Capacidad                   | Estado    | Notas                                                     |
-| --------------------------- | --------- | --------------------------------------------------------- |
-| Búsqueda de mensajes        | Parcial   | `LIKE` con filtros por canal y autor; sin índice dedicado |
-| Búsqueda con permisos       | Hecho     | Solo canales a los que perteneces                         |
-| Salto al mensaje            | Hecho     | Carga alrededor de la secuencia                           |
-| Exportación de espacio      | Pendiente | —                                                         |
-| Retención configurable      | Pendiente | —                                                         |
-| Auditoría                   | Pendiente | —                                                         |
-| Copias de seguridad guiadas | Pendiente | SQLite y `uploads/` se pueden copiar a mano               |
+| Capacidad                   | Estado    | Notas                                                                |
+| --------------------------- | --------- | -------------------------------------------------------------------- |
+| Búsqueda de mensajes        | Parcial   | `LIKE` con filtros por canal y autor; sin índice dedicado            |
+| Búsqueda con permisos       | Hecho     | Solo canales a los que perteneces                                    |
+| Salto al mensaje            | Hecho     | Carga alrededor de la secuencia                                      |
+| Exportación de espacio      | Pendiente | —                                                                    |
+| Retención configurable      | Pendiente | —                                                                    |
+| Auditoría                   | Parcial   | Auditoría de agentes (`agent_audit`); falta la del resto del espacio |
+| Copias de seguridad guiadas | Pendiente | SQLite y `uploads/` se pueden copiar a mano                          |
 
 ## Colaboración
 
-| Capacidad             | Estado    | Notas                               |
-| --------------------- | --------- | ----------------------------------- |
-| Huddles de audio      | Pendiente | LiveKit + coturn en fase 4          |
-| Huddles de vídeo      | Pendiente | —                                   |
-| Compartir pantalla    | Pendiente | —                                   |
-| Clips                 | Pendiente | —                                   |
-| Canvas                | Pendiente | Yjs + TipTap en fase 5              |
-| Listas                | Pendiente | —                                   |
-| Workflows             | Pendiente | Cola persistente en fase 6          |
-| Aplicaciones y bots   | Pendiente | —                                   |
-| Agentes               | Pendiente | Identidad, permisos y MCP en fase 7 |
-| SDK TypeScript/Python | Pendiente | —                                   |
-| Servidor MCP          | Pendiente | —                                   |
-| Cliente MCP           | Pendiente | —                                   |
+| Capacidad             | Estado    | Notas                                                                                                                                                                  |
+| --------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Huddles de audio      | Pendiente | LiveKit + coturn en fase 4                                                                                                                                             |
+| Huddles de vídeo      | Pendiente | —                                                                                                                                                                      |
+| Compartir pantalla    | Pendiente | —                                                                                                                                                                      |
+| Clips                 | Pendiente | —                                                                                                                                                                      |
+| Canvas                | Pendiente | Yjs + TipTap en fase 5                                                                                                                                                 |
+| Listas                | Pendiente | —                                                                                                                                                                      |
+| Workflows             | Pendiente | Cola persistente en fase 6                                                                                                                                             |
+| Aplicaciones y bots   | Parcial   | Agentes ACP como miembros; sin apps de terceros ni webhooks                                                                                                            |
+| Agentes               | Parcial   | ACP por WebSocket, permisos por canal, streaming, herramientas, aprobaciones humanas y auditoría; faltan presupuesto, modo de prueba, SDK/MCP y defensa ante inyección |
+| SDK TypeScript/Python | Pendiente | —                                                                                                                                                                      |
+| Servidor MCP          | Pendiente | —                                                                                                                                                                      |
+| Cliente MCP           | Pendiente | —                                                                                                                                                                      |
 
 ## Empresa y escala
 
@@ -92,14 +92,14 @@ Estados: **Hecho** (funciona y está probado), **Parcial** (hay una base utiliza
 
 ## API y extensibilidad
 
-| Capacidad           | Estado    | Notas                           |
-| ------------------- | --------- | ------------------------------- |
-| API REST interna    | Hecho     | Usada por el cliente web        |
-| OpenAPI             | Pendiente | Contratos versionados en fase 7 |
-| Tokens de API       | Pendiente | —                               |
-| Webhooks            | Pendiente | —                               |
-| Eventos versionados | Parcial   | Eventos WebSocket internos      |
-| CLI                 | Pendiente | —                               |
+| Capacidad           | Estado    | Notas                                                                             |
+| ------------------- | --------- | --------------------------------------------------------------------------------- |
+| API REST interna    | Hecho     | Usada por el cliente web                                                          |
+| OpenAPI             | Pendiente | Contratos versionados en fase 7                                                   |
+| Tokens de API       | Parcial   | Tokens de agente `nexo_ag_…` con hash y rotación; sin tokens de usuario genéricos |
+| Webhooks            | Pendiente | —                                                                                 |
+| Eventos versionados | Parcial   | Eventos WebSocket internos                                                        |
+| CLI                 | Pendiente | —                                                                                 |
 
 ## Cómo actualizar esta matriz
 

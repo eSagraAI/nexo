@@ -1,3 +1,4 @@
+import { Bot } from 'lucide-react'
 import { memo } from 'react'
 import { cn, getInitials } from '../lib/format'
 
@@ -7,6 +8,8 @@ interface AvatarProps {
   size?: number
   presence?: 'online' | 'offline' | null
   className?: string
+  /** Los agentes muestran el icono de bot en lugar de iniciales. */
+  agent?: boolean
 }
 
 export const Avatar = memo(function Avatar({
@@ -15,10 +18,11 @@ export const Avatar = memo(function Avatar({
   size = 36,
   presence,
   className,
+  agent = false,
 }: AvatarProps) {
   return (
     <span
-      className={cn('avatar', className)}
+      className={cn('avatar', agent && 'is-agent', className)}
       style={{
         width: size,
         height: size,
@@ -27,7 +31,11 @@ export const Avatar = memo(function Avatar({
       }}
       aria-hidden="true"
     >
-      <span>{getInitials(name)}</span>
+      {agent ? (
+        <Bot size={Math.max(12, Math.round(size * 0.52))} strokeWidth={2.1} aria-hidden="true" />
+      ) : (
+        <span>{getInitials(name)}</span>
+      )}
       {presence && (
         <i className={cn('presence-dot', presence === 'online' ? 'is-online' : 'is-offline')} />
       )}
