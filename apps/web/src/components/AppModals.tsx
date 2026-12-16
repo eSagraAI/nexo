@@ -827,6 +827,7 @@ const SHORTCUT_GROUPS: Array<{
     title: 'Navegación',
     items: [
       { keys: ['Ctrl', 'K'], label: 'Abrir la paleta de comandos' },
+      { keys: ['Ctrl', 'Shift', 'F'], label: 'Abrir la búsqueda global' },
       { keys: ['Alt', '↑'], label: 'Canal anterior' },
       { keys: ['Alt', '↓'], label: 'Canal siguiente' },
       { keys: ['Alt', 'Shift', 'A'], label: 'Abrir la bandeja de actividad' },

@@ -1,4 +1,10 @@
-import { EMOJI_CHOICES, MESSAGE_MAX_LENGTH, type ReactionGroup } from '@nexo/shared'
+import {
+  EMOJI_CHOICES,
+  MESSAGE_MAX_LENGTH,
+  type ReactionGroup,
+  SAVED_NOTE_MAX_LENGTH,
+  SAVED_TAG_MAX_LENGTH,
+} from '@nexo/shared'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { get, run, tx } from '../db.js'
@@ -8,6 +14,7 @@ import { type AppDeps, numericQuery, param, parseBody, requireUser } from '../ht
 import { createMessage } from '../message-service.js'
 import {
   getMembership,
+  getMessageDetail,
   getThread,
   listChannelMessages,
   listPinnedMessages,
@@ -54,6 +61,16 @@ const pinSchema = z.object({
 
 const saveSchema = z.object({
   saved: z.boolean().optional(),
+  tag: z
+    .string()
+    .trim()
+    .max(SAVED_TAG_MAX_LENGTH, `La etiqueta puede tener hasta ${SAVED_TAG_MAX_LENGTH} caracteres.`)
+    .optional(),
+  note: z
+    .string()
+    .trim()
+    .max(SAVED_NOTE_MAX_LENGTH, `La nota puede tener hasta ${SAVED_NOTE_MAX_LENGTH} caracteres.`)
+    .optional(),
 })
 
 export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void {
@@ -139,14 +156,22 @@ export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void
     const user = requireUser(request, db)
     const messageId = param(request, 'id')
     const input = parseBody(saveSchema, request.body ?? {})
-    const result = setMessageSaved(db, messageId, user.id, input.saved)
+    const result = setMessageSaved(db, messageId, user.id, input)
     hub.emitToUsers([user.id], {
       type: 'message.saved',
       messageId,
       channelId: result.channelId,
       saved: result.saved,
+      tag: result.tag,
+      note: result.note,
     })
-    return { saved: result.saved }
+    return { saved: result.saved, tag: result.tag, note: result.note }
+  })
+
+  app.get('/api/messages/:id', async (request) => {
+    const user = requireUser(request, db)
+    const messageId = param(request, 'id')
+    return getMessageDetail(db, messageId, user.id)
   })
 
   app.get('/api/messages/:id/thread', async (request) => {

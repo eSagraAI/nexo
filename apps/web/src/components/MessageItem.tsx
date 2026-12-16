@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   FileText,
+  Link2,
   LoaderCircle,
   MessageCircle,
   MoreHorizontal,
@@ -19,7 +20,6 @@ import {
   Reply,
   SmilePlus,
   Trash2,
-  X,
 } from 'lucide-react'
 import {
   type KeyboardEvent,
@@ -31,7 +31,7 @@ import {
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
-import type { AppLinkType } from '../lib/app-links'
+import { type AppLinkType, appLinkUrl } from '../lib/app-links'
 import { cn, formatBytes, messagesMentionUser } from '../lib/format'
 import { RichText } from '../lib/rich-text'
 import { formatFullDate, formatRelativeShort, formatTime } from '../lib/time'
@@ -170,7 +170,7 @@ export const MessageItem = memo(function MessageItem({
     if (window.getSelection()?.toString()) return
     event.preventDefault()
     const width = 218
-    const height = isOwner || canModerate ? 330 : 280
+    const height = isOwner || canModerate ? 425 : 375
     setMenuPos({
       x: Math.max(8, Math.min(event.clientX, window.innerWidth - width)),
       y: Math.max(8, Math.min(event.clientY, window.innerHeight - height)),
@@ -221,6 +221,16 @@ export const MessageItem = memo(function MessageItem({
     }
   }
 
+  const copyLink = async () => {
+    closeMenu()
+    try {
+      await navigator.clipboard.writeText(appLinkUrl({ type: 'message', id: message.id }))
+      onToast('Enlace del mensaje copiado.', 'info')
+    } catch {
+      onToast('No se pudo copiar el enlace.', 'error')
+    }
+  }
+
   const reactionNames = (userIds: string[]) =>
     userIds.map((id) => (id === me.id ? 'Tú' : (memberById.get(id)?.name ?? 'Alguien'))).join(', ')
 
@@ -245,6 +255,10 @@ export const MessageItem = memo(function MessageItem({
           Copiar texto
         </button>
       )}
+      <button type="button" role="menuitem" onClick={() => void copyLink()}>
+        <Link2 size={15} aria-hidden="true" />
+        Copiar enlace del mensaje
+      </button>
       {!hidePin && (
         <button
           type="button"
@@ -275,7 +289,7 @@ export const MessageItem = memo(function MessageItem({
         ) : (
           <Bookmark size={15} aria-hidden="true" />
         )}
-        {message.saved ? 'Quitar de guardados' : 'Guardar mensaje'}
+        {message.saved ? 'Editar guardado' : 'Guardar mensaje'}
       </button>
       {onRemind && (
         <button

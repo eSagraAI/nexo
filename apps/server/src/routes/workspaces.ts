@@ -58,7 +58,10 @@ export function registerWorkspaceRoutes(app: FastifyInstance, deps: AppDeps): vo
     const user = requireUser(request, db)
     const workspaceId = param(request, 'id')
     requireWorkspaceMember(db, workspaceId, user.id)
-    return listSavedMessages(db, workspaceId, user.id)
+    const query = request.query as Record<string, unknown>
+    const text = typeof query.q === 'string' ? query.q.trim().slice(0, 100) : undefined
+    const tag = typeof query.tag === 'string' ? query.tag.trim().slice(0, 40) : undefined
+    return listSavedMessages(db, workspaceId, user.id, { query: text, tag })
   })
 
   app.get('/api/invites/:code', async (request) => {

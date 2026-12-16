@@ -8,6 +8,7 @@ import type {
   UserSummary,
 } from '@nexo/shared'
 import {
+  ArrowDown,
   CalendarClock,
   ChevronUp,
   FileText,
@@ -23,7 +24,7 @@ import {
   Star,
   Users,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AppLinkType } from '../lib/app-links'
 import { cn } from '../lib/format'
 import { formatDayLabel, formatFullDate, isSameDay } from '../lib/time'
@@ -31,6 +32,52 @@ import { AgentStream, type AgentStreamState } from './AgentStream'
 import { Avatar } from './Avatar'
 import { Composer } from './Composer'
 import { MessageItem } from './MessageItem'
+
+interface ScrollAnchor {
+  messageId: string
+  offset: number
+}
+
+interface StoredScrollAnchor extends ScrollAnchor {
+  ownerId: string
+  workspaceId: string
+  channelId: string
+}
+
+function scrollMemoryKey(ownerId: string, workspaceId: string, channelId: string): string {
+  return `nexo.scroll.${ownerId}.${workspaceId}.${channelId}`
+}
+
+function readScrollAnchor(
+  ownerId: string,
+  workspaceId: string,
+  channelId: string,
+): ScrollAnchor | null {
+  try {
+    const raw = localStorage.getItem(scrollMemoryKey(ownerId, workspaceId, channelId))
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { messageId?: unknown; offset?: unknown }
+    if (typeof parsed.messageId === 'string' && typeof parsed.offset === 'number') {
+      return { messageId: parsed.messageId, offset: parsed.offset }
+    }
+  } catch {
+    // Sin acceso al almacenamiento local.
+  }
+  return null
+}
+
+function writeScrollAnchor(
+  ownerId: string,
+  workspaceId: string,
+  channelId: string,
+  anchor: ScrollAnchor,
+): void {
+  try {
+    localStorage.setItem(scrollMemoryKey(ownerId, workspaceId, channelId), JSON.stringify(anchor))
+  } catch {
+    // Sin acceso al almacenamiento local.
+  }
+}
 
 interface ChatViewProps {
   channel: ChannelSummary | null
@@ -48,6 +95,8 @@ interface ChatViewProps {
   onCancelTurn: (turnId: string) => Promise<void>
   highlightMessageId: string | null
   unreadMarkerSeq: number | null
+  unreadCount: number
+  onLoadUnread?: (seq: number) => Promise<void>
   isFavorite: boolean
   onToggleFavorite: () => void
   onOpenSidebar: () => void
@@ -102,6 +151,8 @@ export function ChatView({
   onCancelTurn,
   highlightMessageId,
   unreadMarkerSeq,
+  unreadCount,
+  onLoadUnread,
   isFavorite,
   onToggleFavorite,
   onOpenSidebar,
@@ -132,9 +183,16 @@ export function ChatView({
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const lastChannelRef = useRef<string | null>(null)
+  const lastOwnerRef = useRef('')
   const streamKeyRef = useRef('')
   const prevCountRef = useRef(0)
   const olderRef = useRef({ active: false, height: 0, top: 0 })
+  const pendingRestoreRef = useRef<{ anchor: ScrollAnchor | null } | null>(null)
+  const unreadScrollPendingRef = useRef(false)
+  const [dismissedUnreadKey, setDismissedUnreadKey] = useState<string | null>(null)
+  const scrollMemoryTimerRef = useRef<number | null>(null)
+  const memoryRafRef = useRef<number>(0)
+  const latestAnchorRef = useRef<StoredScrollAnchor | null>(null)
 
   const mentionNames = useMemo(
     () => [
@@ -178,17 +236,141 @@ export function ChatView({
     }
   }, [loadingOlder, messages.length])
 
+  const ownerKey = `${me.id}:${boot.workspace.id}`
+
+  const flushPendingAnchor = useCallback(() => {
+    if (scrollMemoryTimerRef.current !== null) {
+      window.clearTimeout(scrollMemoryTimerRef.current)
+      scrollMemoryTimerRef.current = null
+    }
+    const pending = latestAnchorRef.current
+    latestAnchorRef.current = null
+    if (pending) {
+      writeScrollAnchor(pending.ownerId, pending.workspaceId, pending.channelId, {
+        messageId: pending.messageId,
+        offset: pending.offset,
+      })
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (memoryRafRef.current) window.cancelAnimationFrame(memoryRafRef.current)
+      flushPendingAnchor()
+    }
+  }, [flushPendingAnchor])
+
+  const handleScroll = () => {
+    if (!channel || memoryRafRef.current) return
+    const channelId = channel.id
+    const ownerId = me.id
+    const workspaceId = boot.workspace.id
+    memoryRafRef.current = window.requestAnimationFrame(() => {
+      memoryRafRef.current = 0
+      const element = scrollRef.current
+      if (!element || lastChannelRef.current !== channelId) return
+      const containerTop = element.getBoundingClientRect().top
+      const nodes = element.querySelectorAll<HTMLElement>('.message[id^="message-"]')
+      let anchor: ScrollAnchor | null = null
+      for (const node of nodes) {
+        const rect = node.getBoundingClientRect()
+        if (rect.bottom > containerTop + 4) {
+          anchor = {
+            messageId: node.id.slice('message-'.length),
+            offset: Math.round(rect.top - containerTop),
+          }
+          break
+        }
+      }
+      if (!anchor && nodes.length > 0) {
+        const last = nodes[nodes.length - 1]
+        if (last) {
+          anchor = {
+            messageId: last.id.slice('message-'.length),
+            offset: Math.round(last.getBoundingClientRect().top - containerTop),
+          }
+        }
+      }
+      if (!anchor) return
+      latestAnchorRef.current = { ownerId, workspaceId, channelId, ...anchor }
+      if (scrollMemoryTimerRef.current !== null) {
+        window.clearTimeout(scrollMemoryTimerRef.current)
+      }
+      scrollMemoryTimerRef.current = window.setTimeout(() => {
+        scrollMemoryTimerRef.current = null
+        const pending = latestAnchorRef.current
+        latestAnchorRef.current = null
+        if (pending) {
+          writeScrollAnchor(pending.ownerId, pending.workspaceId, pending.channelId, {
+            messageId: pending.messageId,
+            offset: pending.offset,
+          })
+        }
+      }, 180)
+    })
+  }
+
   useEffect(() => {
     const element = scrollRef.current
     if (!element) return
-    const channelChanged = lastChannelRef.current !== (channel?.id ?? null)
+    if (!channel) return
+    const channelId = channel.id
+    if (lastOwnerRef.current !== ownerKey) {
+      flushPendingAnchor()
+      lastOwnerRef.current = ownerKey
+      lastChannelRef.current = null
+      pendingRestoreRef.current = null
+      unreadScrollPendingRef.current = false
+    }
+    const channelChanged = lastChannelRef.current !== channelId
     if (channelChanged) {
-      lastChannelRef.current = channel?.id ?? null
-      prevCountRef.current = messages.length
-      element.scrollTo({ top: element.scrollHeight, behavior: 'instant' })
-      return
+      flushPendingAnchor()
+      lastChannelRef.current = channelId
+      prevCountRef.current = 0
+      unreadScrollPendingRef.current = false
+      pendingRestoreRef.current = {
+        anchor: readScrollAnchor(me.id, boot.workspace.id, channelId),
+      }
     }
     if (loadingOlder || olderRef.current.active) {
+      prevCountRef.current = messages.length
+      return
+    }
+    if (unreadScrollPendingRef.current) {
+      prevCountRef.current = messages.length
+      return
+    }
+    const restore = pendingRestoreRef.current
+    if (restore) {
+      if (loading && messages.length === 0) return
+      if (messages.length === 0) {
+        pendingRestoreRef.current = null
+        prevCountRef.current = 0
+        return
+      }
+      if (highlightMessageId && messages.some((message) => message.id === highlightMessageId)) {
+        const target = document.getElementById(`message-${highlightMessageId}`)
+        if (target) {
+          target.scrollIntoView({ block: 'center' })
+          pendingRestoreRef.current = null
+          prevCountRef.current = messages.length
+          return
+        }
+      }
+      if (restore.anchor) {
+        const target = document.getElementById(`message-${restore.anchor.messageId}`)
+        if (target) {
+          const containerRect = element.getBoundingClientRect()
+          const targetRect = target.getBoundingClientRect()
+          element.scrollTop += targetRect.top - containerRect.top - restore.anchor.offset
+          pendingRestoreRef.current = null
+          prevCountRef.current = messages.length
+          return
+        }
+      }
+      if (loading) return
+      element.scrollTo({ top: element.scrollHeight, behavior: 'instant' })
+      pendingRestoreRef.current = null
       prevCountRef.current = messages.length
       return
     }
@@ -214,7 +396,64 @@ export function ChatView({
       if (nearBottom) element.scrollTop = element.scrollHeight
     }
     prevCountRef.current = messages.length
-  }, [messages, channel?.id, me.id, loadingOlder, highlightMessageId])
+  }, [
+    messages,
+    channel,
+    me.id,
+    boot.workspace.id,
+    ownerKey,
+    loading,
+    loadingOlder,
+    highlightMessageId,
+    flushPendingAnchor,
+  ])
+
+  const unreadMarkerKey =
+    channel && unreadMarkerSeq !== null ? `${channel.id}:${unreadMarkerSeq}` : null
+  const showUnreadBar = unreadMarkerKey !== null && dismissedUnreadKey !== unreadMarkerKey
+
+  const jumpToUnread = async () => {
+    if (!channel || unreadMarkerSeq === null) return
+    const markerKey = `${channel.id}:${unreadMarkerSeq}`
+    setDismissedUnreadKey(markerKey)
+    const firstLoadedSeq = messages[0]?.seq
+    const needsAround =
+      hasMore &&
+      onLoadUnread !== undefined &&
+      (firstLoadedSeq === undefined || firstLoadedSeq > unreadMarkerSeq)
+    if (needsAround) {
+      unreadScrollPendingRef.current = true
+      await onLoadUnread(unreadMarkerSeq)
+      return
+    }
+    const separator = document.getElementById(`unread-sep-${channel.id}`)
+    if (separator) {
+      separator.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      return
+    }
+    const firstUnread = messages.find((message) => message.seq >= unreadMarkerSeq)
+    if (firstUnread) {
+      document.getElementById(`message-${firstUnread.id}`)?.scrollIntoView({ block: 'start' })
+    }
+  }
+
+  useEffect(() => {
+    if (!unreadScrollPendingRef.current || unreadMarkerSeq === null || !channel) return
+    const separator = document.getElementById(`unread-sep-${channel.id}`)
+    if (separator) {
+      separator.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      unreadScrollPendingRef.current = false
+      return
+    }
+    const firstUnread = messages.find((message) => message.seq >= unreadMarkerSeq)
+    if (firstUnread) {
+      const target = document.getElementById(`message-${firstUnread.id}`)
+      if (target) {
+        target.scrollIntoView({ block: 'start' })
+        unreadScrollPendingRef.current = false
+      }
+    }
+  }, [messages, channel, unreadMarkerSeq])
 
   const typingLabel = (() => {
     const names = typingUsers
@@ -345,8 +584,17 @@ export function ChatView({
       }
       if (showUnread) {
         nodes.push(
-          <div className="unread-sep" key={`unread-${message.id}`}>
-            <span>Mensajes nuevos</span>
+          // biome-ignore lint/a11y/useSemanticElements: separador con texto visible dentro del hilo de mensajes
+          <div
+            className="unread-sep"
+            id={`unread-sep-${channel.id}`}
+            key={`unread-${message.id}`}
+            role="separator"
+            aria-label="Mensajes nuevos"
+          >
+            <span>
+              <b className="unread-new-tag">Nuevo</b> · mensajes sin leer
+            </span>
           </div>,
         )
       }
@@ -578,7 +826,19 @@ export function ChatView({
         </div>
       )}
 
-      <div className="messages-scroll" ref={scrollRef} tabIndex={-1}>
+      {showUnreadBar && unreadMarkerSeq !== null && (
+        <div className="unread-jump-bar" role="status">
+          <span className="unread-jump-text">
+            <ArrowDown size={15} aria-hidden="true" />
+            {unreadCount > 1 ? `${unreadCount} mensajes nuevos` : '1 mensaje nuevo'}
+          </span>
+          <button type="button" className="btn-sm btn-primary" onClick={() => void jumpToUnread()}>
+            Ir al primer mensaje no leído
+          </button>
+        </div>
+      )}
+
+      <div className="messages-scroll" ref={scrollRef} tabIndex={-1} onScroll={handleScroll}>
         <div className="messages-inner">
           {hasMore && (
             <div className="load-older-wrap">

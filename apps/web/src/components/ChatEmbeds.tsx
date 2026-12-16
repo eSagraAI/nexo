@@ -1,5 +1,5 @@
 import type { Message, WorkspaceMember } from '@nexo/shared'
-import { ArrowUpRight, FileText, ListChecks, MessagesSquare } from 'lucide-react'
+import { ArrowUpRight, FileText, ListChecks, MessageCircle, MessagesSquare } from 'lucide-react'
 import type { AppLinkType } from '../lib/app-links'
 import { formatListDate } from '../lib/lists'
 import { formatRelativeShort } from '../lib/time'
@@ -13,6 +13,7 @@ interface ChatEmbedsProps {
 function iconFor(type: AppLinkType) {
   if (type === 'note') return <FileText size={16} aria-hidden="true" />
   if (type === 'list') return <ListChecks size={16} aria-hidden="true" />
+  if (type === 'message') return <MessageCircle size={16} aria-hidden="true" />
   return <MessagesSquare size={16} aria-hidden="true" />
 }
 
@@ -104,6 +105,7 @@ export function ChatEmbeds({ message, members = [], onOpenAppLink }: ChatEmbedsP
           <span className="embed-body">
             <span className="embed-kicker">{preview.subtitle}</span>
             <strong>{preview.title}</strong>
+            {preview.excerpt && <span className="embed-excerpt">{preview.excerpt}</span>}
           </span>
           <ArrowUpRight size={15} className="embed-open" aria-hidden="true" />
         </button>

@@ -351,6 +351,8 @@ export function createList(
         now,
       )
     }
+    // Refresca el documento FTS después de insertar columnas y fila inicial.
+    touchList(db, id, now)
   })
   return getListDetail(db, id, userId)
 }

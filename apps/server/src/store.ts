@@ -9,11 +9,11 @@ import type {
   ChannelType,
   ForumPostPermission,
   Message,
+  MessageDetailResponse,
   PinnedMessagesResponse,
   ReactionGroup,
   SavedMessage,
   SavedMessagesResponse,
-  SearchResult,
   ThreadResponse,
   User,
   UserSummary,
@@ -242,6 +242,24 @@ function unreadCountForChannel(
   return row?.count ?? 0
 }
 
+function firstUnreadSeqForChannel(
+  db: Db,
+  channelId: string,
+  userId: string,
+  lastReadSeq: number,
+): number | null {
+  const row = get<{ seq: number | null }>(
+    db,
+    `SELECT MIN(seq) AS seq FROM messages
+     WHERE channel_id = ? AND seq > ? AND user_id != ? AND deleted_at IS NULL
+       AND parent_id IS NULL`,
+    channelId,
+    lastReadSeq,
+    userId,
+  )
+  return row?.seq ?? null
+}
+
 function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: string): ChannelSummary {
   const membership = get<{ last_read_seq: number }>(
     db,
@@ -281,6 +299,11 @@ function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: string): Cha
     const clean = lastMessage.content.replace(/\s+/g, ' ').trim()
     lastMessagePreview = clean ? clean.slice(0, 120) : 'Archivo adjunto'
   }
+  const unreadCount = membership ? unreadCountForChannel(db, row.id, viewerId, lastReadSeq) : 0
+  const firstUnreadSeq =
+    membership && unreadCount > 0
+      ? firstUnreadSeqForChannel(db, row.id, viewerId, lastReadSeq)
+      : null
 
   return {
     id: row.id,
@@ -298,7 +321,8 @@ function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: string): Cha
     pinnedCount,
     lastSeq: row.last_seq,
     lastReadSeq,
-    unreadCount: membership ? unreadCountForChannel(db, row.id, viewerId, lastReadSeq) : 0,
+    unreadCount,
+    firstUnreadSeq,
     dmUserId: dmUser?.id ?? null,
     dmUser,
     lastMessagePreview,
@@ -471,7 +495,7 @@ export function serializeMessage(
   db: Db,
   row: MessageRow,
   viewerId: string,
-  flags?: { pinned: boolean; saved: boolean },
+  flags?: { pinned: boolean; saved: boolean; tag?: string; note?: string },
 ): Message {
   const authorRow = getUserById(db, row.user_id)
   if (!authorRow) throw new HttpError(500, 'No se encontró el autor del mensaje.')
@@ -521,16 +545,23 @@ export function serializeMessage(
         row.id,
       ),
     )
-  const saved =
-    flags?.saved ??
-    Boolean(
-      get<{ present: number }>(
-        db,
-        'SELECT 1 AS present FROM saved_messages WHERE message_id = ? AND user_id = ?',
-        row.id,
-        viewerId,
-      ),
+  let saved = flags?.saved
+  let savedTag = flags?.tag
+  let savedNote = flags?.note
+  if (saved === undefined) {
+    const savedRow = get<{ tag: string; note: string }>(
+      db,
+      'SELECT tag, note FROM saved_messages WHERE message_id = ? AND user_id = ?',
+      row.id,
+      viewerId,
     )
+    saved = Boolean(savedRow)
+    savedTag = savedRow?.tag ?? ''
+    savedNote = savedRow?.note ?? ''
+  } else if (saved) {
+    savedTag = flags?.tag ?? ''
+    savedNote = flags?.note ?? ''
+  }
 
   return {
     id: row.id,
@@ -550,6 +581,7 @@ export function serializeMessage(
     lastReplyAt,
     pinned,
     saved,
+    ...(saved ? { savedTag: savedTag ?? '', savedNote: savedNote ?? '' } : {}),
     linkPreviews: row.deleted_at ? [] : extractLinkPreviews(db, row.content, viewerId),
     embed: row.deleted_at ? null : serializeEmbed(db, row.embed_type, row.embed_id, viewerId),
     status: 'sent',
@@ -567,20 +599,22 @@ export function serializeMessages(db: Db, rows: MessageRow[], viewerId: string):
       ...ids,
     ).map((row) => row.message_id),
   )
-  const savedIds = new Set(
-    all<{ message_id: string }>(
-      db,
-      `SELECT message_id FROM saved_messages WHERE user_id = ? AND message_id IN (${placeholders})`,
-      viewerId,
-      ...ids,
-    ).map((row) => row.message_id),
+  const savedRows = all<{ message_id: string; tag: string; note: string }>(
+    db,
+    `SELECT message_id, tag, note FROM saved_messages WHERE user_id = ? AND message_id IN (${placeholders})`,
+    viewerId,
+    ...ids,
   )
-  return rows.map((row) =>
-    serializeMessage(db, row, viewerId, {
+  const savedMap = new Map(savedRows.map((row) => [row.message_id, row]))
+  return rows.map((row) => {
+    const saved = savedMap.get(row.id)
+    return serializeMessage(db, row, viewerId, {
       pinned: pinnedIds.has(row.id),
-      saved: savedIds.has(row.id),
-    }),
-  )
+      saved: Boolean(saved),
+      tag: saved?.tag ?? '',
+      note: saved?.note ?? '',
+    })
+  })
 }
 
 export function listChannelMessages(
@@ -677,54 +711,21 @@ export function getThread(db: Db, messageId: string, viewerId: string): ThreadRe
   }
 }
 
-export function getSearchResults(
+export function getMessageDetail(
   db: Db,
-  workspaceId: string,
+  messageId: string,
   viewerId: string,
-  options: { query: string; channelId?: string; authorId?: string; limit?: number },
-): SearchResult[] {
-  const limit = Math.min(Math.max(Math.trunc(options.limit ?? 40), 1), 50)
-  const escaped = options.query.replace(/[\\%_]/g, (character) => `\\${character}`)
-  const clauses = ['m.workspace_id = ?', 'm.deleted_at IS NULL', "m.content LIKE ? ESCAPE '\\'"]
-  const params: Array<string | number> = [viewerId, workspaceId, `%${escaped}%`]
-  if (options.channelId) {
-    clauses.push('m.channel_id = ?')
-    params.push(options.channelId)
+): MessageDetailResponse {
+  const row = get<MessageRow>(db, 'SELECT * FROM messages WHERE id = ?', messageId)
+  if (!row || row.deleted_at) throw new HttpError(404, 'Mensaje no encontrado.')
+  const channel = requireChannelMember(db, row.channel_id, viewerId)
+  return {
+    message: serializeMessage(db, row, viewerId),
+    channel: toActivityChannel(db, channel, viewerId),
   }
-  if (options.authorId) {
-    clauses.push('m.user_id = ?')
-    params.push(options.authorId)
-  }
-  params.push(limit)
-
-  const rows = all<MessageRow>(
-    db,
-    `SELECT m.* FROM messages m
-     JOIN channel_members cm ON cm.channel_id = m.channel_id AND cm.user_id = ?
-     WHERE ${clauses.join(' AND ')}
-     ORDER BY m.created_at DESC, m.seq DESC
-     LIMIT ?`,
-    ...params,
-  )
-
-  return rows.map((row) => {
-    const channel = getChannelById(db, row.channel_id)
-    if (!channel) throw new HttpError(500, 'No se encontró el canal del mensaje.')
-    const dmUser = channel.kind === 'dm' ? getDmOtherUser(db, channel.id, viewerId) : undefined
-    return {
-      message: serializeMessage(db, row, viewerId),
-      channel: {
-        id: channel.id,
-        name: channel.kind === 'dm' ? (dmUser?.name ?? 'Mensaje directo') : channel.name,
-        kind: channel.kind,
-        channelType: channel.channel_type,
-        dmUserId: dmUser?.id ?? null,
-      },
-    }
-  })
 }
 
-function toActivityChannel(db: Db, channel: ChannelRow, viewerId: string): ActivityChannel {
+export function toActivityChannel(db: Db, channel: ChannelRow, viewerId: string): ActivityChannel {
   const dmUser = channel.kind === 'dm' ? getDmOtherUser(db, channel.id, viewerId) : undefined
   return {
     id: channel.id,
@@ -774,38 +775,64 @@ export function setMessagePinned(
   return { pinned: next, pinnedCount, channelId: row.channel_id }
 }
 
+export interface SaveMessageOptions {
+  saved?: boolean
+  tag?: string
+  note?: string
+}
+
 export function setMessageSaved(
   db: Db,
   messageId: string,
   viewerId: string,
-  saved?: boolean,
-): { saved: boolean; channelId: string } {
+  input: SaveMessageOptions | boolean = {},
+): { saved: boolean; channelId: string; tag: string; note: string } {
+  const options: SaveMessageOptions = typeof input === 'boolean' ? { saved: input } : input
   const row = get<MessageRow>(db, 'SELECT * FROM messages WHERE id = ?', messageId)
   if (!row) throw new HttpError(404, 'Mensaje no encontrado.')
   requireChannelMember(db, row.channel_id, viewerId)
   if (row.deleted_at) throw new HttpError(400, 'No puedes guardar un mensaje eliminado.')
-  const existing = Boolean(
-    get<{ present: number }>(
-      db,
-      'SELECT 1 AS present FROM saved_messages WHERE message_id = ? AND user_id = ?',
-      messageId,
-      viewerId,
-    ),
+  const existing = get<{ tag: string; note: string }>(
+    db,
+    'SELECT tag, note FROM saved_messages WHERE message_id = ? AND user_id = ?',
+    messageId,
+    viewerId,
   )
-  const next = saved ?? !existing
+  const next = options.saved ?? !existing
+  const tag = (options.tag ?? existing?.tag ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)
+  const note = (options.note ?? existing?.note ?? '').trim().slice(0, 200)
+  const now = new Date().toISOString()
   if (next && !existing) {
     run(
       db,
-      'INSERT INTO saved_messages (user_id, message_id, workspace_id, created_at) VALUES (?, ?, ?, ?)',
+      'INSERT INTO saved_messages (user_id, message_id, workspace_id, created_at, tag, note, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       viewerId,
       messageId,
       row.workspace_id,
-      new Date().toISOString(),
+      now,
+      tag,
+      note,
+      now,
+    )
+  } else if (next && existing) {
+    run(
+      db,
+      'UPDATE saved_messages SET tag = ?, note = ?, updated_at = ? WHERE message_id = ? AND user_id = ?',
+      tag,
+      note,
+      now,
+      messageId,
+      viewerId,
     )
   } else if (!next && existing) {
     run(db, 'DELETE FROM saved_messages WHERE message_id = ? AND user_id = ?', messageId, viewerId)
   }
-  return { saved: next, channelId: row.channel_id }
+  return {
+    saved: next,
+    channelId: row.channel_id,
+    tag: next ? tag : '',
+    note: next ? note : '',
+  }
 }
 
 export function listPinnedMessages(
@@ -828,16 +855,36 @@ export function listSavedMessages(
   db: Db,
   workspaceId: string,
   viewerId: string,
+  options: { query?: string; tag?: string } = {},
 ): SavedMessagesResponse {
-  const rows = all<MessageRow>(
+  const clauses = ['s.user_id = ?', 's.workspace_id = ?', 'm.deleted_at IS NULL', 'cm.user_id = ?']
+  const params: Array<string | number> = [viewerId, workspaceId, viewerId]
+  const tagFilter = (options.tag ?? '').trim()
+  if (tagFilter) {
+    clauses.push('s.tag = ?')
+    params.push(tagFilter)
+  }
+  const text = (options.query ?? '').trim()
+  if (text) {
+    const escaped = text.replace(/[\\%_]/g, (character) => `\\${character}`)
+    const pattern = `%${escaped}%`
+    clauses.push(
+      "(m.content LIKE ? ESCAPE '\\' OR s.tag LIKE ? ESCAPE '\\' OR s.note LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\')",
+    )
+    params.push(pattern, pattern, pattern, pattern)
+  }
+  const rows = all<MessageRow & { saved_tag: string; saved_note: string; saved_at: string }>(
     db,
-    `SELECT m.* FROM saved_messages s
+    `SELECT m.*, s.tag AS saved_tag, s.note AS saved_note,
+            COALESCE(NULLIF(s.updated_at, ''), s.created_at) AS saved_at
+     FROM saved_messages s
      JOIN messages m ON m.id = s.message_id
-     WHERE s.user_id = ? AND s.workspace_id = ? AND m.deleted_at IS NULL
-     ORDER BY s.created_at DESC
-     LIMIT 100`,
-    viewerId,
-    workspaceId,
+     JOIN channel_members cm ON cm.channel_id = m.channel_id
+     JOIN users u ON u.id = m.user_id
+     WHERE ${clauses.join(' AND ')}
+     ORDER BY saved_at DESC, s.created_at DESC
+     LIMIT 200`,
+    ...params,
   )
   const messages = serializeMessages(db, rows, viewerId)
   const items: SavedMessage[] = []
@@ -846,9 +893,27 @@ export function listSavedMessages(
     if (!row) return
     const channel = getChannelById(db, row.channel_id)
     if (!channel) return
-    items.push({ message, channel: toActivityChannel(db, channel, viewerId) })
+    items.push({
+      message,
+      channel: toActivityChannel(db, channel, viewerId),
+      tag: row.saved_tag,
+      note: row.saved_note,
+      savedAt: row.saved_at,
+    })
   })
-  return { items }
+  const tags = all<{ tag: string }>(
+    db,
+    `SELECT DISTINCT s.tag AS tag FROM saved_messages s
+     JOIN messages m ON m.id = s.message_id
+     JOIN channel_members cm ON cm.channel_id = m.channel_id
+     WHERE s.user_id = ? AND s.workspace_id = ? AND m.deleted_at IS NULL
+       AND cm.user_id = ? AND s.tag != ''
+     ORDER BY s.tag COLLATE NOCASE ASC`,
+    viewerId,
+    workspaceId,
+    viewerId,
+  ).map((row) => row.tag)
+  return { items, tags }
 }
 
 export function getActivity(

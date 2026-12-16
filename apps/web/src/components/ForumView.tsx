@@ -46,6 +46,7 @@ import { FORUM_STATE_LABELS, isForumModerator, parseTagInput } from '../lib/foru
 import { formatFullDate, formatRelativeShort } from '../lib/time'
 import { AgentStream, type AgentStreamState } from './AgentStream'
 import { Avatar } from './Avatar'
+import BookmarkModal from './BookmarkModal'
 import { Composer } from './Composer'
 import { MessageItem } from './MessageItem'
 import { Modal } from './Modal'
@@ -64,6 +65,7 @@ interface ForumViewProps {
   boot: BootstrapResponse
   refreshKey: number
   openTopicRequest: { topicId: string; nonce: number } | null
+  highlightMessageId?: string | null
   agentTurns: AgentStreamState[]
   approvals: AgentApproval[]
   onDecideApproval: (approvalId: string, optionId: string) => Promise<void>
@@ -115,6 +117,7 @@ export default function ForumView({
   boot,
   refreshKey,
   openTopicRequest,
+  highlightMessageId = null,
   agentTurns,
   approvals,
   onDecideApproval,
@@ -147,6 +150,7 @@ export default function ForumView({
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null)
   const [detail, setDetail] = useState<ForumTopicDetailResponse | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
+  const [bookmarkTarget, setBookmarkTarget] = useState<Message | null>(null)
   const [creating, setCreating] = useState(false)
   const [newTitle, setNewTitle] = useState('')
   const [newTags, setNewTags] = useState('')
@@ -345,6 +349,14 @@ export default function ForumView({
   }, [replyCount, selectedTopicId])
 
   useEffect(() => {
+    if (!highlightMessageId || !detail) return
+    const timer = window.setTimeout(() => {
+      document.getElementById(`message-${highlightMessageId}`)?.scrollIntoView({ block: 'center' })
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [highlightMessageId, detail])
+
+  useEffect(() => {
     const element = scrollRef.current
     if (!element) return
     if (topicTurns.length === 0) {
@@ -482,31 +494,28 @@ export default function ForumView({
     }
   }
 
-  const saveMessage = async (message: { id: string; saved: boolean }) => {
-    try {
-      const result = await api.saveMessage(message.id, !message.saved)
-      setDetail((current) => {
-        if (!current) return current
-        return {
-          ...current,
-          post:
-            current.post.id === message.id
-              ? { ...current.post, saved: result.saved }
-              : current.post,
-          replies: current.replies.map((reply) =>
-            reply.message.id === message.id
-              ? { ...reply, message: { ...reply.message, saved: result.saved } }
-              : reply,
-          ),
-        }
-      })
-      onToast(
-        result.saved ? 'Mensaje guardado en tu lista.' : 'Mensaje quitado de guardados.',
-        'success',
-      )
-    } catch (error) {
-      onToast(errorMessage(error), 'error')
-    }
+  const applySavedResult = (
+    messageId: string,
+    result: { saved: boolean; tag: string; note: string },
+  ) => {
+    setDetail((current) => {
+      if (!current) return current
+      const nextFields = {
+        saved: result.saved,
+        savedTag: result.saved ? result.tag : '',
+        savedNote: result.saved ? result.note : '',
+      }
+      return {
+        ...current,
+        post: current.post.id === messageId ? { ...current.post, ...nextFields } : current.post,
+        replies: current.replies.map((reply) =>
+          reply.message.id === messageId
+            ? { ...reply, message: { ...reply.message, ...nextFields } }
+            : reply,
+        ),
+      }
+    })
+    setBookmarkTarget(null)
   }
 
   const askDeleteTopic = () => {
@@ -1221,13 +1230,14 @@ export default function ForumView({
                 mentionNames={mentionNames}
                 inThread
                 hidePin
+                highlight={highlightMessageId === post.id}
                 onReact={(messageId, emoji) => void react(messageId, emoji)}
                 onEdit={editMessage}
                 onDelete={(message) =>
                   deleteMessage(message as typeof message & { parentId: string | null })
                 }
                 onPin={() => undefined}
-                onSave={(message) => void saveMessage(message)}
+                onSave={setBookmarkTarget}
                 onRemind={onRemind}
                 onOpenAppLink={onOpenAppLink}
                 onToast={onToast}
@@ -1290,13 +1300,14 @@ export default function ForumView({
                       mentionNames={mentionNames}
                       inThread
                       hidePin
+                      highlight={highlightMessageId === reply.message.id}
                       onReact={(messageId, emoji) => void react(messageId, emoji)}
                       onEdit={editMessage}
                       onDelete={(message) =>
                         deleteMessage(message as typeof message & { parentId: string | null })
                       }
                       onPin={() => undefined}
-                      onSave={(message) => void saveMessage(message)}
+                      onSave={setBookmarkTarget}
                       onRemind={onRemind}
                       onOpenAppLink={onOpenAppLink}
                       onToast={onToast}
@@ -1500,6 +1511,14 @@ export default function ForumView({
             </div>
           </div>
         </Modal>
+      )}
+      {bookmarkTarget && (
+        <BookmarkModal
+          message={bookmarkTarget}
+          onClose={() => setBookmarkTarget(null)}
+          onSaved={(result) => applySavedResult(bookmarkTarget.id, result)}
+          onToast={onToast}
+        />
       )}
     </section>
   )

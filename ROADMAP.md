@@ -43,17 +43,17 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Hilos, respuestas y panel lateral.
 - [x] Menciones, reacciones, edición y borrado.
 - [x] Archivos e imágenes.
-- [x] Búsqueda local con filtros.
-- [x] Presencia, escritura y no leídos.
+- [x] Búsqueda global FTS5 con filtros por tipo, canal, persona y fecha (hito de búsqueda global).
+- [x] Presencia, escritura y no leídos con barra de salto al primer no leído, separador «Nuevo» y memoria de posición por canal.
 - [x] Mensajes fijados por canal con panel propio.
-- [x] Mensajes guardados por persona (marcadores).
+- [x] Mensajes guardados por persona (marcadores) con etiqueta propia, nota corta, búsqueda y privacidad.
 - [x] Bandeja de actividad con menciones, hilos y no leídos.
 - [x] Notificaciones del sistema en la app de escritorio y en el navegador (si se concede permiso).
 - [x] Rediseño de la interfaz: barra lateral con secciones y favoritos, cabecera con miembros y búsqueda, mensajes agrupados, separadores de día, compositor con menciones y formato, paneles de hilo y búsqueda, paleta, menús contextuales, esqueletos y modo compacto real.
 - [x] Compositor con formato (negrita, cursiva, tachado, código, bloque de código, citas, títulos, enlaces), autocompletado de menciones y atajos de teclado.
 - [ ] Mensajes directos de grupo.
 - [x] Enlaces permanentes a notas, listas y temas de foro con tarjeta de vista previa en el chat.
-- [ ] Enlaces permanentes a mensajes concretos.
+- [x] Enlaces permanentes a mensajes concretos (`/m/:id`) con salto al canal y al día, resaltado, apertura de hilo y tarjeta con autor, canal y texto.
 - [x] Envío programado y recordatorios con panel propio y cancelación.
 - [ ] Borradores.
 - [ ] Emojis personalizados, comandos de barra y grupos de usuarios.
@@ -102,9 +102,23 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [ ] SFU LiveKit para llamadas grandes (la malla actual es para grupos pequeños).
 - [ ] Grabación, transcripción, audio del sistema al compartir pantalla y moderación/roles de llamada.
 
+## Hito — Búsqueda global, enlaces permanentes y marcadores (fases 2 y 3)
+
+**Estado: completado.**
+
+- [x] Búsqueda global con FTS5 de SQLite y atajo `Ctrl/Cmd + Shift + F`: mensajes, temas de foro, notas, listas y personas, con filtros por tipo, canal, persona y fecha (hoy, esta semana, rango), resultados agrupados, coincidencias resaltadas sin distinguir tildes, navegación con teclado y permisos por canal.
+- [x] Enlaces permanentes `/m/:id`: copiar desde el menú del mensaje, saltar al canal y al entorno del mensaje, resaltarlo y abrir el hilo si es una respuesta; tarjeta de vista previa con autor, canal y texto al pegarlo en el chat.
+- [x] Marcadores privados en **Guardados** con etiqueta propia, nota corta, búsqueda por texto, filtros por etiqueta, edición, borrado y apertura del mensaje.
+- [x] No leídos con barra «Ir al primer mensaje no leído», separador «Nuevo» y memoria de la posición de desplazamiento por canal.
+- [x] `SearchPanel`, `SavedPanel` y `BookmarkModal` con carga perezosa; presupuesto del bundle revisado a 170/34/204 KB gzip con justificación en `docs/PLAN.md`.
+- [x] Pruebas automáticas de búsqueda con filtros y permisos, enlaces permanentes, marcadores y no leídos, más prueba de rendimiento con 10.000 mensajes (p95 4,14 ms) y prueba manual con dos cuentas.
+- [x] Capturas revisadas en escritorio y móvil y documentación actualizada (README, ROADMAP, paridad, arquitectura y plan).
+
 ## Fase 3 — Búsqueda, archivos y retención
 
-- [ ] Índice de texto completo con permisos por canal.
+**Estado: parcial, con búsqueda de texto completo local funcionando.**
+
+- [x] Índice de texto completo con permisos por canal (FTS5 de SQLite; OpenSearch queda para escala mayor).
 - [ ] Vistas previas de documentos, vídeo y audio.
 - [ ] Cuotas, tipos permitidos y análisis de archivos.
 - [ ] Retención configurable y exportación de un espacio.
@@ -196,7 +210,7 @@ Las metas se medirán en CI y en pruebas de carga antes de una 1.0:
 ## Riesgos abiertos
 
 - **Escala de SQLite.** Suficiente para un equipo pequeño; el camino a Postgres está documentado, pero no implementado.
-- **Búsqueda.** `LIKE` es simple y predecible; un índice dedicado llegará con la fase 3.
+- **Búsqueda.** FTS5 de SQLite funciona en local y está medido con 10.000 mensajes (p95 ~4 ms), pero el índice vive en el mismo proceso y no reemplaza a OpenSearch para despliegues grandes o federados.
 - **Tiempo real.** Un solo proceso con hub en memoria; no hay puente entre réplicas todavía.
 - **Llamadas.** La malla WebRTC funciona para hasta 6 participantes y necesita señalización en el mismo proceso; las llamadas activas se pierden si el servidor se reinicia y no hay grabación, transcripción, moderación ni credenciales TURN efímeras. En NAT estricta sin coturn configurado puede no haber conexión; la guía local está en `docs/CALLS.md`.
 - **Seguridad.** Faltan verificación de correo, recuperación de contraseña, auditoría general del espacio y límites distribuidos. Los foros tienen auditoría propia (`forum_audit`) y permisos de publicación/moderación; los agentes tienen auditoría propia (`agent_audit`), aprobaciones humanas, límites, modo de prueba y defensa básica ante inyección. Las notas y listas comprueban pertenencia al canal, pero no tienen auditoría propia ni cifrado en reposo.

@@ -33,6 +33,7 @@ export interface PaletteActions {
   onToggleTheme: () => void
   onToggleDensity: () => void
   onSearchMessages: (query: string) => void
+  onOpenSearch: () => void
   onCreateWorkspace: () => void
   onOpenMembers: () => void
   onOpenActivity: () => void
@@ -128,6 +129,15 @@ export function CommandPalette({
         run: () => actions.onOpenDm(member.id),
       })
     }
+    items.push({
+      id: 'action-global-search',
+      section: 'Búsqueda',
+      label: 'Buscar en todo Nexo',
+      hint: 'Ctrl+Shift+F',
+      icon: <Search size={17} />,
+      keywords: 'buscar global mensajes temas notas listas personas',
+      run: actions.onOpenSearch,
+    })
     items.push(
       {
         id: 'action-create-channel',
@@ -288,17 +298,19 @@ export function CommandPalette({
   const items = useMemo<PaletteItem[]>(() => {
     const needle = normalizeText(query)
     const filtered = needle
-      ? allItems.filter((item) =>
-          normalizeText(`${item.label} ${item.hint} ${item.keywords}`).includes(needle),
+      ? allItems.filter(
+          (item) =>
+            item.id !== 'action-global-search' &&
+            normalizeText(`${item.label} ${item.hint} ${item.keywords}`).includes(needle),
         )
       : allItems
     const limited = filtered.slice(0, 14)
     if (trimmed.length > 0) {
       const searchItem: PaletteItem = {
-        id: 'search-messages',
+        id: 'search-global',
         section: 'Búsqueda',
-        label: `Buscar «${trimmed}» en los mensajes`,
-        hint: 'Abrir búsqueda',
+        label: `Buscar «${trimmed}» en todo Nexo`,
+        hint: 'Mensajes, notas, listas y personas',
         icon: <Search size={17} />,
         keywords: '',
         run: () => actions.onSearchMessages(trimmed),

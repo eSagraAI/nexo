@@ -31,7 +31,7 @@ No incluye: copiar la interfaz de Slack, usar sus API internas, revender su marc
 - Paleta de comandos con `Ctrl/Cmd + K`.
 - Tema claro/oscuro, densidad cómoda/compacta y movimiento reducido.
 - Mensajes con envío optimista, estado de envío, edición en línea y acciones al pasar el ratón.
-- Búsqueda con filtros y salto al mensaje.
+- Búsqueda global con FTS5 (`Ctrl/Cmd + Shift + F`), filtros por tipo, canal, persona y fecha, y salto al mensaje.
 - Diseño accesible: foco visible, etiquetas, contraste y navegación por teclado.
 
 ## 6. Arquitectura objetivo
@@ -65,7 +65,8 @@ En la etapa actual todo vive en un proceso Node.js con SQLite. La separación se
 - `reactions`: emoji por mensaje y usuario.
 - `files`: metadatos, almacenamiento local y vínculo al mensaje.
 - `pinned_messages`: mensajes fijados por canal, quién los fijó y cuándo.
-- `saved_messages`: mensajes guardados por persona dentro de un espacio.
+- `saved_messages`: mensajes guardados por persona dentro de un espacio, con `tag`, `note` y `updated_at`.
+- `search_fts`: tabla virtual FTS5 con vistas y triggers para mensajes, temas de foro, notas, listas y personas; los mensajes raíz de foro se indexan como tema y sus respuestas como mensaje.
 
 La secuencia es por canal. Los mensajes raíz y las respuestas comparten secuencia; el cliente ordena y agrupa por `parent_id`.
 
@@ -92,9 +93,10 @@ Metas p95 para la 1.0: eco local < 50 ms, acuse < 200 ms, entrega < 300 ms, camb
 
 En esta etapa se mide lo que se puede repetir en local:
 
-- `pnpm bundle:check` falla si el bundle web supera 165 KB de JS gzip, 32 KB de CSS gzip o 196 KB en total. Medido el 16 de diciembre de 2026: 161,36 KB JS (543,84 KB sin comprimir), 31,24 KB CSS (159,17 KB sin comprimir) y 192,60 KB en total (gzip).
-  - **Justificación del cambio (antes 155/30/185 KB):** el hito de llamadas añade ~9,6 KB de JS y ~2,6 KB de CSS gzip. Todo el código de la sala de llamadas se separa con `React.lazy` (`CallRoom` 7,55 KB gzip de JS y 2,29 KB de CSS) y su hoja `styles/calls.css` solo se carga al abrir una llamada; el trozo principal queda en 123,21 KB gzip, por debajo del límite anterior de 135 KB y muy lejos del nuevo. Los estilos mínimos del aviso en el canal y del estado «En llamada» (siempre visibles sin abrir la sala) van en `features.css`. El total solo sube al sumar el trozo perezoso; el margen nuevo es de ~3,6 KB JS, ~0,8 KB CSS y ~3,4 KB total. La justificación anterior (135/26/161 → 155/30/185 KB por notas, listas, programados y recordatorios) sigue en el historial de git y en el README.
-- `pnpm perf` arranca el servidor compilado con una base temporal y mide un flujo real. Medido (p95): acuse 1,23 ms, carga de mensajes 3,90 ms, búsqueda 11,20 ms, actividad 1,94 ms, bootstrap 2,40 ms, guardar nota 1,47 ms, cargar nota 0,68 ms, cargar lista 0,81 ms, actualizar fila 1,42 ms, programar mensaje 1,23 ms y crear recordatorio 1,04 ms.
+- `pnpm bundle:check` falla si el bundle web supera 170 KB de JS gzip, 34 KB de CSS gzip o 204 KB en total. Medido el 16 de diciembre de 2026: 167,83 KB JS (562,70 KB sin comprimir), 33,12 KB CSS (166,96 KB sin comprimir) y 200,94 KB en total (gzip).
+  - **Justificación del cambio (antes 165/32/196 KB):** el hito de búsqueda global, enlaces permanentes y marcadores añade ~6,5 KB de JS y ~1,9 KB de CSS gzip. La búsqueda y los guardados se separan con `React.lazy`: `SearchPanel` 3,76 KB gzip de JS, `SavedPanel` 2,34 KB, `BookmarkModal` 1,21 KB y `styles/discovery.css` 1,77 KB, que solo se cargan al abrir uno de esos paneles. El trozo principal queda en 123,71 KB gzip (+0,50 KB), por debajo del límite anterior de 135 KB. El total incluye los trozos perezosos; el margen nuevo es de ~2,2 KB JS, ~0,9 KB CSS y ~3,1 KB total. La justificación anterior (155/30/185 → 165/32/196 KB por llamadas) sigue en el historial de git y en el README.
+- `pnpm perf` arranca el servidor compilado con una base temporal y mide un flujo real. Medido (p95): acuse 1,46 ms, carga de mensajes 4,18 ms, búsqueda global FTS5 6,78 ms, actividad 2,26 ms, bootstrap 2,05 ms, guardar nota 1,21 ms, cargar nota 0,60 ms, cargar lista 0,72 ms, actualizar fila 2,16 ms, programar mensaje 1,58 ms y crear recordatorio 1,01 ms.
+- `search-perf.test.ts` crea una base temporal con 10.000 mensajes en 8 canales, construye el índice FTS5 mediante triggers y mide 20 consultas HTTP reales: p50 3,85 ms y p95 4,14 ms (el objetivo es p95 < 300 ms). Supera con holgura la meta local de búsqueda en esta escala, aunque sigue siendo una medición de un equipo sin carga concurrente.
 - En el navegador, `window.__nexoPerf.summary()` registra cambio de canal desde caché (p95 14,3–27 ms), acuse de envío (p95 7,3 ms) y carga inicial (20,8–54,4 ms) en mediciones locales con pocos datos.
 - El cliente evita volver a pedir canales ya cacheados, pinta las listas con `content-visibility`, carga los paneles pesados con `React.lazy` y memoiza los mensajes.
 
@@ -116,29 +118,29 @@ La interfaz será REST, eventos, WebSocket, SDK TypeScript/Python y MCP. Hay una
 
 ## 12. Fases
 
-| Fase | Resultado                                         | Estado                    |
-| ---- | ------------------------------------------------- | ------------------------- |
-| F0   | Definición, marca, licencias, paridad y ADR       | Hecha en lo esencial      |
-| F1   | Monorepo, CI, diseño, cuentas, espacios, roles    | Parcial                   |
-| F2   | Mensajería, archivos, búsqueda, invitaciones      | Alpha local               |
-| F3   | Búsqueda dedicada, cuotas, retención, exportación | Pendiente                 |
-| F4   | Huddles, Clips, voz y vídeo                       | Pendiente                 |
-| F5   | Canvas y Listas                                   | Parcial (primera versión) |
-| F6   | Workflows                                         | Pendiente                 |
-| F7   | Agentes, SDK y MCP                                | Parcial (ACP y control)   |
-| F8   | SSO/SCIM, auditoría, federación, importador       | Pendiente                 |
-| F9   | Escritorio, móvil, escala y alta disponibilidad   | Pendiente                 |
+| Fase | Resultado                                           | Estado                    |
+| ---- | --------------------------------------------------- | ------------------------- |
+| F0   | Definición, marca, licencias, paridad y ADR         | Hecha en lo esencial      |
+| F1   | Monorepo, CI, diseño, cuentas, espacios, roles      | Parcial                   |
+| F2   | Mensajería, archivos, búsqueda global, invitaciones | Alpha local               |
+| F3   | Búsqueda dedicada, cuotas, retención, exportación   | Parcial (FTS5 local)      |
+| F4   | Huddles, Clips, voz y vídeo                         | Pendiente                 |
+| F5   | Canvas y Listas                                     | Parcial (primera versión) |
+| F6   | Workflows                                           | Pendiente                 |
+| F7   | Agentes, SDK y MCP                                  | Parcial (ACP y control)   |
+| F8   | SSO/SCIM, auditoría, federación, importador         | Pendiente                 |
+| F9   | Escritorio, móvil, escala y alta disponibilidad     | Pendiente                 |
 
 ## 13. Riesgos
 
-| Riesgo                                        | Mitigación                                                     |
-| --------------------------------------------- | -------------------------------------------------------------- |
-| SQLite no escala a un equipo grande           | Camino documentado a Postgres; medir antes                     |
-| Un solo proceso pierde presencia al reiniciar | Reintentos y bootstrap al reconectar; Valkey en fase posterior |
-| Búsqueda `LIKE` es lenta con muchos mensajes  | Índice dedicado en fase 3                                      |
-| Permisos incompletos                          | Pruebas de aislamiento y revisión obligatoria                  |
-| Complejidad de agentes                        | Empezar con herramientas de solo lectura y aprobaciones        |
-| Copia de recursos de Slack                    | Guía clean-room y revisión de licencias                        |
+| Riesgo                                        | Mitigación                                                                     |
+| --------------------------------------------- | ------------------------------------------------------------------------------ |
+| SQLite no escala a un equipo grande           | Camino documentado a Postgres; medir antes                                     |
+| Un solo proceso pierde presencia al reiniciar | Reintentos y bootstrap al reconectar; Valkey en fase posterior                 |
+| Búsqueda FTS5 local no cubre escala grande    | Medido con 10.000 mensajes (p95 ~4 ms); OpenSearch queda como camino de escala |
+| Permisos incompletos                          | Pruebas de aislamiento y revisión obligatoria                                  |
+| Complejidad de agentes                        | Empezar con herramientas de solo lectura y aprobaciones                        |
+| Copia de recursos de Slack                    | Guía clean-room y revisión de licencias                                        |
 
 ## 14. Definición de terminado
 

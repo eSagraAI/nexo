@@ -29,6 +29,7 @@ import type {
   ListsResponse,
   MeResponse,
   Message,
+  MessageDetailResponse,
   Note,
   NoteScopeType,
   NoteVersion,
@@ -37,6 +38,7 @@ import type {
   Reminder,
   SavedMessagesResponse,
   ScheduledMessage,
+  SearchContentType,
   SearchResponse,
   ThreadResponse,
   User,
@@ -188,20 +190,30 @@ export const api = {
       body: { emoji },
     }),
   thread: (messageId: string) => request<ThreadResponse>(`/messages/${messageId}/thread`),
+  messageDetail: (messageId: string) =>
+    request<MessageDetailResponse>(`/messages/${encodeURIComponent(messageId)}`),
   pinMessage: (messageId: string, pinned?: boolean) =>
     request<{ pinned: boolean; pinnedCount: number }>(`/messages/${messageId}/pin`, {
       method: 'POST',
       body: { pinned },
     }),
-  saveMessage: (messageId: string, saved?: boolean) =>
-    request<{ saved: boolean }>(`/messages/${messageId}/save`, {
+  saveMessage: (
+    messageId: string,
+    input?: boolean | { saved?: boolean; tag?: string; note?: string },
+  ) =>
+    request<{ saved: boolean; tag: string; note: string }>(`/messages/${messageId}/save`, {
       method: 'POST',
-      body: { saved },
+      body: typeof input === 'boolean' ? { saved: input } : (input ?? {}),
     }),
   pinnedMessages: (channelId: string) =>
     request<PinnedMessagesResponse>(`/channels/${channelId}/pinned`),
-  savedMessages: (workspaceId: string) =>
-    request<SavedMessagesResponse>(`/workspaces/${workspaceId}/saved`),
+  savedMessages: (workspaceId: string, params: { q?: string; tag?: string } = {}) => {
+    const search = new URLSearchParams()
+    if (params.q?.trim()) search.set('q', params.q.trim())
+    if (params.tag?.trim()) search.set('tag', params.tag.trim())
+    const suffix = search.size > 0 ? `?${search.toString()}` : ''
+    return request<SavedMessagesResponse>(`/workspaces/${workspaceId}/saved${suffix}`)
+  },
   activity: (workspaceId: string) =>
     request<ActivityResponse>(`/workspaces/${workspaceId}/activity`),
 
@@ -414,12 +426,22 @@ export const api = {
     }),
   search: (
     workspaceId: string,
-    params: { q: string; channelId?: string; authorId?: string },
+    params: {
+      q: string
+      channelId?: string
+      authorId?: string
+      type?: SearchContentType
+      from?: string
+      to?: string
+    },
     signal?: AbortSignal,
   ) => {
     const search = new URLSearchParams({ q: params.q })
     if (params.channelId) search.set('channelId', params.channelId)
     if (params.authorId) search.set('authorId', params.authorId)
+    if (params.type) search.set('type', params.type)
+    if (params.from) search.set('from', params.from)
+    if (params.to) search.set('to', params.to)
     return request<SearchResponse>(`/workspaces/${workspaceId}/search?${search.toString()}`, {
       signal,
     })

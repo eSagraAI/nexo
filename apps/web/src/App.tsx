@@ -38,7 +38,7 @@ import { ChatView } from './components/ChatView'
 import { CommandPalette, type PaletteActions } from './components/CommandPalette'
 import { Brand } from './components/Logo'
 import { MembersPanel } from './components/MembersPanel'
-import { SearchPanel, type SearchSeed } from './components/SearchPanel'
+import type { SearchSeed } from './components/SearchPanel'
 import { Sidebar } from './components/Sidebar'
 import { ThreadPanel, type ThreadState } from './components/ThreadPanel'
 import { type ToastItem, Toasts } from './components/Toasts'
@@ -68,6 +68,8 @@ const ListsPanel = lazy(() => import('./components/ListsPanel'))
 const ScheduledPanel = lazy(() => import('./components/ScheduledPanel'))
 const RemindModal = lazy(() => import('./components/RemindModal'))
 const CallRoom = lazy(() => import('./components/CallRoom'))
+const SearchPanel = lazy(() => import('./components/SearchPanel'))
+const BookmarkModal = lazy(() => import('./components/BookmarkModal'))
 
 type Theme = 'light' | 'dark'
 type Density = 'comfortable' | 'compact'
@@ -190,12 +192,10 @@ function upsertMessage(list: Message[], incoming: Message): Message[] {
 }
 
 function mergeMessageUpdate(existing: Message, incoming: Message): Message {
-  const latestReplyAt =
-    existing.lastReplyAt && incoming.lastReplyAt
-      ? existing.lastReplyAt > incoming.lastReplyAt
-        ? existing.lastReplyAt
-        : incoming.lastReplyAt
-      : (existing.lastReplyAt ?? incoming.lastReplyAt)
+  let latestReplyAt = existing.lastReplyAt ?? incoming.lastReplyAt
+  if (existing.lastReplyAt && incoming.lastReplyAt && incoming.lastReplyAt > existing.lastReplyAt) {
+    latestReplyAt = incoming.lastReplyAt
+  }
   return {
     ...incoming,
     status: 'sent',
@@ -312,8 +312,14 @@ export function App() {
   const [panel, setPanel] = useState<PanelState>(null)
   const [onlineIds, setOnlineIds] = useState<Set<string>>(() => new Set())
   const [typingMap, setTypingMap] = useState<Record<string, Record<string, number>>>({})
-  const [unreadMarker, setUnreadMarker] = useState<{ channelId: string; seq: number } | null>(null)
+  const [unreadMarker, setUnreadMarker] = useState<{
+    channelId: string
+    seq: number
+    count: number
+  } | null>(null)
   const [highlightMessageId, setHighlightMessageId] = useState<string | null>(null)
+  const [bookmarkMessage, setBookmarkMessage] = useState<Message | null>(null)
+  const [savedVersion, setSavedVersion] = useState(0)
   const [theme, setTheme] = useState<Theme>(readTheme)
   const [density, setDensity] = useState<Density>(readDensity)
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -368,6 +374,9 @@ export function App() {
   const activityTimerRef = useRef<number | null>(null)
   const forumNonceRef = useRef(0)
   const initialLoadRecordedRef = useRef(false)
+  const jumpToMessageRef = useRef<
+    (channelId: string, messageId: string, parentId: string | null, seq: number) => Promise<void>
+  >(async () => undefined)
   const initialTargetRef = useRef<AppLink | null>(parseLocationTarget())
   const callSessionRef = useRef<CallSession | null>(null)
   const callsByChannelRef = useRef<Record<string, CallSnapshot>>({})
@@ -781,19 +790,24 @@ export function App() {
   )
 
   const applySavedLocal = useCallback(
-    (messageId: string, saved: boolean) => {
+    (messageId: string, saved: boolean, tag = '', note = '') => {
+      const nextFields = {
+        saved,
+        savedTag: saved ? tag : '',
+        savedNote: saved ? note : '',
+      }
       const currentThread = threadRef.current
       if (currentThread) {
         let changed = false
         let parent = currentThread.parent
         if (parent.id === messageId) {
-          parent = { ...parent, saved }
+          parent = { ...parent, ...nextFields }
           changed = true
         }
         const replies = currentThread.replies.map((reply) => {
           if (reply.id !== messageId) return reply
           changed = true
-          return { ...reply, saved }
+          return { ...reply, ...nextFields }
         })
         if (changed) commitThread({ ...currentThread, parent, replies })
       }
@@ -804,12 +818,13 @@ export function App() {
           const messages = entry.messages.map((message) => {
             if (message.id !== messageId) return message
             changed = true
-            return { ...message, saved }
+            return { ...message, ...nextFields }
           })
           if (messages !== entry.messages) next[channelId] = { ...entry, messages }
         }
         return changed ? next : previous
       })
+      setSavedVersion((version) => version + 1)
     },
     [commitThread],
   )
@@ -913,11 +928,19 @@ export function App() {
       const cached = channelCacheRef.current[channelId]
       if (cached?.loaded && !options.force) {
         if (!options.preserveUnreadMarker && summary.unreadCount > 0) {
-          const firstUnread = cached.messages.find(
-            (message) =>
-              message.seq > summary.lastReadSeq && message.author.id !== meRef.current?.id,
+          const firstUnreadSeq =
+            summary.firstUnreadSeq ??
+            cached.messages.find(
+              (message) =>
+                !message.parentId &&
+                message.seq > summary.lastReadSeq &&
+                message.author.id !== meRef.current?.id,
+            )?.seq
+          setUnreadMarker(
+            firstUnreadSeq !== undefined && firstUnreadSeq !== null
+              ? { channelId, seq: firstUnreadSeq, count: summary.unreadCount }
+              : null,
           )
-          setUnreadMarker(firstUnread ? { channelId, seq: firstUnread.seq } : null)
         }
         const maxSeq = Math.max(
           summary.lastSeq,
@@ -929,6 +952,7 @@ export function App() {
             ? {
                 ...channel,
                 unreadCount: 0,
+                firstUnreadSeq: null,
                 lastReadSeq: Math.max(channel.lastReadSeq, maxSeq),
                 lastSeq: Math.max(channel.lastSeq, maxSeq),
               }
@@ -962,11 +986,19 @@ export function App() {
           },
         }))
         if (!options.preserveUnreadMarker && summary.unreadCount > 0) {
-          const firstUnread = result.messages.find(
-            (message) =>
-              message.seq > summary.lastReadSeq && message.author.id !== meRef.current?.id,
+          const firstUnreadSeq =
+            summary.firstUnreadSeq ??
+            result.messages.find(
+              (message) =>
+                !message.parentId &&
+                message.seq > summary.lastReadSeq &&
+                message.author.id !== meRef.current?.id,
+            )?.seq
+          setUnreadMarker(
+            firstUnreadSeq !== undefined && firstUnreadSeq !== null
+              ? { channelId, seq: firstUnreadSeq, count: summary.unreadCount }
+              : null,
           )
-          setUnreadMarker(firstUnread ? { channelId, seq: firstUnread.seq } : null)
         }
         const maxSeq = Math.max(
           summary.lastSeq,
@@ -978,6 +1010,7 @@ export function App() {
             ? {
                 ...channel,
                 unreadCount: 0,
+                firstUnreadSeq: null,
                 lastReadSeq: Math.max(channel.lastReadSeq, maxSeq),
                 lastSeq: Math.max(channel.lastSeq, maxSeq),
               }
@@ -1014,6 +1047,17 @@ export function App() {
   const openAppLink = useCallback(
     async (type: AppLinkType, id: string) => {
       try {
+        if (type === 'message') {
+          const detail = await api.messageDetail(id)
+          await jumpToMessageRef.current(
+            detail.channel.id,
+            detail.message.id,
+            detail.message.parentId,
+            detail.message.seq,
+          )
+          window.history.replaceState(null, '', `/m/${encodeURIComponent(id)}`)
+          return
+        }
         if (type === 'note') {
           const note = await api.note(id)
           await activateChannel(note.channelId, bootRef.current, { closePanels: true })
@@ -1328,7 +1372,7 @@ export function App() {
           break
         }
         case 'message.saved': {
-          applySavedLocal(event.messageId, event.saved)
+          applySavedLocal(event.messageId, event.saved, event.tag, event.note)
           break
         }
         case 'reminder.due': {
@@ -1458,6 +1502,11 @@ export function App() {
                 lastMessageAt: newer ? message.createdAt : channel.lastMessageAt,
                 lastMessageAuthorId: newer ? message.author.id : channel.lastMessageAuthorId,
                 unreadCount: activeVisible ? 0 : channel.unreadCount + (shouldAddUnread ? 1 : 0),
+                firstUnreadSeq: activeVisible
+                  ? null
+                  : shouldAddUnread && !message.parentId
+                    ? (channel.firstUnreadSeq ?? message.seq)
+                    : channel.firstUnreadSeq,
                 lastReadSeq: activeVisible
                   ? Math.max(channel.lastReadSeq, message.seq)
                   : channel.lastReadSeq,
@@ -1838,7 +1887,8 @@ export function App() {
     if (
       window.location.pathname.startsWith('/notes/') ||
       window.location.pathname.startsWith('/lists/') ||
-      window.location.pathname.startsWith('/forum/topics/')
+      window.location.pathname.startsWith('/forum/topics/') ||
+      window.location.pathname.startsWith('/m/')
     ) {
       const channelId = activeChannelRef.current
       window.history.replaceState(
@@ -2032,6 +2082,12 @@ export function App() {
           target.isContentEditable)
       const mod = event.metaKey || event.ctrlKey
 
+      if (mod && event.shiftKey && event.key.toLowerCase() === 'f') {
+        if (modal || confirm) return
+        event.preventDefault()
+        openSearchPanel({ query: '', channelId: null })
+        return
+      }
       if (mod && event.shiftKey && event.key.toLowerCase() === 'l') {
         event.preventDefault()
         toggleTheme()
@@ -2084,6 +2140,7 @@ export function App() {
     navigateChannel,
     openActivity,
     openSaved,
+    openSearchPanel,
     paletteOpen,
     sidebarOpen,
     toggleDensity,
@@ -2356,6 +2413,33 @@ export function App() {
     }
   }, [toast])
 
+  const loadUnreadAround = useCallback(
+    async (seq: number) => {
+      const channelId = activeChannelRef.current
+      if (!channelId) return
+      try {
+        const result = await api.messages(channelId, { limit: 60, aroundSeq: seq })
+        if (activeChannelRef.current !== channelId) return
+        setChannelCache((previous) => ({
+          ...previous,
+          [channelId]: {
+            messages: result.messages,
+            hasMore: result.hasMore,
+            loaded: true,
+            loading: false,
+            loadingOlder: false,
+          },
+        }))
+      } catch (error) {
+        toast(
+          error instanceof ApiError ? error.message : 'No se pudieron cargar los mensajes nuevos.',
+          'error',
+        )
+      }
+    },
+    [toast],
+  )
+
   const editMessage = useCallback(
     async (messageId: string, content: string): Promise<boolean> => {
       try {
@@ -2404,24 +2488,9 @@ export function App() {
     [applyPinnedLocal, toast],
   )
 
-  const toggleSave = useCallback(
-    async (message: Message) => {
-      try {
-        const result = await api.saveMessage(message.id, !message.saved)
-        applySavedLocal(message.id, result.saved)
-        toast(
-          result.saved ? 'Mensaje guardado en tu lista.' : 'Mensaje quitado de guardados.',
-          'success',
-        )
-      } catch (error) {
-        toast(
-          error instanceof ApiError ? error.message : 'No se pudo cambiar el guardado.',
-          'error',
-        )
-      }
-    },
-    [applySavedLocal, toast],
-  )
+  const openBookmark = useCallback((message: Message) => {
+    setBookmarkMessage(message)
+  }, [])
 
   const requestDelete = useCallback(
     (message: Message) => {
@@ -2530,7 +2599,6 @@ export function App() {
 
   const jumpToMessage = useCallback(
     async (channelId: string, messageId: string, parentId: string | null, seq: number) => {
-      const targetId = parentId ?? messageId
       try {
         const current = bootRef.current
         const summary = current
@@ -2538,9 +2606,10 @@ export function App() {
           : undefined
         await activateChannel(channelId, bootRef.current, { closePanels: true })
         if (summary && isForumChannel(summary)) {
-          const { topicId } = await api.forumTopicForMessage(targetId)
+          const { topicId } = await api.forumTopicForMessage(messageId)
           forumNonceRef.current += 1
           setForumOpenTopic({ topicId, nonce: forumNonceRef.current })
+          setHighlightMessageId(messageId)
           return
         }
         const around = await api.messages(channelId, { limit: 60, aroundSeq: seq })
@@ -2554,7 +2623,7 @@ export function App() {
             loadingOlder: false,
           },
         }))
-        setHighlightMessageId(targetId)
+        setHighlightMessageId(messageId)
         if (parentId) {
           await openThread(parentId, { preserveHighlight: true })
         } else {
@@ -2563,7 +2632,7 @@ export function App() {
         }
         window.setTimeout(() => {
           document
-            .getElementById(`message-${targetId}`)
+            .getElementById(`message-${messageId}`)
             ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
         }, 120)
       } catch (error) {
@@ -2572,16 +2641,33 @@ export function App() {
     },
     [activateChannel, openThread, toast],
   )
+  jumpToMessageRef.current = jumpToMessage
 
-  const jumpToResult = useCallback(
-    (result: SearchResult) =>
-      jumpToMessage(
-        result.channel.id,
-        result.message.id,
-        result.message.parentId,
-        result.message.seq,
-      ),
-    [jumpToMessage],
+  const openSearchResult = useCallback(
+    (result: SearchResult) => {
+      if (result.type === 'message') {
+        void jumpToMessage(result.channel.id, result.messageId, result.parentId, result.seq)
+        return
+      }
+      if (result.type === 'topic') {
+        void openAppLink('topic', result.topicId)
+        return
+      }
+      if (result.type === 'note') {
+        void openAppLink('note', result.noteId)
+        return
+      }
+      if (result.type === 'list') {
+        void openAppLink('list', result.listId)
+        return
+      }
+      if (result.userId === me?.id) {
+        toast('Esa persona eres tú.', 'info')
+        return
+      }
+      void handleOpenDm(result.userId)
+    },
+    [handleOpenDm, jumpToMessage, me?.id, openAppLink, toast],
   )
 
   const openActivityItem = useCallback(
@@ -2856,6 +2942,7 @@ export function App() {
       onToggleTheme: toggleTheme,
       onToggleDensity: toggleDensity,
       onSearchMessages: (query) => openSearchPanel({ query, channelId: null }),
+      onOpenSearch: () => openSearchPanel({ query: '', channelId: null }),
       onCreateWorkspace: () => setModal({ type: 'create-workspace' }),
       onOpenMembers: openMembers,
       onOpenActivity: openActivity,
@@ -2895,7 +2982,7 @@ export function App() {
       onOpenPalette: () => setPaletteOpen(true),
       onOpenActivity: openActivity,
       onOpenSaved: openSaved,
-      onOpenSearch: () => openSearchPanel({ query: '', channelId: activeChannelRef.current }),
+      onOpenSearch: () => openSearchPanel({ query: '', channelId: null }),
       onOpenShortcuts: () => setModal({ type: 'shortcuts' }),
       onToggleTheme: toggleTheme,
       onToggleDensity: toggleDensity,
@@ -3019,6 +3106,7 @@ export function App() {
                   boot={boot}
                   refreshKey={forumVersion}
                   openTopicRequest={forumOpenTopic}
+                  highlightMessageId={highlightMessageId}
                   agentTurns={channelAgentTurns}
                   approvals={pendingApprovals}
                   onDecideApproval={decideApproval}
@@ -3061,6 +3149,12 @@ export function App() {
                     ? unreadMarker.seq
                     : null
                 }
+                unreadCount={
+                  unreadMarker && unreadMarker.channelId === activeChannelId
+                    ? unreadMarker.count
+                    : 0
+                }
+                onLoadUnread={loadUnreadAround}
                 isFavorite={activeChannelId ? favoriteIds.has(activeChannelId) : false}
                 onToggleFavorite={() => {
                   if (activeChannelId) toggleFavorite(activeChannelId)
@@ -3104,9 +3198,7 @@ export function App() {
                 onPin={(message) => {
                   void togglePin(message)
                 }}
-                onSave={(message) => {
-                  void toggleSave(message)
-                }}
+                onSave={openBookmark}
                 onToast={toast}
                 onTyping={sendTyping}
                 onStopTyping={stopTyping}
@@ -3143,9 +3235,7 @@ export function App() {
                 onPin={(message) => {
                   void togglePin(message)
                 }}
-                onSave={(message) => {
-                  void toggleSave(message)
-                }}
+                onSave={openBookmark}
                 onToast={toast}
               />
             )}
@@ -3164,15 +3254,15 @@ export function App() {
             )}
 
             {panel?.type === 'search' && (
-              <SearchPanel
-                boot={boot}
-                channel={activeChannel}
-                seed={searchSeed}
-                onClose={closePanel}
-                onOpenResult={(result) => {
-                  void jumpToResult(result)
-                }}
-              />
+              <Suspense fallback={<PanelFallback label="Abriendo búsqueda" />}>
+                <SearchPanel
+                  boot={boot}
+                  channel={activeChannel}
+                  seed={searchSeed}
+                  onClose={closePanel}
+                  onOpenResult={openSearchResult}
+                />
+              </Suspense>
             )}
 
             {panel?.type === 'activity' && (
@@ -3190,6 +3280,7 @@ export function App() {
               <Suspense fallback={<PanelFallback label="Abriendo guardados" />}>
                 <SavedPanel
                   boot={boot}
+                  refreshKey={savedVersion}
                   onClose={closePanel}
                   onOpenItem={openSavedItem}
                   onToast={toast}
@@ -3332,6 +3423,18 @@ export function App() {
         </Suspense>
       )}
       {modal?.type === 'shortcuts' && <ShortcutsModal onClose={() => setModal(null)} />}
+      {bookmarkMessage && (
+        <Suspense fallback={null}>
+          <BookmarkModal
+            message={bookmarkMessage}
+            onClose={() => setBookmarkMessage(null)}
+            onSaved={(result) => {
+              applySavedLocal(bookmarkMessage.id, result.saved, result.tag, result.note)
+            }}
+            onToast={toast}
+          />
+        </Suspense>
+      )}
       {remindMessage && (
         <Suspense fallback={null}>
           <RemindModal

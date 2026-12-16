@@ -456,7 +456,7 @@ describe('mensajería, hilos, reacciones y búsqueda', () => {
     expect(bobSearch.statusCode).toBe(200)
     const bobResults = (bobSearch.json() as SearchResponse).results
     expect(bobResults).toHaveLength(1)
-    expect(bobResults[0]?.channel.id).toBe(general.id)
+    expect(bobResults[0]?.channel?.id).toBe(general.id)
 
     const aliceSearch = await app.inject({
       method: 'GET',
@@ -818,7 +818,7 @@ describe('fijados, guardados y actividad', () => {
       payload: { saved: true },
     })
     expect(save.statusCode).toBe(200)
-    expect(save.json()).toEqual({ saved: true })
+    expect(save.json()).toEqual({ saved: true, tag: '', note: '' })
     const aliceSaved = await app.inject({
       method: 'GET',
       url: `/api/workspaces/${alice.workspaceId}/saved`,
@@ -850,7 +850,7 @@ describe('fijados, guardados y actividad', () => {
       headers: { cookie: alice.cookie },
       payload: { saved: false },
     })
-    expect(unsave.json()).toEqual({ saved: false })
+    expect(unsave.json()).toEqual({ saved: false, tag: '', note: '' })
     const emptyPinned = await app.inject({
       method: 'GET',
       url: `/api/channels/${general.id}/pinned`,

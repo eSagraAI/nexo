@@ -6,33 +6,33 @@ Estados: **Hecho** (funciona y está probado), **Parcial** (hay una base utiliza
 
 ## Mensajería
 
-| Capacidad                        | Estado    | Notas                                                                                                                       |
-| -------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Espacios de trabajo              | Hecho     | Crear, invitar, cambiar de espacio, aislamiento probado                                                                     |
-| Roles base                       | Parcial   | `owner`, `admin`, `member`; sin roles granulares                                                                            |
-| Canales públicos                 | Hecho     | Crear, descubrir, unirse, salir                                                                                             |
-| Canales privados                 | Hecho     | Crear y añadir miembros; no aparecen en descubrimiento                                                                      |
-| Mensajes directos 1:1            | Hecho     | Se crean desde una persona                                                                                                  |
-| Mensajes directos de grupo       | Pendiente | —                                                                                                                           |
-| Hilos                            | Hecho     | Panel lateral, respuestas, contador                                                                                         |
-| Menciones                        | Hecho     | Resaltado, no leídos y bandeja de menciones en Actividad                                                                    |
-| Reacciones                       | Hecho     | Emojis permitidos y alternar reacción                                                                                       |
-| Edición y borrado                | Hecho     | Autor edita; autor o moderador borra                                                                                        |
-| Archivos                         | Parcial   | Hasta 10 MB, imágenes en línea; sin vistas previas ni cuotas                                                                |
-| Fijados y marcadores             | Hecho     | Fijados por canal, guardados por persona y favoritos en la barra lateral                                                    |
-| Enlaces permanentes              | Parcial   | Enlaces a notas, listas y temas de foro con tarjeta de vista previa; faltan enlaces a mensajes concretos                    |
-| Borradores                       | Pendiente | —                                                                                                                           |
-| Envío programado y recordatorios | Hecho     | Mensaje a hora concreta y recordatorio sobre un mensaje; panel propio, ticker del servidor en un solo proceso y cancelación |
-| Vista previa de enlaces internos | Hecho     | Tarjeta al pegar `/notes/:id`, `/lists/:id` o `/forum/topics/:id`; también nota o lista insertada en un mensaje             |
-| Emojis personalizados            | Pendiente | —                                                                                                                           |
-| Comandos de barra                | Pendiente | —                                                                                                                           |
-| Grupos de usuarios               | Pendiente | —                                                                                                                           |
-| Bandeja de no leídos             | Hecho     | Bandeja de actividad: menciones, hilos y no leídos                                                                          |
-| Notificaciones del sistema       | Parcial   | App de escritorio con notificación nativa y web con permiso; faltan sonido y preferencias por canal                         |
-| Presencia                        | Hecho     | En línea por WebSocket                                                                                                      |
-| Indicador de escritura           | Hecho     | Por canal                                                                                                                   |
-| Perfiles y estado                | Hecho     | Nombre, cargo, emoji y texto                                                                                                |
-| Invitaciones                     | Hecho     | Enlace o código; registro con invitación                                                                                    |
+| Capacidad                        | Estado    | Notas                                                                                                                                                         |
+| -------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Espacios de trabajo              | Hecho     | Crear, invitar, cambiar de espacio, aislamiento probado                                                                                                       |
+| Roles base                       | Parcial   | `owner`, `admin`, `member`; sin roles granulares                                                                                                              |
+| Canales públicos                 | Hecho     | Crear, descubrir, unirse, salir                                                                                                                               |
+| Canales privados                 | Hecho     | Crear y añadir miembros; no aparecen en descubrimiento                                                                                                        |
+| Mensajes directos 1:1            | Hecho     | Se crean desde una persona                                                                                                                                    |
+| Mensajes directos de grupo       | Pendiente | —                                                                                                                                                             |
+| Hilos                            | Hecho     | Panel lateral, respuestas, contador                                                                                                                           |
+| Menciones                        | Hecho     | Resaltado, no leídos y bandeja de menciones en Actividad                                                                                                      |
+| Reacciones                       | Hecho     | Emojis permitidos y alternar reacción                                                                                                                         |
+| Edición y borrado                | Hecho     | Autor edita; autor o moderador borra                                                                                                                          |
+| Archivos                         | Parcial   | Hasta 10 MB, imágenes en línea; sin vistas previas ni cuotas                                                                                                  |
+| Fijados y marcadores             | Hecho     | Fijados por canal; guardados privados por persona con etiqueta, nota corta, búsqueda, filtro por etiqueta y edición; favoritos en la barra lateral            |
+| Enlaces permanentes              | Hecho     | `/m/:id` copiable desde el menú: salta al canal y al día, resalta el mensaje y abre el hilo si es respuesta; `/notes/:id`, `/lists/:id` y `/forum/topics/:id` |
+| Borradores                       | Pendiente | —                                                                                                                                                             |
+| Envío programado y recordatorios | Hecho     | Mensaje a hora concreta y recordatorio sobre un mensaje; panel propio, ticker del servidor en un solo proceso y cancelación                                   |
+| Vista previa de enlaces internos | Hecho     | Tarjeta al pegar `/notes/:id`, `/lists/:id`, `/forum/topics/:id` o `/m/:id` (autor, canal y texto); también nota o lista insertada                            |
+| Emojis personalizados            | Pendiente | —                                                                                                                                                             |
+| Comandos de barra                | Pendiente | —                                                                                                                                                             |
+| Grupos de usuarios               | Pendiente | —                                                                                                                                                             |
+| Bandeja de no leídos             | Hecho     | Bandeja de actividad; barra «Ir al primer mensaje no leído», separador «Nuevo» y memoria de posición por canal                                                |
+| Notificaciones del sistema       | Parcial   | App de escritorio con notificación nativa y web con permiso; faltan sonido y preferencias por canal                                                           |
+| Presencia                        | Hecho     | En línea por WebSocket                                                                                                                                        |
+| Indicador de escritura           | Hecho     | Por canal                                                                                                                                                     |
+| Perfiles y estado                | Hecho     | Nombre, cargo, emoji y texto                                                                                                                                  |
+| Invitaciones                     | Hecho     | Enlace o código; registro con invitación                                                                                                                      |
 
 ## Foros
 
@@ -53,15 +53,15 @@ Estados: **Hecho** (funciona y está probado), **Parcial** (hay una base utiliza
 
 ## Búsqueda y datos
 
-| Capacidad                   | Estado    | Notas                                                                                           |
-| --------------------------- | --------- | ----------------------------------------------------------------------------------------------- |
-| Búsqueda de mensajes        | Parcial   | `LIKE` con filtros por canal y autor; sin índice dedicado                                       |
-| Búsqueda con permisos       | Hecho     | Solo canales a los que perteneces                                                               |
-| Salto al mensaje            | Hecho     | Carga alrededor de la secuencia                                                                 |
-| Exportación de espacio      | Pendiente | —                                                                                               |
-| Retención configurable      | Pendiente | —                                                                                               |
-| Auditoría                   | Parcial   | Auditoría de foros (`forum_audit`) y de agentes (`agent_audit`); falta la del resto del espacio |
-| Copias de seguridad guiadas | Pendiente | SQLite y `uploads/` se pueden copiar a mano                                                     |
+| Capacidad                   | Estado    | Notas                                                                                                                                         |
+| --------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Búsqueda de mensajes        | Hecho     | FTS5 global en mensajes, temas, notas, listas y personas; filtros por tipo, canal, persona y fecha; resultados agrupados, resaltado y teclado |
+| Búsqueda con permisos       | Hecho     | Solo canales a los que perteneces; personas limitadas a miembros del canal al filtrar                                                         |
+| Salto al mensaje            | Hecho     | Carga alrededor de la secuencia (`aroundSeq`), enlaces permanentes y salto al primer no leído                                                 |
+| Exportación de espacio      | Pendiente | —                                                                                                                                             |
+| Retención configurable      | Pendiente | —                                                                                                                                             |
+| Auditoría                   | Parcial   | Auditoría de foros (`forum_audit`) y de agentes (`agent_audit`); falta la del resto del espacio                                               |
+| Copias de seguridad guiadas | Pendiente | SQLite y `uploads/` se pueden copiar a mano                                                                                                   |
 
 ## Colaboración
 
@@ -97,16 +97,16 @@ Estados: **Hecho** (funciona y está probado), **Parcial** (hay una base utiliza
 
 ## Diseño y accesibilidad
 
-| Capacidad                | Estado    | Notas                                                                  |
-| ------------------------ | --------- | ---------------------------------------------------------------------- |
-| Tema claro/oscuro        | Hecho     | Variables CSS, preferencia guardada y seguimiento del tema del sistema |
-| Densidad compacta        | Hecho     | Ajuste persistente                                                     |
-| Paleta de comandos       | Hecho     | `Ctrl/Cmd + K`; ejecuta canales, bandeja, notificaciones, tema y más   |
-| Atajos                   | Hecho     | Canales, actividad, guardados, tema, densidad y ayuda (`?`)            |
-| Foco visible y etiquetas | Parcial   | Base accesible; falta auditoría WCAG 2.2 AA                            |
-| Movimiento reducido      | Hecho     | Regla global que anula animaciones, transiciones y scroll suave        |
-| Modo de alto contraste   | Pendiente | —                                                                      |
-| Traducciones             | Pendiente | Interfaz en español                                                    |
+| Capacidad                | Estado    | Notas                                                                                             |
+| ------------------------ | --------- | ------------------------------------------------------------------------------------------------- |
+| Tema claro/oscuro        | Hecho     | Variables CSS, preferencia guardada y seguimiento del tema del sistema                            |
+| Densidad compacta        | Hecho     | Ajuste persistente                                                                                |
+| Paleta de comandos       | Hecho     | `Ctrl/Cmd + K`; ejecuta canales, bandeja, notificaciones, tema y más                              |
+| Atajos                   | Hecho     | Canales, actividad, guardados, búsqueda global (`Ctrl/Cmd+Shift+F`), tema, densidad y ayuda (`?`) |
+| Foco visible y etiquetas | Parcial   | Base accesible; falta auditoría WCAG 2.2 AA                                                       |
+| Movimiento reducido      | Hecho     | Regla global que anula animaciones, transiciones y scroll suave                                   |
+| Modo de alto contraste   | Pendiente | —                                                                                                 |
+| Traducciones             | Pendiente | Interfaz en español                                                                               |
 
 ## API y extensibilidad
 

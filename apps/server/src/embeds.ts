@@ -209,7 +209,7 @@ export function parseEmbedInput(
 }
 
 interface ParsedLink {
-  type: 'note' | 'list' | 'topic'
+  type: 'note' | 'list' | 'topic' | 'message'
   id: string
 }
 
@@ -224,22 +224,24 @@ function parseLinks(content: string): ParsedLink[] {
     seen.add(key)
     found.push({ type, id: clean })
   }
-  const pathPattern = /(?:https?:\/\/[^\s/]+)?\/(notes|lists|forum\/topics)\/([A-Za-z0-9_-]+)/g
+  const pathPattern = /(?:https?:\/\/[^\s/]+)?\/(notes|lists|forum\/topics|m)\/([A-Za-z0-9_-]+)/g
   for (const match of content.matchAll(pathPattern)) {
     const kind = match[1]
     const id = match[2]
     if (!id) continue
     if (kind === 'notes') add('note', id)
     else if (kind === 'lists') add('list', id)
+    else if (kind === 'm') add('message', id)
     else add('topic', id)
   }
-  const queryPattern = /[?&](note|list|topic)=([A-Za-z0-9_-]+)/g
+  const queryPattern = /[?&](note|list|topic|message)=([A-Za-z0-9_-]+)/g
   for (const match of content.matchAll(queryPattern)) {
     const kind = match[1]
     const id = match[2]
     if (!id) continue
     if (kind === 'note') add('note', id)
     else if (kind === 'list') add('list', id)
+    else if (kind === 'message') add('message', id)
     else add('topic', id)
   }
   return found.slice(0, 4)
@@ -271,11 +273,43 @@ function buildTopicPreview(db: Db, topicId: string, viewerId: string): LinkPrevi
   }
 }
 
+interface MessagePreviewRow {
+  id: string
+  channel_id: string
+  parent_id: string | null
+  content: string
+  user_id: string
+  deleted_at: string | null
+}
+
+function buildMessagePreview(db: Db, messageId: string, viewerId: string): LinkPreview | null {
+  const row = get<MessagePreviewRow>(
+    db,
+    'SELECT id, channel_id, parent_id, content, user_id, deleted_at FROM messages WHERE id = ?',
+    messageId,
+  )
+  if (!row || row.deleted_at || !isMember(db, row.channel_id, viewerId)) return null
+  const author = get<{ name: string }>(db, 'SELECT name FROM users WHERE id = ?', row.user_id)
+  const clean = row.content.replace(/\s+/g, ' ').trim()
+  const excerpt = clean ? clean.slice(0, 160) : 'Archivo adjunto'
+  return {
+    type: 'message',
+    id: row.id,
+    title: author?.name ?? 'Alguien',
+    subtitle: `${channelLabel(db, row.channel_id, viewerId)}${row.parent_id ? ' · en un hilo' : ''}`,
+    url: `/m/${row.id}`,
+    excerpt,
+  }
+}
+
 export function extractLinkPreviews(db: Db, content: string, viewerId: string): LinkPreview[] {
   if (!content) return []
   const previews: LinkPreview[] = []
   for (const link of parseLinks(content)) {
-    if (link.type === 'note') {
+    if (link.type === 'message') {
+      const preview = buildMessagePreview(db, link.id, viewerId)
+      if (preview) previews.push(preview)
+    } else if (link.type === 'note') {
       const embed = buildNoteEmbed(db, link.id, viewerId)
       if (embed) {
         previews.push({

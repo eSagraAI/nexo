@@ -420,6 +420,216 @@ const migrations: Migration[] = [
       CREATE INDEX idx_reminders_due ON reminders(status, remind_at);
     `,
   },
+  {
+    version: 7,
+    sql: `
+      ALTER TABLE saved_messages ADD COLUMN tag TEXT NOT NULL DEFAULT '';
+      ALTER TABLE saved_messages ADD COLUMN note TEXT NOT NULL DEFAULT '';
+      ALTER TABLE saved_messages ADD COLUMN updated_at TEXT NOT NULL DEFAULT '';
+      UPDATE saved_messages SET updated_at = created_at WHERE updated_at = '';
+
+      CREATE VIRTUAL TABLE search_fts USING fts5(
+        kind UNINDEXED,
+        entity_id UNINDEXED,
+        workspace_id UNINDEXED,
+        channel_id UNINDEXED,
+        author_id UNINDEXED,
+        created_at UNINDEXED,
+        updated_at UNINDEXED,
+        title,
+        body,
+        tokenize = 'unicode61 remove_diacritics 2'
+      );
+
+      CREATE VIEW search_message_documents AS
+      SELECT
+        'message' AS kind,
+        m.id AS entity_id,
+        m.workspace_id AS workspace_id,
+        m.channel_id AS channel_id,
+        m.user_id AS author_id,
+        m.created_at AS created_at,
+        COALESCE(m.edited_at, m.created_at) AS updated_at,
+        '' AS title,
+        m.content AS body
+      FROM messages m
+      JOIN channels c ON c.id = m.channel_id
+      WHERE m.deleted_at IS NULL
+        AND NOT (m.parent_id IS NULL AND c.channel_type = 'forum');
+
+      CREATE VIEW search_topic_documents AS
+      SELECT
+        'topic' AS kind,
+        t.id AS entity_id,
+        t.workspace_id AS workspace_id,
+        t.channel_id AS channel_id,
+        t.created_by AS author_id,
+        t.created_at AS created_at,
+        t.last_activity_at AS updated_at,
+        t.title AS title,
+        trim(
+          replace(replace(replace(t.tags, '[', ''), ']', ''), '"', '')
+          || ' ' || COALESCE(m.content, '')
+        ) AS body
+      FROM forum_topics t
+      JOIN messages m ON m.id = t.message_id
+      WHERE m.deleted_at IS NULL;
+
+      CREATE VIEW search_note_documents AS
+      SELECT
+        'note' AS kind,
+        n.id AS entity_id,
+        n.workspace_id AS workspace_id,
+        n.channel_id AS channel_id,
+        COALESCE(n.updated_by, n.created_by) AS author_id,
+        n.created_at AS created_at,
+        n.updated_at AS updated_at,
+        n.title AS title,
+        trim(
+          CASE WHEN json_valid(n.content) THEN
+            COALESCE((
+              SELECT group_concat(txt, ' ') FROM (
+                SELECT json_extract(b.value, '$.text') AS txt
+                FROM json_each(n.content, '$.blocks') AS b
+                UNION ALL
+                SELECT json_extract(b.value, '$.url') AS txt
+                FROM json_each(n.content, '$.blocks') AS b
+                UNION ALL
+                SELECT cell.value AS txt
+                FROM json_each(n.content, '$.blocks') AS b,
+                     json_each(b.value, '$.rows') AS r,
+                     json_each(r.value) AS cell
+              ) WHERE txt IS NOT NULL AND trim(txt) != ''
+            ), '')
+          ELSE '' END
+        ) AS body
+      FROM notes n;
+
+      CREATE VIEW search_list_documents AS
+      SELECT
+        'list' AS kind,
+        l.id AS entity_id,
+        l.workspace_id AS workspace_id,
+        l.channel_id AS channel_id,
+        l.created_by AS author_id,
+        l.created_at AS created_at,
+        l.updated_at AS updated_at,
+        l.title AS title,
+        trim(
+          COALESCE(l.description, '')
+          || ' ' || COALESCE((SELECT group_concat(name, ' ') FROM list_columns WHERE list_id = l.id), '')
+          || ' ' || COALESCE((
+            SELECT group_concat(c.value, ' ') FROM list_cells c
+            JOIN list_rows r ON r.id = c.row_id WHERE r.list_id = l.id
+          ), '')
+          || ' ' || COALESCE((
+            SELECT group_concat(rc.content, ' ') FROM list_row_comments rc
+            JOIN list_rows r ON r.id = rc.row_id WHERE r.list_id = l.id
+          ), '')
+        ) AS body
+      FROM lists l;
+
+      CREATE VIEW search_person_documents AS
+      SELECT
+        'person' AS kind,
+        u.id AS entity_id,
+        wm.workspace_id AS workspace_id,
+        '' AS channel_id,
+        u.id AS author_id,
+        u.created_at AS created_at,
+        u.created_at AS updated_at,
+        u.name AS title,
+        trim(u.name || ' ' || u.title || ' ' || u.status_text || ' ' || u.email) AS body
+      FROM workspace_members wm
+      JOIN users u ON u.id = wm.user_id;
+
+      CREATE TRIGGER search_messages_ai AFTER INSERT ON messages BEGIN
+        INSERT INTO search_fts SELECT * FROM search_message_documents WHERE entity_id = NEW.id;
+        INSERT INTO search_fts SELECT * FROM search_topic_documents
+          WHERE entity_id = (SELECT id FROM forum_topics WHERE message_id = NEW.id);
+      END;
+
+      CREATE TRIGGER search_messages_au AFTER UPDATE OF content, deleted_at, edited_at, parent_id, channel_id, user_id ON messages BEGIN
+        DELETE FROM search_fts WHERE kind = 'message' AND entity_id = NEW.id;
+        DELETE FROM search_fts WHERE kind = 'topic' AND entity_id = (SELECT id FROM forum_topics WHERE message_id = NEW.id);
+        INSERT INTO search_fts SELECT * FROM search_message_documents WHERE entity_id = NEW.id;
+        INSERT INTO search_fts SELECT * FROM search_topic_documents
+          WHERE entity_id = (SELECT id FROM forum_topics WHERE message_id = NEW.id);
+      END;
+
+      CREATE TRIGGER search_messages_ad AFTER DELETE ON messages BEGIN
+        DELETE FROM search_fts WHERE kind = 'message' AND entity_id = OLD.id;
+        DELETE FROM search_fts WHERE kind = 'topic' AND entity_id IN (SELECT id FROM forum_topics WHERE message_id = OLD.id);
+      END;
+
+      CREATE TRIGGER search_forum_topics_ai AFTER INSERT ON forum_topics BEGIN
+        INSERT INTO search_fts SELECT * FROM search_topic_documents WHERE entity_id = NEW.id;
+      END;
+
+      CREATE TRIGGER search_forum_topics_au AFTER UPDATE OF title, tags, last_activity_at, state ON forum_topics BEGIN
+        DELETE FROM search_fts WHERE kind = 'topic' AND entity_id = NEW.id;
+        INSERT INTO search_fts SELECT * FROM search_topic_documents WHERE entity_id = NEW.id;
+      END;
+
+      CREATE TRIGGER search_forum_topics_ad AFTER DELETE ON forum_topics BEGIN
+        DELETE FROM search_fts WHERE kind = 'topic' AND entity_id = OLD.id;
+      END;
+
+      CREATE TRIGGER search_notes_ai AFTER INSERT ON notes BEGIN
+        INSERT INTO search_fts SELECT * FROM search_note_documents WHERE entity_id = NEW.id;
+      END;
+
+      CREATE TRIGGER search_notes_au AFTER UPDATE OF title, content, updated_at, updated_by, channel_id, scope_type, scope_id ON notes BEGIN
+        DELETE FROM search_fts WHERE kind = 'note' AND entity_id = NEW.id;
+        INSERT INTO search_fts SELECT * FROM search_note_documents WHERE entity_id = NEW.id;
+      END;
+
+      CREATE TRIGGER search_notes_ad AFTER DELETE ON notes BEGIN
+        DELETE FROM search_fts WHERE kind = 'note' AND entity_id = OLD.id;
+      END;
+
+      CREATE TRIGGER search_lists_ai AFTER INSERT ON lists BEGIN
+        INSERT INTO search_fts SELECT * FROM search_list_documents WHERE entity_id = NEW.id;
+      END;
+
+      CREATE TRIGGER search_lists_au AFTER UPDATE ON lists BEGIN
+        DELETE FROM search_fts WHERE kind = 'list' AND entity_id = NEW.id;
+        INSERT INTO search_fts SELECT * FROM search_list_documents WHERE entity_id = NEW.id;
+      END;
+
+      CREATE TRIGGER search_lists_ad AFTER DELETE ON lists BEGIN
+        DELETE FROM search_fts WHERE kind = 'list' AND entity_id = OLD.id;
+      END;
+
+      CREATE TRIGGER search_workspace_members_ai AFTER INSERT ON workspace_members BEGIN
+        INSERT INTO search_fts SELECT * FROM search_person_documents
+          WHERE workspace_id = NEW.workspace_id AND entity_id = NEW.user_id;
+      END;
+
+      CREATE TRIGGER search_workspace_members_ad AFTER DELETE ON workspace_members BEGIN
+        DELETE FROM search_fts WHERE kind = 'person' AND workspace_id = OLD.workspace_id AND entity_id = OLD.user_id;
+      END;
+
+      CREATE TRIGGER search_users_au AFTER UPDATE OF name, title, status_text, email, avatar_color ON users BEGIN
+        DELETE FROM search_fts WHERE kind = 'person' AND entity_id = NEW.id;
+        INSERT INTO search_fts SELECT * FROM search_person_documents WHERE entity_id = NEW.id;
+      END;
+
+      CREATE TRIGGER search_users_ad AFTER DELETE ON users BEGIN
+        DELETE FROM search_fts WHERE kind = 'person' AND entity_id = OLD.id;
+      END;
+
+      CREATE TRIGGER search_channels_ad AFTER DELETE ON channels BEGIN
+        DELETE FROM search_fts WHERE channel_id = OLD.id;
+      END;
+
+      INSERT INTO search_fts SELECT * FROM search_message_documents;
+      INSERT INTO search_fts SELECT * FROM search_topic_documents;
+      INSERT INTO search_fts SELECT * FROM search_note_documents;
+      INSERT INTO search_fts SELECT * FROM search_list_documents;
+      INSERT INTO search_fts SELECT * FROM search_person_documents;
+    `,
+  },
 ]
 
 export function openDatabase(dbPath: string): Db {

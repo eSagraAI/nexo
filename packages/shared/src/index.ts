@@ -5,6 +5,9 @@ export const FILE_MAX_BYTES = 10 * 1024 * 1024
 export const MAX_FILES_PER_MESSAGE = 5
 /** Tope de participantes por llamada en malla WebRTC (sin servidor de medios). */
 export const CALL_MAX_PARTICIPANTS = 6
+export const SAVED_TAG_MAX_LENGTH = 40
+export const SAVED_NOTE_MAX_LENGTH = 200
+export const SEARCH_MAX_RESULTS_PER_TYPE = 10
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '🙌'] as const
 
@@ -112,6 +115,7 @@ export interface ChannelSummary {
   lastSeq: number
   lastReadSeq: number
   unreadCount: number
+  firstUnreadSeq: number | null
   dmUserId: string | null
   dmUser: UserSummary | null
   lastMessagePreview: string | null
@@ -152,6 +156,8 @@ export interface Message {
   lastReplyAt: string | null
   pinned: boolean
   saved: boolean
+  savedTag?: string
+  savedNote?: string
   linkPreviews: LinkPreview[]
   embed: MessageEmbed | null
   status?: MessageStatus
@@ -433,11 +439,12 @@ export interface ChannelRef {
 }
 
 export interface LinkPreview {
-  type: 'note' | 'list' | 'topic'
+  type: 'note' | 'list' | 'topic' | 'message'
   id: string
   title: string
   subtitle: string
   url: string
+  excerpt?: string
 }
 
 export interface MessageEmbedNote {
@@ -497,20 +504,78 @@ export interface InviteInfo {
   inviteCode: string
 }
 
-export interface SearchResult {
-  message: Message
-  channel: {
-    id: string
-    name: string
-    kind: ChannelKind
-    channelType: ChannelType
-    dmUserId: string | null
-  }
+export type SearchContentType = 'message' | 'topic' | 'note' | 'list' | 'person'
+
+export interface SearchTextPart {
+  text: string
+  match: boolean
 }
+
+interface SearchResultBase {
+  id: string
+  type: SearchContentType
+  title: string
+  titleParts: SearchTextPart[]
+  snippet: string
+  snippetParts: SearchTextPart[]
+  author: UserSummary | null
+  channel: ActivityChannel | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface SearchMessageResult extends SearchResultBase {
+  type: 'message'
+  messageId: string
+  parentId: string | null
+  seq: number
+  channel: ActivityChannel
+  author: UserSummary
+}
+
+export interface SearchTopicResult extends SearchResultBase {
+  type: 'topic'
+  topicId: string
+  messageId: string
+  channel: ActivityChannel
+  author: UserSummary
+}
+
+export interface SearchNoteResult extends SearchResultBase {
+  type: 'note'
+  noteId: string
+  channel: ActivityChannel
+  author: UserSummary | null
+}
+
+export interface SearchListResult extends SearchResultBase {
+  type: 'list'
+  listId: string
+  channel: ActivityChannel
+  author: UserSummary | null
+}
+
+export interface SearchPersonResult extends SearchResultBase {
+  type: 'person'
+  userId: string
+  user: UserSummary
+  channel: null
+  author: null
+}
+
+export type SearchResult =
+  SearchMessageResult | SearchTopicResult | SearchNoteResult | SearchListResult | SearchPersonResult
 
 export interface SearchResponse {
   results: SearchResult[]
+  counts: Record<SearchContentType, number>
+  total: number
   tookMs: number
+}
+
+export interface MessageDetailResponse {
+  message: Message
+  channel: ActivityChannel
 }
 
 export type ActivityKind = 'mention' | 'thread' | 'unread'
@@ -544,10 +609,14 @@ export interface ActivityResponse {
 export interface SavedMessage {
   message: Message
   channel: ActivityChannel
+  tag: string
+  note: string
+  savedAt: string
 }
 
 export interface SavedMessagesResponse {
   items: SavedMessage[]
+  tags: string[]
 }
 
 export interface PinnedMessagesResponse {
@@ -896,7 +965,14 @@ export type ServerRealtimeEvent =
       pinned: boolean
       pinnedCount: number
     }
-  | { type: 'message.saved'; messageId: string; channelId: string; saved: boolean }
+  | {
+      type: 'message.saved'
+      messageId: string
+      channelId: string
+      saved: boolean
+      tag: string
+      note: string
+    }
   | {
       type: 'message.reactions'
       messageId: string

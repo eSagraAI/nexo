@@ -19,11 +19,12 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 - Hilos, respuestas, contador de respuestas y panel lateral.
 - Reacciones con emojis, edición en línea desde la interfaz y borrado de mensajes.
 - Mensajes fijados por canal (cualquier miembro los fija o los quita) con su panel **Fijados** en la cabecera.
-- Mensajes guardados por persona, persistentes y privados, con su panel **Guardados**.
+- Mensajes guardados por persona, persistentes y privados, con etiqueta propia, nota corta, búsqueda, filtros por etiqueta y panel **Guardados** para editarlos y abrirlos.
 - Bandeja de actividad unificada: menciones, respuestas a tus hilos y canales con mensajes sin leer, con filtros y salto al mensaje.
 - Archivos de hasta 10 MB, imágenes en línea y descarga protegida por permisos.
-- Búsqueda local con filtros por canal y autor, resaltado de coincidencias y salto al mensaje.
-- Menciones con resaltado, contador de no leídos y separador de mensajes nuevos.
+- Búsqueda global con FTS5 (`Ctrl/Cmd+Shift+F`) en mensajes, temas de foro, notas, listas y personas, con filtros por tipo, canal, persona y fecha (hoy, esta semana, rango), resultados agrupados, coincidencias resaltadas, navegación con teclado y permisos por canal.
+- Enlaces permanentes a mensajes (`/m/:id`): se copian desde el menú del mensaje; al abrirlos Nexo salta al canal y al día, resalta el mensaje y abre el hilo si es una respuesta. Al pegarlos en el chat se muestra una tarjeta con autor, canal y texto.
+- Menciones con resaltado, contador de no leídos, barra «Ir al primer mensaje no leído», separador «Nuevo» y memoria de la posición de lectura por canal.
 - Presencia en línea, indicador de escritura y actualización de perfiles.
 - Tema claro/oscuro, densidad cómoda/compacta, paleta de comandos que ejecuta acciones reales (canales, bandeja, guardados, fijados, búsqueda, tema, densidad, notificaciones) y atajos de teclado con ayuda visible (`?`). El tema sigue al sistema si no eliges uno.
 - Rediseño de interfaz con identidad propia: barra lateral con secciones plegables (Favoritos, Canales, Mensajes directos, Personas), cabecera con miembros y búsqueda, mensajes agrupados por autor, separadores de día fijos, acciones flotantes, menú contextual con clic derecho, estados vacíos y esqueletos de carga.
@@ -37,7 +38,7 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 - Notas colaborativas (Canvas) por canal, tema de foro y DM: documento por bloques (títulos, párrafos, listas, casillas, código, citas, enlaces, tablas simples e imágenes), panel lateral, edición concurrente con merge de texto por bloque (tres vías, sin CRDT) por WebSocket, cursores y presencia, historial de versiones con ver y restaurar; las imágenes son enlaces URL.
 - Listas por canal: columnas configurables (texto, persona, fecha, estado, etiqueta), plantillas (en blanco, tareas, proyecto, reunión), asignación de filas, filtro, orden, comentarios y vencimiento por fila; vista de lista o nota insertada en un mensaje.
 - Mensajes programados y recordatorios: envío a una hora concreta, recordatorio sobre un mensaje, panel propio y cancelación; el ticker corre en un solo proceso.
-- Enlaces internos con tarjeta: al pegar `/notes/:id`, `/lists/:id` o `/forum/topics/:id` en el chat se muestra una tarjeta con título y contexto; también se puede insertar una nota o lista como vista previa.
+- Enlaces internos con tarjeta: al pegar `/notes/:id`, `/lists/:id`, `/forum/topics/:id` o `/m/:id` en el chat se muestra una tarjeta con título y contexto (en mensajes, autor, canal y texto); también se puede insertar una nota o lista como vista previa.
 - Llamadas de voz y vídeo en canales de chat y DM, estilo Huddles: WebRTC directo en malla para hasta 6 personas con señalización propia por WebSocket, cámara y pantalla compartida (destacada en escritorio y en panel desplegable en móvil), indicador de quién habla, silencio, minimizar, aviso en el canal al empezar, tono y aviso al entrar alguien, confirmación si ya estás en otra llamada, estado «En llamada» junto al nombre y mensaje final con duración y participantes. Sin servicios de pago; coturn es opcional y se documenta en [docs/CALLS.md](docs/CALLS.md).
 - Interfaz adaptable: en móvil la conversación ocupa el ancho, la navegación es un cajón lateral y los paneles se abren a pantalla completa.
 - Listas largas con pintado diferido (`content-visibility`), paneles pesados con carga perezosa y componentes de mensaje memoizados.
@@ -219,6 +220,31 @@ pnpm build && pnpm perf   # incluye notas, listas, programados y recordatorios
 
 Capturas revisadas en escritorio (1280×720) y móvil (390×720): [chat con tarjetas](docs/screenshots/notas-chat-escritorio.png), [nota con presencia](docs/screenshots/notas-panel-escritorio.png), [historial](docs/screenshots/notas-historial-escritorio.png), [lista](docs/screenshots/listas-escritorio.png), [programados](docs/screenshots/programados-escritorio.png), [recordatorios](docs/screenshots/recordatorios-escritorio.png), [chat móvil con tarjetas](docs/screenshots/notas-chat-movil.png), [nota móvil](docs/screenshots/notas-panel-movil.png), [lista móvil](docs/screenshots/listas-movil.png), [programados móvil](docs/screenshots/programados-movil.png) y [recordatorios móvil](docs/screenshots/recordatorios-movil.png).
 
+## Búsqueda global, enlaces permanentes y marcadores
+
+Pulsa `Ctrl/Cmd + Shift + F` o elige **Buscar en todo Nexo** en la paleta (`Ctrl/Cmd + K`) para abrir la búsqueda global. Busca a la vez en mensajes, temas de foro, notas, listas y personas; los resultados se agrupan por tipo, muestran un trozo del texto con la coincidencia resaltada (sin distinguir tildes) y se recorren con `↑`, `↓` y `Enter`. Filtra por tipo, canal, persona y fecha (hoy, esta semana o rango personalizado). Solo aparecen contenidos de canales a los que perteneces y las personas se limitan a miembros del canal cuando filtras por canal.
+
+Cada mensaje tiene además una dirección permanente `/m/:id`. Copia **Copiar enlace del mensaje** desde su menú (o clic derecho): al abrirla se activa el canal, se carga el entorno del mensaje, se resalta y se abre el hilo si es una respuesta. Si pegas ese enlace en un mensaje del chat, aparece una tarjeta con el autor, el canal y el texto.
+
+En **Guardados** cada persona guarda cualquier mensaje con una etiqueta propia (hasta 40 caracteres) y una nota corta (hasta 200). El panel permite buscar por texto, filtrar por etiqueta, ver la nota, editar la etiqueta o la nota, quitar el guardado y abrir el mensaje. Los guardados, etiquetas y notas son estrictamente privados: solo los ve su autor.
+
+En un canal con mensajes nuevos aparece la barra **«Ir al primer mensaje no leído»**, que salta al primer mensaje raíz sin leer (cargando su entorno si hace falta) y mantiene la marca **«Nuevo»** como separador de lo que no habías leído. Al volver a un canal se recuerda el mensaje y el desplazamiento donde estabas.
+
+Límites actuales: la búsqueda usa FTS5 de SQLite (sin OpenSearch ni servicios externos), con un máximo de 10 resultados por tipo; la posición de lectura se guarda en `localStorage` por persona, espacio y canal; los guardados exigen seguir siendo miembro del canal para verse.
+
+Pruebas automáticas del hito:
+
+```bash
+pnpm --filter @nexo/server test -- search.test.ts
+pnpm --filter @nexo/web test -- search.test.ts app-links.test.ts
+```
+
+`search.test.ts` cubre búsqueda en los cinco tipos, filtros, permisos, acentos, reindexado y validaciones; enlaces permanentes, tarjetas y privacidad; marcadores privados con etiqueta/nota, búsqueda, eventos y límites; y `firstUnreadSeq` con carga alrededor. `search-perf.test.ts` indexa 10.000 mensajes en una base temporal y exige p95 < 300 ms. `SearchPanel`, `SavedPanel` y `BookmarkModal` se cargan con `React.lazy` (el CSS de descubrimiento solo se carga al abrir uno de esos paneles).
+
+Prueba manual documentada (16 de diciembre de 2026, dos cuentas reales en navegadores aislados): se verificaron la búsqueda con filtros y navegación por teclado, el salto al mensaje resaltado en otro canal, la apertura de un hilo desde `/m/:id`, la tarjeta con autor/canal/texto al pegar el enlace, la edición de etiqueta y nota en Guardados, la privacidad entre Alice y Bob (cada persona solo ve sus guardados), el rechazo de una búsqueda de Bob en un canal privado de Alice, la barra de no leídos y el separador «Nuevo».
+
+Capturas revisadas en escritorio (1280×720) y móvil (390×720): [no leídos](docs/screenshots/no-leidos-escritorio.png), [búsqueda global](docs/screenshots/busqueda-escritorio.png), [guardados](docs/screenshots/guardados-escritorio.png), [tarjeta de mensaje enlazado](docs/screenshots/enlace-tarjeta-escritorio.png), [enlace permanente con hilo](docs/screenshots/enlace-mensaje-escritorio.png), [búsqueda móvil](docs/screenshots/busqueda-movil.png) y [guardados móvil](docs/screenshots/guardados-movil.png).
+
 ## Llamadas de voz y vídeo
 
 En la cabecera de un canal de chat o de un DM hay un botón de teléfono para **iniciar una llamada**. Al empezar, el canal muestra un aviso con las personas que hay dentro y el botón **Unirse**; la cabecera y la barra lateral marcan la llamada en curso, y junto al nombre de quien está dentro aparece **En llamada**. Si ya estás en otra llamada, Nexo te pide confirmación antes de cambiarte. Dentro de la sala puedes silenciar el micrófono, activar la cámara, compartir pantalla, minimizar, colgar y ver quién habla; al entrar alguien suena un tono y aparece un aviso. Al terminar queda en el canal un mensaje con la duración y todas las personas que participaron.
@@ -229,7 +255,7 @@ Límites y requisitos:
 - Hace falta un contexto seguro (`http://127.0.0.1` o `https://`) para que el navegador permita cámara, micrófono y pantalla. Si se deniegan, la sala explica el motivo y deja seguir solo escuchando, con botón para reintentar el micrófono.
 - En la misma máquina o en una red local sin NAT restrictiva no hace falta configurar nada. Para NAT estricta se puede levantar **coturn** (open source) en local y definir `NEXO_TURN_URL`, `NEXO_TURN_USERNAME` y `NEXO_TURN_CREDENTIAL`; los pasos completos están en [docs/CALLS.md](docs/CALLS.md). Hay que reiniciar el servidor; la respuesta de `GET /api/calls/config` lleva los servidores ICE al navegador.
 - La pantalla compartida se destaca en escritorio; en móvil se ve en un panel desplegable. Toda la sala se maneja con teclado (`Esc` minimiza) y anuncia cambios con regiones `aria-live`.
-- `CallRoom` y su CSS se cargan con `React.lazy` solo al abrir una llamada; el presupuesto del bundle se revisó de 155/30/185 a 165/32/196 KB gzip con la justificación en [docs/PLAN.md](docs/PLAN.md).
+- `CallRoom` y su CSS se cargan con `React.lazy` solo al abrir una llamada; el presupuesto vigente del bundle y su justificación están en [docs/PLAN.md](docs/PLAN.md).
 
 Pruebas del hito:
 
@@ -249,6 +275,7 @@ Capturas revisadas en escritorio (1280×720) y móvil (390×720): [aviso de llam
 | Monorepo    | pnpm workspaces, TypeScript 7                            |
 | Servidor    | Node.js 24, Fastify 5, Zod 4, `node:sqlite`              |
 | Tiempo real | WebSocket con `@fastify/websocket`                       |
+| Búsqueda    | FTS5 de SQLite, sin servicios externos                   |
 | Voz y vídeo | WebRTC en malla (navegador a navegador), coturn opcional |
 | Agentes     | ACP v1 (JSON-RPC), puente WebSocket ↔ stdio con `ws`     |
 | Cliente     | React 19, Vite 8, CSS propio                             |
@@ -308,27 +335,28 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 
 | Medida                                      | Resultado                           | Presupuesto |
 | ------------------------------------------- | ----------------------------------- | ----------- |
-| Bundle JS (gzip)                            | 161,36 KB (sin comprimir 543,84 KB) | 165 KB      |
-| Bundle CSS (gzip)                           | 31,24 KB (sin comprimir 159,17 KB)  | 32 KB       |
-| JS + CSS (gzip)                             | 192,60 KB                           | 196 KB      |
-| Acuse del servidor al enviar (p95, n=40)    | 1,23 ms                             | < 200 ms    |
-| Carga de mensajes del canal (p95, n=20)     | 3,90 ms                             | < 150 ms    |
-| Búsqueda local (p95, n=10)                  | 11,20 ms                            | < 300 ms    |
-| Bandeja de actividad (p95, n=10)            | 1,94 ms                             | < 300 ms    |
-| Carga inicial o bootstrap (p95, n=10)       | 2,40 ms                             | < 2 s       |
-| Listado de temas del foro (p95, n=25)       | 2,37 ms                             | < 200 ms    |
-| Búsqueda dentro del foro (p95, n=12)        | 1,47 ms                             | < 300 ms    |
+| Bundle JS (gzip)                            | 167,83 KB (sin comprimir 562,70 KB) | 170 KB      |
+| Bundle CSS (gzip)                           | 33,12 KB (sin comprimir 166,96 KB)  | 34 KB       |
+| JS + CSS (gzip)                             | 200,94 KB                           | 204 KB      |
+| Acuse del servidor al enviar (p95, n=40)    | 1,46 ms                             | < 200 ms    |
+| Carga de mensajes del canal (p95, n=20)     | 4,18 ms                             | < 150 ms    |
+| Búsqueda global FTS5 (p95, n=10)            | 6,78 ms                             | < 300 ms    |
+| Búsqueda FTS5 con 10.000 mensajes (p50/p95) | 3,85 / 4,14 ms                      | < 300 ms    |
+| Bandeja de actividad (p95, n=10)            | 2,26 ms                             | < 300 ms    |
+| Carga inicial o bootstrap (p95, n=10)       | 2,05 ms                             | < 2 s       |
+| Listado de temas del foro (p95, n=25)       | 2,12 ms                             | < 200 ms    |
+| Búsqueda dentro del foro (p95, n=12)        | 1,55 ms                             | < 300 ms    |
 | Carga de un tema con respuestas (p95, n=20) | 1,76 ms                             | < 150 ms    |
-| Acuse al responder en un tema (p95, n=12)   | 3,52 ms                             | < 200 ms    |
-| Guardar documento de nota (p95, n=20)       | 1,47 ms                             | < 200 ms    |
-| Cargar nota (p95, n=20)                     | 0,68 ms                             | < 150 ms    |
-| Cargar lista con filas (p95, n=20)          | 0,81 ms                             | < 150 ms    |
-| Actualizar fila de lista (p95, n=20)        | 1,42 ms                             | < 200 ms    |
-| Assets del compositor (p95, n=20)           | 0,74 ms                             | < 150 ms    |
-| Programar mensaje (p95, n=10)               | 1,23 ms                             | < 200 ms    |
-| Crear recordatorio (p95, n=10)              | 1,04 ms                             | < 200 ms    |
+| Acuse al responder en un tema (p95, n=12)   | 1,46 ms                             | < 200 ms    |
+| Guardar documento de nota (p95, n=20)       | 1,21 ms                             | < 200 ms    |
+| Cargar nota (p95, n=20)                     | 0,60 ms                             | < 150 ms    |
+| Cargar lista con filas (p95, n=20)          | 0,72 ms                             | < 150 ms    |
+| Actualizar fila de lista (p95, n=20)        | 2,16 ms                             | < 200 ms    |
+| Assets del compositor (p95, n=20)           | 0,70 ms                             | < 150 ms    |
+| Programar mensaje (p95, n=10)               | 1,58 ms                             | < 200 ms    |
+| Crear recordatorio (p95, n=10)              | 1,01 ms                             | < 200 ms    |
 
-El presupuesto del bundle subió de 155/30/185 KB a 165/32/196 KB en el hito de llamadas. La sala de llamadas se carga con `React.lazy` (`CallRoom` 7,55 KB gzip de JS y 2,29 KB de CSS, solo al abrir una llamada); el trozo principal queda en 123,21 KB gzip, por debajo del límite anterior de 135 KB. Los estilos mínimos del aviso en el canal y del estado «En llamada» van en el CSS base. El total incluye los trozos perezosos y crece ~9,6 KB de JS y ~2,6 KB de CSS por las llamadas; el margen es de ~3,6 KB JS, ~0,8 KB CSS y ~3,4 KB total. La justificación completa está en [docs/PLAN.md](docs/PLAN.md).
+El presupuesto del bundle se revisó en el hito de búsqueda de 165/32/196 KB a 170/34/204 KB gzip. La búsqueda global y los guardados se cargan con `React.lazy`: `SearchPanel` (3,76 KB gzip de JS), `SavedPanel` (2,34 KB), `BookmarkModal` (1,21 KB) y el CSS de descubrimiento (1,77 KB, solo al abrir uno de esos paneles). El trozo principal queda en 123,71 KB gzip, por debajo del límite anterior de 135 KB. El total incluye los trozos perezosos; el margen nuevo es de ~2,2 KB JS, ~0,9 KB CSS y ~3,1 KB total. La justificación completa está en [docs/PLAN.md](docs/PLAN.md).
 
 Medidas de interfaz en Chromium local con `window.__nexoPerf.summary()` (escritorio 1360×860, build de producción y pocos mensajes):
 
