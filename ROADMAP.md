@@ -101,7 +101,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 
 ## Fase 7 — Agentes, SDK y MCP
 
-**Estado: parcial, con agentes ACP funcionando de extremo a extremo en local.**
+**Estado: parcial, con agentes ACP y su control de seguridad funcionando de extremo a extremo en local.**
 
 - [x] Protocolo ACP v1 por WebSocket (`/acp`) y puente a agentes locales por stdio (`packages/acp`).
 - [x] Agentes como miembros: identidad, perfil, avatar, canales o DM, historial reciente, streaming con «escribiendo…» y permisos por canal.
@@ -111,13 +111,16 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Auditoría de agentes (`agent_audit`): altas, tokens, conexiones, turnos, herramientas y aprobaciones.
 - [x] Adaptadores preconfigurados para Claude Code y Codex por ACP, más un agente de demostración local gratuito.
 - [x] Agentes en canales de foro: responden dentro del tema cuando se les menciona, con el título y estado del tema en el contexto, streaming y aprobaciones.
-- [x] Pruebas del puente y del flujo de agente, y medición de latencias (`pnpm perf:agents`).
+- [x] Límites y presupuesto por agente: turnos por hora y por día, tokens y coste diario si el adaptador informa uso, timeout por turno, avisos en el canal y en el panel **Agentes**.
+- [x] Modo de prueba por agente: lee y propone, pero el servidor rechaza cualquier herramienta con efecto que pida permiso y muestra qué habría hecho.
+- [x] Políticas de aprobación por agente y canal (`always`, `never`, `outside_test`), con prioridad de canal concreto y herramienta concreta.
+- [x] Defensa ante instrucciones maliciosas: contenido marcado como no confiable, neutralización de intentos de inyección, auditoría de hallazgos y bloqueo de menciones cruzadas entre agentes.
+- [x] Pruebas del puente, del flujo de agente y del control de seguridad, y medición de latencias (`pnpm perf:agents`).
 - [ ] API REST versionada con OpenAPI (ya hay REST de agentes y eventos `agent.*` internos).
 - [ ] SDK TypeScript y Python.
 - [ ] Servidor MCP y cliente MCP.
-- [ ] Modo de prueba, presupuesto y límite de gasto.
-- [ ] Defensa ante instrucciones maliciosas en contenido y entrega a una persona.
-- [ ] Trazas de cada acción y permisos granulares por herramienta.
+- [ ] Trazas distribuidas de cada acción y permisos granulares por herramienta.
+- [ ] Entrega a una persona de acciones de riesgo fuera de las aprobaciones del canal (bandeja dedicada, turnos de guardia).
 
 ## Fase 8 — Empresa y federación
 

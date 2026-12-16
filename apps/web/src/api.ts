@@ -1,7 +1,9 @@
 import type {
   ActivityResponse,
   AgentApproval,
+  AgentApprovalRule,
   AgentCredentialsResponse,
+  AgentLimits,
   AgentSummary,
   AgentsOverviewResponse,
   Attachment,
@@ -252,7 +254,15 @@ export const api = {
 
   createAgent: (
     workspaceId: string,
-    input: { name: string; title?: string; description?: string; channelIds?: string[] },
+    input: {
+      name: string
+      title?: string
+      description?: string
+      channelIds?: string[]
+      testMode?: boolean
+      limits?: Partial<AgentLimits>
+      approvalRules?: AgentApprovalRule[]
+    },
   ) =>
     request<AgentCredentialsResponse>(`/workspaces/${workspaceId}/agents`, {
       method: 'POST',
@@ -261,7 +271,15 @@ export const api = {
   updateAgent: (
     workspaceId: string,
     agentId: string,
-    input: { name?: string; title?: string; description?: string; channelIds?: string[] },
+    input: {
+      name?: string
+      title?: string
+      description?: string
+      channelIds?: string[]
+      testMode?: boolean
+      limits?: Partial<AgentLimits>
+      approvalRules?: AgentApprovalRule[]
+    },
   ) =>
     request<{ agent: AgentSummary }>(
       `/workspaces/${workspaceId}/agents/${encodeURIComponent(agentId)}`,

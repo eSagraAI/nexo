@@ -9,6 +9,39 @@ const channelIdsSchema = z
   .max(80, 'Demasiados canales seleccionados.')
   .optional()
 
+const limitsFields = {
+  maxTurnsPerHour: z.number().int().min(1).max(1_000_000),
+  maxTurnsPerDay: z.number().int().min(1).max(10_000_000),
+  maxTokensPerDay: z.number().int().min(1).max(1_000_000_000),
+  maxCostPerDayUsd: z.number().min(0.0001).max(1_000_000),
+  turnTimeoutSeconds: z.number().min(0.05).max(3600),
+}
+
+const limitsSchema = z.object(limitsFields).partial().optional()
+
+const approvalRuleSchema = z.object({
+  channelId: z.string().trim().min(1).max(80).nullable(),
+  toolKind: z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .regex(/^(\*|[a-z][a-z0-9_]*)$/, 'Herramienta no válida.')
+    .transform((value) => value.toLowerCase()),
+  policy: z.enum(['always', 'never', 'outside_test']),
+})
+
+const approvalRulesSchema = z
+  .array(approvalRuleSchema)
+  .max(100, 'Demasiadas reglas de aprobación.')
+  .optional()
+
+const agentSettingsSchema = {
+  testMode: z.boolean().optional(),
+  limits: limitsSchema,
+  approvalRules: approvalRulesSchema,
+}
+
 const createAgentSchema = z.object({
   name: z
     .string()
@@ -20,6 +53,7 @@ const createAgentSchema = z.object({
   adapterName: z.string().trim().max(80).optional(),
   adapterVersion: z.string().trim().max(40).optional(),
   channelIds: channelIdsSchema,
+  ...agentSettingsSchema,
 })
 
 const updateAgentSchema = z.object({
@@ -32,6 +66,7 @@ const updateAgentSchema = z.object({
   title: z.string().trim().max(80, 'El cargo es demasiado largo.').optional(),
   description: z.string().trim().max(200, 'La descripción es demasiado larga.').optional(),
   channelIds: channelIdsSchema,
+  ...agentSettingsSchema,
 })
 
 const decideSchema = z.object({

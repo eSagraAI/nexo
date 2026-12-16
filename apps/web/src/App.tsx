@@ -56,6 +56,7 @@ const ActivityPanel = lazy(() => import('./components/ActivityPanel'))
 const SavedPanel = lazy(() => import('./components/SavedPanel'))
 const PinnedPanel = lazy(() => import('./components/PinnedPanel'))
 const AgentsPanel = lazy(() => import('./components/AgentsPanel'))
+const AgentSettingsModal = lazy(() => import('./components/AgentSettingsModal'))
 const ForumView = lazy(() => import('./components/ForumView'))
 
 type Theme = 'light' | 'dark'
@@ -77,6 +78,7 @@ type ModalState =
   | { type: 'explore' }
   | { type: 'add-members' }
   | { type: 'create-agent' }
+  | { type: 'edit-agent'; agent: AgentSummary }
   | { type: 'shortcuts' }
   | null
 
@@ -1089,6 +1091,8 @@ export function App() {
               tool: null,
               createdAt: new Date().toISOString(),
               text: '',
+              testMode: false,
+              previews: [],
             }
             return {
               ...previous,
@@ -2218,6 +2222,15 @@ export function App() {
     [toast],
   )
 
+  const handleAgentUpdated = useCallback(
+    async (agent: AgentSummary) => {
+      setModal(null)
+      setAgentsVersion((version) => version + 1)
+      toast(`Configuración de ${agent.name} guardada.`, 'success')
+    },
+    [toast],
+  )
+
   const handleOpenDm = useCallback(
     async (userId: string) => {
       const workspaceId = activeWorkspaceRef.current
@@ -2830,6 +2843,7 @@ export function App() {
                   onClose={closePanel}
                   onOpenDm={handlers.onOpenDm}
                   onCreateAgent={() => setModal({ type: 'create-agent' })}
+                  onEditAgent={(agent) => setModal({ type: 'edit-agent', agent })}
                   onToast={toast}
                 />
               </Suspense>
@@ -2898,6 +2912,16 @@ export function App() {
           }}
           onToast={toast}
         />
+      )}
+      {modal?.type === 'edit-agent' && boot && (
+        <Suspense fallback={null}>
+          <AgentSettingsModal
+            boot={boot}
+            agent={modal.agent}
+            onClose={() => setModal(null)}
+            onSaved={handleAgentUpdated}
+          />
+        </Suspense>
       )}
       {modal?.type === 'shortcuts' && <ShortcutsModal onClose={() => setModal(null)} />}
       {modal?.type === 'add-members' && boot && activeChannel && activeChannel.kind !== 'dm' && (

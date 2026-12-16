@@ -267,6 +267,36 @@ const migrations: Migration[] = [
       CREATE INDEX idx_forum_audit_channel ON forum_audit(channel_id, created_at DESC);
     `,
   },
+  {
+    version: 5,
+    sql: `
+      ALTER TABLE agents ADD COLUMN test_mode INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE agents ADD COLUMN max_turns_per_hour INTEGER NOT NULL DEFAULT 60;
+      ALTER TABLE agents ADD COLUMN max_turns_per_day INTEGER NOT NULL DEFAULT 300;
+      ALTER TABLE agents ADD COLUMN max_tokens_per_day INTEGER NOT NULL DEFAULT 200000;
+      ALTER TABLE agents ADD COLUMN max_cost_per_day_usd REAL NOT NULL DEFAULT 5;
+      ALTER TABLE agents ADD COLUMN turn_timeout_seconds REAL NOT NULL DEFAULT 120;
+
+      ALTER TABLE agent_turns ADD COLUMN input_tokens INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE agent_turns ADD COLUMN output_tokens INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE agent_turns ADD COLUMN total_tokens INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE agent_turns ADD COLUMN cost_usd REAL NOT NULL DEFAULT 0;
+
+      ALTER TABLE agent_approvals ADD COLUMN simulated INTEGER NOT NULL DEFAULT 0;
+
+      CREATE TABLE agent_approval_rules (
+        id TEXT PRIMARY KEY,
+        agent_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        channel_id TEXT NOT NULL DEFAULT '',
+        tool_kind TEXT NOT NULL,
+        policy TEXT NOT NULL CHECK (policy IN ('always', 'never', 'outside_test')),
+        updated_at TEXT NOT NULL,
+        UNIQUE (agent_id, channel_id, tool_kind)
+      );
+      CREATE INDEX idx_agent_approval_rules_agent ON agent_approval_rules(agent_id);
+    `,
+  },
 ]
 
 export function openDatabase(dbPath: string): Db {

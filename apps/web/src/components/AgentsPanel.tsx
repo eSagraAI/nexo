@@ -12,11 +12,13 @@ import {
   LoaderCircle,
   MessageCircle,
   Plus,
+  Settings,
   ShieldAlert,
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiError, api } from '../api'
+import { formatLimitAlert, formatUsage } from '../lib/agents'
 import { cn } from '../lib/format'
 import { formatRelativeShort } from '../lib/time'
 import { Avatar } from './Avatar'
@@ -28,6 +30,7 @@ interface AgentsPanelProps {
   onClose: () => void
   onOpenDm: (userId: string) => void
   onCreateAgent: () => void
+  onEditAgent: (agent: AgentSummary) => void
   onToast: (message: string, tone?: 'success' | 'error' | 'info') => void
 }
 
@@ -42,6 +45,7 @@ export default function AgentsPanel({
   onClose,
   onOpenDm,
   onCreateAgent,
+  onEditAgent,
   onToast,
 }: AgentsPanelProps) {
   const [data, setData] = useState<AgentsOverviewResponse | null>(null)
@@ -105,6 +109,27 @@ export default function AgentsPanel({
       setRotated({ name: result.agent.name, token: result.token })
       setCopied(false)
       onToast('Token rotado. La conexión anterior del agente se ha cerrado.', 'success')
+      await load()
+    } catch (caught) {
+      onToast(errorMessage(caught), 'error')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const toggleTestMode = async (agent: AgentSummary) => {
+    if (busyId) return
+    setBusyId(agent.id)
+    try {
+      const result = await api.updateAgent(boot.workspace.id, agent.id, {
+        testMode: !agent.testMode,
+      })
+      onToast(
+        result.agent.testMode
+          ? `Modo de prueba activado para ${agent.name}.`
+          : `Modo de prueba desactivado para ${agent.name}.`,
+        'success',
+      )
       await load()
     } catch (caught) {
       onToast(errorMessage(caught), 'error')
@@ -204,62 +229,118 @@ export default function AgentsPanel({
               </p>
             ) : (
               <div className="agent-list">
-                {agents.map((agent) => (
-                  <div className="agent-card" key={agent.id}>
-                    <div className="agent-card-head">
-                      <Avatar
-                        name={agent.name}
-                        color={agent.avatarColor}
-                        size={34}
-                        agent
-                        presence={agent.online ? 'online' : 'offline'}
-                      />
-                      <div className="agent-card-info">
-                        <strong>
-                          {agent.name}
-                          {agent.title && <em>{agent.title}</em>}
-                        </strong>
-                        <span className={cn('agent-status', agent.online && 'is-online')}>
-                          {agent.online ? 'En línea' : 'Sin conexión'}
-                          {agent.activeTurnId ? ' · trabajando' : ''}
+                {agents.map((agent) => {
+                  const firstAlert = agent.limitStatus.alerts[0]
+                  return (
+                    <div className="agent-card" key={agent.id}>
+                      <div className="agent-card-head">
+                        <Avatar
+                          name={agent.name}
+                          color={agent.avatarColor}
+                          size={34}
+                          agent
+                          presence={agent.online ? 'online' : 'offline'}
+                        />
+                        <div className="agent-card-info">
+                          <strong>
+                            {agent.name}
+                            {agent.title && <em>{agent.title}</em>}
+                          </strong>
+                          <span className={cn('agent-status', agent.online && 'is-online')}>
+                            {agent.online ? 'En línea' : 'Sin conexión'}
+                            {agent.activeTurnId ? ' · trabajando' : ''}
+                          </span>
+                          <div className="agent-card-badges">
+                            {agent.testMode && <span className="agent-badge">Modo de prueba</span>}
+                            {agent.limitStatus.alerts.length > 0 && (
+                              <span
+                                className={cn(
+                                  'agent-badge',
+                                  agent.limitStatus.level === 'reached'
+                                    ? 'is-danger'
+                                    : 'is-warning',
+                                )}
+                              >
+                                {agent.limitStatus.level === 'reached'
+                                  ? 'Límite alcanzado'
+                                  : 'Cerca del límite'}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      {agent.description && <p className="agent-card-desc">{agent.description}</p>}
+                      <div className="agent-card-meta">
+                        <span>
+                          {agent.adapterName
+                            ? `${agent.adapterName}${agent.adapterVersion ? ` ${agent.adapterVersion}` : ''}`
+                            : 'Sin conectar por ACP'}
+                        </span>
+                        <span>
+                          {agent.channelIds.length}{' '}
+                          {agent.channelIds.length === 1 ? 'canal' : 'canales'}
                         </span>
                       </div>
-                    </div>
-                    {agent.description && <p className="agent-card-desc">{agent.description}</p>}
-                    <div className="agent-card-meta">
-                      <span>
-                        {agent.adapterName
-                          ? `${agent.adapterName}${agent.adapterVersion ? ` ${agent.adapterVersion}` : ''}`
-                          : 'Sin conectar por ACP'}
-                      </span>
-                      <span>
-                        {agent.channelIds.length}{' '}
-                        {agent.channelIds.length === 1 ? 'canal' : 'canales'}
-                      </span>
-                    </div>
-                    <div className="agent-card-actions">
-                      <button
-                        type="button"
-                        className="btn-secondary btn-sm"
-                        onClick={() => onOpenDm(agent.id)}
-                      >
-                        <MessageCircle size={13} aria-hidden="true" />
-                        Mensaje directo
-                      </button>
-                      {canManage && (
+                      {firstAlert && (
+                        <div
+                          className={cn(
+                            'agent-tool',
+                            agent.limitStatus.level === 'reached' ? 'is-failed' : 'is-warning',
+                          )}
+                          title={agent.limitStatus.alerts.map(formatLimitAlert).join(' · ')}
+                        >
+                          <span>{formatLimitAlert(firstAlert)}</span>
+                        </div>
+                      )}
+                      <div className="agent-card-meta">
+                        <span>{formatUsage(agent)}</span>
+                        <span>
+                          {agent.usage.tokensLastDay} tok · {agent.usage.costLastDayUsd.toFixed(2)}{' '}
+                          USD
+                        </span>
+                      </div>
+                      <div className="agent-card-actions">
                         <button
                           type="button"
-                          className="btn-ghost btn-sm"
-                          onClick={() => void rotate(agent)}
-                          disabled={busyId === agent.id}
+                          className="btn-secondary btn-sm"
+                          onClick={() => onOpenDm(agent.id)}
                         >
-                          <KeyRound size={13} aria-hidden="true" />
-                          {busyId === agent.id ? 'Rotando…' : 'Rotar token'}
+                          <MessageCircle size={13} aria-hidden="true" />
+                          Mensaje directo
                         </button>
-                      )}
+                        {canManage && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn-ghost btn-sm"
+                              onClick={() => onEditAgent(agent)}
+                            >
+                              <Settings size={13} aria-hidden="true" />
+                              Configurar
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-ghost btn-sm"
+                              onClick={() => void toggleTestMode(agent)}
+                              disabled={busyId === agent.id}
+                            >
+                              {agent.testMode ? 'Salir de prueba' : 'Activar prueba'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-ghost btn-sm"
+                              onClick={() => void rotate(agent)}
+                              disabled={busyId === agent.id}
+                            >
+                              <KeyRound size={13} aria-hidden="true" />
+                              {busyId === agent.id ? 'Rotando…' : 'Rotar token'}
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             )}
 
@@ -281,6 +362,9 @@ export default function AgentsPanel({
                         <strong>{approval.title}</strong>
                         <span>
                           {approval.agentName} · {channelLabel(approval.channelId)}
+                          {approval.simulated
+                            ? ' · Modo de prueba: aprobar no ejecuta la acción.'
+                            : ''}
                         </span>
                       </div>
                     </div>

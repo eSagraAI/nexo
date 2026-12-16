@@ -2524,12 +2524,34 @@
 }
 
 .msg-flag.is-agent,
-.member-chip.is-agent {
+.member-chip.is-agent,
+.agent-badge {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
   background: var(--brand-soft);
   color: var(--brand-ink);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.agent-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.agent-badge.is-danger {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.agent-badge.is-warning {
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  color: var(--warning);
 }
 
 .people-bot {
@@ -2591,6 +2613,11 @@
 
 .agent-tool.is-failed em {
   color: var(--danger);
+}
+
+.agent-tool.is-simulated em,
+.agent-tool.is-warning span {
+  color: var(--warning);
 }
 
 .stream-caret {
@@ -2888,6 +2915,23 @@
   overflow: auto;
 }
 
+.agent-rules-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-rule-row {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 1.2fr auto;
+  align-items: end;
+  gap: 6px;
+}
+
+.agent-rule-row .field {
+  min-width: 0;
+}
+
 .agent-channel-option {
   display: flex;
   align-items: center;
@@ -2999,7 +3043,8 @@
 }
 
 @media (max-width: 560px) {
-  .field-row {
+  .field-row,
+  .agent-rule-row {
     grid-template-columns: 1fr;
   }
 }

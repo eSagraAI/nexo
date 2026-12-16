@@ -9,11 +9,17 @@ import {
   type SessionNotification,
 } from '@nexo/acp'
 import {
+  AGENT_DEFAULT_LIMITS,
   type AgentApproval,
   type AgentApprovalOption,
+  type AgentApprovalPolicy,
+  type AgentApprovalRule,
   type AgentCredentialsResponse,
+  type AgentLimitAlert,
+  type AgentLimits,
   type AgentSummary,
   type AgentsOverviewResponse,
+  type AgentToolPreview,
   type AgentTurnState,
   type AgentTurnTool,
   MESSAGE_MAX_LENGTH,
@@ -35,8 +41,9 @@ import {
   toUserSummary,
   type UserRow,
 } from '../store.js'
-import { channelPromptLabel } from './context.js'
+import { channelPromptLabel, type PromptFinding } from './context.js'
 import * as repo from './repository.js'
+import { findCrossAgentMentions } from './security.js'
 import { hashAgentToken } from './tokens.js'
 
 export interface AgentManagerLogger {
@@ -54,6 +61,8 @@ export interface AgentManagerOptions {
   cancelGraceMs?: number
   initializeTimeoutMs?: number
   typingIntervalMs?: number
+  /** Reloj inyectable para pruebas de ventanas de límites. */
+  now?: () => Date
   logger?: AgentManagerLogger
 }
 
@@ -81,6 +90,9 @@ interface PendingApproval {
   resolve: (response: RequestPermissionResponse) => void
   toolCallId: string
   options: AgentApprovalOption[]
+  /** En modo de prueba la aprobación humana se atiende, pero al agente se le rechaza la herramienta. */
+  simulate?: boolean
+  rejectResponse?: RequestPermissionResponse
 }
 
 interface ActiveTurn {
@@ -104,6 +116,11 @@ interface ActiveTurn {
   typingTimer?: ReturnType<typeof setInterval>
   typingActive: boolean
   cancelTimer?: ReturnType<typeof setTimeout>
+  testMode: boolean
+  turnTimeoutSeconds: number
+  previews: AgentToolPreview[]
+  usage: { inputTokens: number; outputTokens: number; totalTokens: number; costUsd: number }
+  timeoutTimer?: ReturnType<typeof setTimeout>
 }
 
 interface TurnRequest {
@@ -121,6 +138,9 @@ export interface CreateAgentInput {
   adapterName?: string | null
   adapterVersion?: string | null
   channelIds?: string[]
+  testMode?: boolean
+  limits?: Partial<AgentLimits>
+  approvalRules?: AgentApprovalRule[]
 }
 
 export interface UpdateAgentInput {
@@ -128,9 +148,65 @@ export interface UpdateAgentInput {
   title?: string
   description?: string
   channelIds?: string[]
+  testMode?: boolean
+  limits?: Partial<AgentLimits>
+  approvalRules?: AgentApprovalRule[]
 }
 
 const AGENT_CAPABILITIES_NOTE = 'No tienes acceso a otros canales.'
+const READ_ONLY_TOOL_KINDS = new Set(['read', 'search', 'think'])
+const APPROVAL_POLICIES = new Set<AgentApprovalPolicy>(['always', 'never', 'outside_test'])
+
+function isReadOnlyKind(kind: string | null | undefined): boolean {
+  return Boolean(kind && READ_ONLY_TOOL_KINDS.has(kind.trim().toLowerCase()))
+}
+
+function finiteNonNegative(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return value
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value)
+    if (Number.isFinite(parsed) && parsed >= 0) return parsed
+  }
+  return null
+}
+
+function formatSeconds(value: number): string {
+  return String(Number(value.toFixed(2)))
+}
+
+function describeLimitAlert(alert: AgentLimitAlert): string {
+  switch (alert.kind) {
+    case 'turns_hour':
+      return `${alert.limit} ${alert.limit === 1 ? 'turno' : 'turnos'} por hora`
+    case 'turns_day':
+      return `${alert.limit} ${alert.limit === 1 ? 'turno' : 'turnos'} al día`
+    case 'tokens_day':
+      return `${alert.limit.toLocaleString('es-ES')} tokens al día`
+    case 'cost_day':
+      return `${alert.limit} USD al día`
+  }
+}
+
+function findingSourceLabel(source: PromptFinding['source']): string {
+  switch (source) {
+    case 'message':
+      return 'mensaje actual'
+    case 'history':
+      return 'historial'
+    case 'author':
+      return 'nombre de autor'
+    case 'file':
+      return 'nombre de archivo'
+    case 'channel':
+      return 'nombre de canal'
+    case 'topic':
+      return 'título de tema'
+    case 'workspace':
+      return 'nombre de espacio'
+    case 'agent':
+      return 'nombre de agente'
+  }
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -173,7 +249,9 @@ export class AgentManager {
   private readonly cancelGraceMs: number
   private readonly initializeTimeoutMs: number
   private readonly typingIntervalMs: number
+  private readonly now: () => Date
   private readonly log: AgentManagerLogger
+  private readonly limitNotices = new Map<string, string>()
   private closed = false
 
   constructor(
@@ -186,6 +264,7 @@ export class AgentManager {
     this.cancelGraceMs = options.cancelGraceMs ?? numericEnv('NEXO_AGENT_CANCEL_GRACE_MS', 4000)
     this.initializeTimeoutMs = options.initializeTimeoutMs ?? 15_000
     this.typingIntervalMs = options.typingIntervalMs ?? 2500
+    this.now = options.now ?? (() => new Date())
     const quiet = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST)
     this.log =
       options.logger ??
@@ -219,7 +298,60 @@ export class AgentManager {
     return repo.serializeAgentSummary(this.db, row, {
       online: this.hub.isOnline(row.user_id),
       activeTurnId: this.activeTurnByAgent.get(row.user_id) ?? null,
+      now: this.now(),
     })
+  }
+
+  private validateLimits(candidate: AgentLimits): AgentLimits {
+    const values = [
+      candidate.maxTurnsPerHour,
+      candidate.maxTurnsPerDay,
+      candidate.maxTokensPerDay,
+      candidate.maxCostPerDayUsd,
+      candidate.turnTimeoutSeconds,
+    ]
+    if (values.some((value) => !Number.isFinite(value) || value <= 0)) {
+      throw new HttpError(400, 'Los límites del agente deben ser mayores que cero.')
+    }
+    return {
+      maxTurnsPerHour: Math.max(1, Math.floor(candidate.maxTurnsPerHour)),
+      maxTurnsPerDay: Math.max(1, Math.floor(candidate.maxTurnsPerDay)),
+      maxTokensPerDay: Math.max(1, Math.floor(candidate.maxTokensPerDay)),
+      maxCostPerDayUsd: candidate.maxCostPerDayUsd,
+      turnTimeoutSeconds: candidate.turnTimeoutSeconds,
+    }
+  }
+
+  private resolveApprovalRules(
+    workspaceId: string,
+    rules: AgentApprovalRule[],
+  ): AgentApprovalRule[] {
+    const byKey = new Map<string, AgentApprovalRule>()
+    for (const rule of rules) {
+      const channelId = rule.channelId?.trim() ? rule.channelId.trim() : null
+      if (channelId) {
+        const channel = getChannelById(this.db, channelId)
+        if (!channel || channel.workspace_id !== workspaceId) {
+          throw new HttpError(400, 'La regla de aprobación apunta a un canal que no existe.')
+        }
+        if (channel.kind === 'dm') {
+          throw new HttpError(
+            400,
+            'Las reglas de aprobación se aplican a canales, no a mensajes directos.',
+          )
+        }
+      }
+      const toolKind = (rule.toolKind.trim().toLowerCase() || '*').slice(0, 40)
+      if (!/^(\*|[a-z][a-z0-9_]*)$/.test(toolKind)) {
+        throw new HttpError(400, 'Herramienta no válida en la regla de aprobación.')
+      }
+      if (!APPROVAL_POLICIES.has(rule.policy)) {
+        throw new HttpError(400, 'Política de aprobación no válida.')
+      }
+      const normalized: AgentApprovalRule = { channelId, toolKind, policy: rule.policy }
+      byKey.set(`${channelId ?? ''}|${toolKind}`, normalized)
+    }
+    return [...byKey.values()]
   }
 
   listAgents(workspaceId: string): AgentSummary[] {
@@ -247,6 +379,13 @@ export class AgentManager {
       actor.id,
       input.channelIds ?? [],
     )
+    const limits = this.validateLimits({
+      ...AGENT_DEFAULT_LIMITS,
+      ...(input.limits ?? {}),
+    })
+    const approvalRules = input.approvalRules
+      ? this.resolveApprovalRules(workspaceId, input.approvalRules)
+      : []
     const { agentId, token } = repo.createAgentRecords(this.db, {
       workspaceId,
       actorId: actor.id,
@@ -256,16 +395,22 @@ export class AgentManager {
       adapterName: input.adapterName ?? null,
       adapterVersion: input.adapterVersion ?? null,
       channelIds,
+      testMode: input.testMode ?? false,
+      limits,
+      approvalRules,
     })
     repo.logAgentAudit(this.db, {
       workspaceId,
       agentId,
       type: 'agent.created',
-      summary: `Agente creado: ${input.name}`,
+      summary: `Agente creado: ${input.name}${input.testMode ? ' (modo de prueba)' : ''}`,
       data: {
         by: actor.name,
         channelIds,
         adapterName: input.adapterName ?? null,
+        testMode: input.testMode ?? false,
+        limits,
+        approvalRules: approvalRules.length,
       },
     })
     this.hub.emitToWorkspace(workspaceId, { type: 'workspace.refresh' })
@@ -299,16 +444,33 @@ export class AgentManager {
     if (input.name !== undefined && !name) {
       throw new HttpError(400, 'Escribe un nombre para el agente.')
     }
+    const limits = input.limits
+      ? this.validateLimits({ ...repo.agentLimitsFromRow(row), ...input.limits })
+      : undefined
+    const approvalRules = input.approvalRules
+      ? this.resolveApprovalRules(workspaceId, input.approvalRules)
+      : undefined
     repo.updateAgentRecords(this.db, agentId, {
+      workspaceId,
       name,
       title: input.title,
       description: input.description,
+      testMode: input.testMode,
+      limits,
+      approvalRules,
       addChannelIds: added,
       removeChannelIds: removed,
     })
     for (const channelId of removed) this.cancelAgentTurnsInChannel(agentId, channelId, actor.id)
+    if (input.limits || input.testMode !== undefined) {
+      for (const key of [...this.limitNotices.keys()]) {
+        if (key.startsWith(`${agentId}:`)) this.limitNotices.delete(key)
+      }
+    }
     const updated = repo.getAgentRow(this.db, workspaceId, agentId)
     if (!updated) throw new HttpError(404, 'Agente no encontrado.')
+    const previousTestMode = row.test_mode === 1
+    const nextTestMode = updated.test_mode === 1
     const userRow = getUserById(this.db, agentId)
     if (userRow) {
       this.hub.emitToWorkspace(workspaceId, {
@@ -322,8 +484,19 @@ export class AgentManager {
       workspaceId,
       agentId,
       type: 'agent.updated',
-      summary: `Agente actualizado: ${updated.name}`,
-      data: { by: actor.name, addedChannelIds: added, removedChannelIds: removed },
+      summary:
+        previousTestMode !== nextTestMode
+          ? `Agente actualizado: ${updated.name} (modo de prueba ${nextTestMode ? 'activado' : 'desactivado'})`
+          : `Agente actualizado: ${updated.name}`,
+      data: {
+        by: actor.name,
+        addedChannelIds: added,
+        removedChannelIds: removed,
+        previousTestMode,
+        testMode: nextTestMode,
+        limits: repo.agentLimitsFromRow(updated),
+        ...(approvalRules ? { approvalRules } : {}),
+      },
     })
     return this.summarizeAgent(updated)
   }
@@ -583,6 +756,15 @@ export class AgentManager {
     if (!channel || channel.workspace_id !== request.workspaceId) return
     if (!isChannelMember(this.db, request.channelId, request.agentId)) return
 
+    const limits = repo.agentLimitsFromRow(agent)
+    const usage = repo.getAgentUsage(this.db, request.agentId, this.now())
+    const limitStatus = repo.computeLimitStatus(limits, usage)
+    const blocking = limitStatus.alerts.find((alert) => alert.level === 'reached')
+    if (blocking) {
+      this.blockTurnForLimit(agent, request, blocking)
+      return
+    }
+
     const conn = await this.waitForConnection(request.agentId)
     if (!conn || conn.closed || !conn.ready || !conn.sessionId) return
     if (this.connections.get(request.agentId) !== conn) return
@@ -598,16 +780,18 @@ export class AgentManager {
     const workspace = getWorkspaceById(this.db, request.workspaceId)
     if (!workspace) return
 
-    const promptText = repo.buildTurnPrompt(this.db, {
+    const testMode = agent.test_mode === 1
+    const prompt = repo.buildTurnPrompt(this.db, {
       workspace,
       channel,
       agentId: request.agentId,
       agentName: agent.name,
       trigger,
+      testMode,
     })
 
     const turnId = randomUUID()
-    const createdAt = new Date().toISOString()
+    const createdAt = this.now().toISOString()
     repo.createAgentTurnRecord(this.db, {
       id: turnId,
       workspaceId: request.workspaceId,
@@ -615,6 +799,7 @@ export class AgentManager {
       agentId: request.agentId,
       triggerMessageId: request.triggerMessageId,
       parentId: request.parentId,
+      createdAt,
     })
 
     const turn: ActiveTurn = {
@@ -636,24 +821,60 @@ export class AgentManager {
       finished: false,
       pendingApprovals: new Map(),
       typingActive: false,
+      testMode,
+      turnTimeoutSeconds: limits.turnTimeoutSeconds,
+      previews: [],
+      usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 },
     }
     this.activeTurns.set(turnId, turn)
     this.activeTurnByAgent.set(turn.agentId, turnId)
     conn.currentTurnId = turnId
     this.emitTurnSnapshot(turn)
     this.startTyping(turn)
+    if (limits.turnTimeoutSeconds > 0) {
+      turn.timeoutTimer = setTimeout(
+        () => this.handleTurnTimeout(turn),
+        Math.max(10, limits.turnTimeoutSeconds * 1000),
+      )
+      turn.timeoutTimer.unref?.()
+    }
     repo.logAgentAudit(this.db, {
       workspaceId: turn.workspaceId,
       channelId: turn.channelId,
       agentId: turn.agentId,
       turnId: turn.id,
       type: 'turn.started',
-      summary: `Turno iniciado en ${channelPromptLabel(this.db, channel, turn.agentId)}`,
-      data: { triggerMessageId: request.triggerMessageId, parentId: turn.parentId },
+      summary: `Turno iniciado en ${channelPromptLabel(this.db, channel, turn.agentId)}${testMode ? ' (modo de prueba)' : ''}`,
+      data: {
+        triggerMessageId: request.triggerMessageId,
+        parentId: turn.parentId,
+        testMode,
+        turnTimeoutSeconds: limits.turnTimeoutSeconds,
+      },
     })
+    for (const finding of prompt.findings.slice(0, 12)) {
+      repo.logAgentAudit(this.db, {
+        workspaceId: turn.workspaceId,
+        channelId: turn.channelId,
+        agentId: turn.agentId,
+        turnId: turn.id,
+        type: 'security.injection_detected',
+        summary: `Intento de inyección bloqueado en ${findingSourceLabel(finding.source)}: ${finding.label}`,
+        data: {
+          source: finding.source,
+          messageId: finding.messageId ?? null,
+          category: finding.category,
+          label: finding.label,
+          match: finding.match,
+          neutralized: true,
+        },
+      })
+    }
 
     try {
-      const response = await conn.client.prompt(turn.sessionId, promptText)
+      const response = await conn.client.prompt(turn.sessionId, prompt.text)
+      if (turn.finished) return
+      this.applyTurnUsage(turn, response as unknown as Record<string, unknown>)
       if (turn.finished) return
       if (turn.aborted || response.stopReason === 'cancelled') {
         this.finishTurn(
@@ -674,6 +895,132 @@ export class AgentManager {
     }
   }
 
+  // --- Límites de uso ---------------------------------------------------------
+
+  private limitNoticeKey(alert: AgentLimitAlert): string {
+    return alert.resetsAt ?? 'window'
+  }
+
+  private formatLimitNotice(alert: AgentLimitAlert, duringTurn: boolean): string {
+    const reset = alert.resetsAt
+      ? ` (se reinicia el ${new Date(alert.resetsAt).toLocaleString('es-ES', {
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        })})`
+      : ''
+    const description = describeLimitAlert(alert)
+    if (duringTurn) {
+      return `He alcanzado el límite de ${description} durante este turno y lo he detenido. No responderé a más mensajes hasta que se reinicie la ventana${reset}.`
+    }
+    return `He alcanzado el límite de ${description}. No responderé a más mensajes hasta que se reinicie la ventana${reset}.`
+  }
+
+  private blockTurnForLimit(
+    agent: repo.AgentRow,
+    request: TurnRequest,
+    alert: AgentLimitAlert,
+  ): void {
+    const key = `${agent.user_id}:${alert.kind}`
+    const windowKey = this.limitNoticeKey(alert)
+    if (this.limitNotices.get(key) === windowKey) return
+    this.limitNotices.set(key, windowKey)
+    const content = this.formatLimitNotice(alert, false)
+    let message: ReturnType<typeof serializeMessage> | null = null
+    try {
+      message = this.persistAgentMessageFor({
+        workspaceId: request.workspaceId,
+        channelId: request.channelId,
+        agentId: agent.user_id,
+        parentId: request.parentId,
+        content,
+      })
+    } catch (persistError) {
+      this.log.error(`No se pudo guardar el aviso de límite: ${errorMessage(persistError)}`)
+    }
+    repo.logAgentAudit(this.db, {
+      workspaceId: request.workspaceId,
+      channelId: request.channelId,
+      agentId: agent.user_id,
+      type: 'limit.reached',
+      summary: `Límite alcanzado: ${describeLimitAlert(alert)}`,
+      data: {
+        ...alert,
+        blocked: true,
+        turnId: null,
+        noticeMessageId: message?.id ?? null,
+      },
+    })
+    if (message) {
+      this.hub.emitToChannel(request.channelId, { type: 'message.created', message })
+      this.hub.emitToWorkspace(request.workspaceId, { type: 'agents.refresh' })
+    }
+  }
+
+  private applyTurnUsage(turn: ActiveTurn, raw: Record<string, unknown>): void {
+    if (turn.finished) return
+    const nested =
+      raw.usage && typeof raw.usage === 'object' ? (raw.usage as Record<string, unknown>) : null
+    const source = nested ?? raw
+    const pick = (...keys: string[]): number | null => {
+      for (const key of keys) {
+        const value = finiteNonNegative(source[key])
+        if (value !== null) return value
+      }
+      for (const key of keys) {
+        const value = finiteNonNegative(raw[key])
+        if (value !== null) return value
+      }
+      return null
+    }
+    const input = pick('inputTokens', 'input_tokens', 'promptTokens', 'prompt_tokens')
+    const output = pick('outputTokens', 'output_tokens', 'completionTokens', 'completion_tokens')
+    const total =
+      pick('totalTokens', 'total_tokens', 'tokens') ??
+      (input !== null || output !== null ? (input ?? 0) + (output ?? 0) : null)
+    const cost = pick('costUsd', 'estimatedCostUsd', 'cost_usd', 'totalCostUsd', 'cost')
+    if (input === null && output === null && total === null && cost === null) return
+    turn.usage = {
+      inputTokens: Math.max(turn.usage.inputTokens, Math.round(input ?? 0)),
+      outputTokens: Math.max(turn.usage.outputTokens, Math.round(output ?? 0)),
+      totalTokens: Math.max(turn.usage.totalTokens, Math.round(total ?? 0)),
+      costUsd: Math.max(turn.usage.costUsd, cost ?? 0),
+    }
+    try {
+      repo.updateAgentTurnUsage(this.db, turn.id, turn.usage)
+    } catch {
+      return
+    }
+    const agent = repo.getAgentRowById(this.db, turn.agentId)
+    if (!agent) return
+    const limits = repo.agentLimitsFromRow(agent)
+    const usage = repo.getAgentUsage(this.db, turn.agentId, this.now())
+    const status = repo.computeLimitStatus(limits, usage)
+    const alert = status.alerts.find(
+      (candidate) =>
+        candidate.level === 'reached' &&
+        (candidate.kind === 'tokens_day' || candidate.kind === 'cost_day'),
+    )
+    if (!alert) return
+    turn.aborted = true
+    const conn = this.connections.get(turn.agentId)
+    if (conn && !conn.closed) conn.client.cancel(turn.sessionId)
+    this.limitNotices.set(`${turn.agentId}:${alert.kind}`, this.limitNoticeKey(alert))
+    this.finishTurn(turn, 'failed', null, this.formatLimitNotice(alert, true), {
+      limitAlert: alert,
+    })
+  }
+
+  private handleTurnTimeout(turn: ActiveTurn): void {
+    if (turn.finished) return
+    turn.aborted = true
+    const conn = this.connections.get(turn.agentId)
+    if (conn && !conn.closed) conn.client.cancel(turn.sessionId)
+    const error = `Tiempo agotado: el turno superó el límite de ${formatSeconds(turn.turnTimeoutSeconds)} s y se detuvo.`
+    this.finishTurn(turn, 'failed', null, error, { timedOut: true })
+  }
+
   // --- Streaming y herramientas ----------------------------------------------
 
   private emitTurnSnapshot(turn: ActiveTurn): void {
@@ -685,6 +1032,8 @@ export class AgentManager {
       status: turn.status,
       tool: turn.tool ? { ...turn.tool } : null,
       createdAt: turn.createdAt,
+      testMode: turn.testMode,
+      previews: turn.previews.map((preview) => ({ ...preview })),
     }
     this.hub.emitToChannel(turn.channelId, { type: 'agent.turn', turn: snapshot })
   }
@@ -731,6 +1080,12 @@ export class AgentManager {
     if (!turn || turn.sessionId !== notification.sessionId || turn.aborted) return
     const update = notification.update
     if (!update || typeof update !== 'object') return
+    const rawUpdate = update as unknown as Record<string, unknown>
+    const updateType = rawUpdate.sessionUpdate
+    if (updateType === 'usage' || updateType === 'usage_update' || updateType === 'token_usage') {
+      this.applyTurnUsage(turn, rawUpdate)
+      return
+    }
     switch (update.sessionUpdate) {
       case 'agent_message_chunk': {
         const delta = extractText(update.content)
@@ -826,6 +1181,34 @@ export class AgentManager {
 
   // --- Aprobaciones -----------------------------------------------------------
 
+  private addTestPreview(turn: ActiveTurn, preview: AgentToolPreview): void {
+    if (
+      turn.previews.some(
+        (existing) =>
+          existing.toolCallId === preview.toolCallId && existing.title === preview.title,
+      )
+    ) {
+      return
+    }
+    turn.previews.push(preview)
+    repo.logAgentAudit(this.db, {
+      workspaceId: turn.workspaceId,
+      channelId: turn.channelId,
+      agentId: turn.agentId,
+      turnId: turn.id,
+      type: 'test.simulated',
+      summary: `Acción simulada en modo de prueba: ${preview.title}`,
+      data: {
+        toolCallId: preview.toolCallId,
+        title: preview.title,
+        kind: preview.kind,
+        policy: preview.policy,
+        input: preview.input ?? null,
+        executed: false,
+      },
+    })
+  }
+
   private handlePermissionRequest(
     conn: AgentConnection,
     request: RequestPermissionRequest,
@@ -865,8 +1248,82 @@ export class AgentManager {
         ? toolCall.title.trim().slice(0, 160)
         : (turn.tool?.title ?? 'Acción sensible')
     const kind =
-      typeof toolCall.kind === 'string' ? toolCall.kind.slice(0, 40) : (turn.tool?.kind ?? null)
+      typeof toolCall.kind === 'string' && toolCall.kind.trim()
+        ? toolCall.kind.trim().slice(0, 40)
+        : (turn.tool?.kind ?? null)
     const input = toolCall.rawInput ?? null
+    const normalizedKind = repo.normalizeToolKind(kind ?? turn.tool?.kind)
+    const readOnly = isReadOnlyKind(normalizedKind)
+    const policy = repo.resolveApprovalPolicy(
+      this.db,
+      turn.agentId,
+      turn.channelId,
+      kind ?? turn.tool?.kind,
+    )
+    const allowOption = options.find((option) => option.kind.startsWith('allow'))
+    const rejectOption =
+      options.find((option) => option.kind.startsWith('reject_once')) ??
+      options.find((option) => option.kind.startsWith('reject'))
+    const rejectResponse: RequestPermissionResponse = rejectOption
+      ? { outcome: { outcome: 'selected', optionId: rejectOption.optionId } }
+      : cancelled
+
+    // Modo de prueba + herramienta con efecto + política no obligatoria:
+    // se simula en el servidor y se rechaza al agente sin ejecutar nada.
+    if (turn.testMode && !readOnly && policy !== 'always') {
+      this.addTestPreview(turn, {
+        toolCallId,
+        title,
+        kind: normalizedKind,
+        input,
+        policy,
+      })
+      turn.tool = { toolCallId, title, kind: normalizedKind, status: 'simulated' }
+      this.emitTurnSnapshot(turn)
+      return rejectResponse
+    }
+
+    // Política 'never' (cualquier modo) o 'outside_test' dentro del modo de prueba
+    // para herramientas de solo lectura: se concede sin molestar a una persona.
+    if (policy === 'never' || (turn.testMode && policy === 'outside_test')) {
+      if (!allowOption) return cancelled
+      const allowResponse: RequestPermissionResponse = {
+        outcome: { outcome: 'selected', optionId: allowOption.optionId },
+      }
+      if (turn.tool && turn.tool.toolCallId === toolCallId) {
+        turn.tool = { ...turn.tool, title, kind: normalizedKind, status: 'in_progress' }
+      } else {
+        turn.tool = { toolCallId, title, kind: normalizedKind, status: 'in_progress' }
+      }
+      this.emitTurnSnapshot(turn)
+      repo.logAgentAudit(this.db, {
+        workspaceId: turn.workspaceId,
+        channelId: turn.channelId,
+        agentId: turn.agentId,
+        turnId: turn.id,
+        type: 'approval.auto_allowed',
+        summary: `Permiso concedido automáticamente por política: ${title}`,
+        data: {
+          toolCallId,
+          kind: normalizedKind,
+          policy,
+          testMode: turn.testMode,
+          optionKind: allowOption.kind,
+        },
+      })
+      return allowResponse
+    }
+
+    const simulated = turn.testMode && policy === 'always' && !readOnly
+    if (simulated) {
+      this.addTestPreview(turn, {
+        toolCallId,
+        title,
+        kind: normalizedKind,
+        input,
+        policy,
+      })
+    }
 
     const approvalId = randomUUID()
     const view = repo.createApprovalRecord(this.db, {
@@ -877,16 +1334,17 @@ export class AgentManager {
       turnId: turn.id,
       toolCallId,
       title,
-      kind,
+      kind: normalizedKind,
       input,
       options,
+      simulated,
     })
     const approval = repo.serializeApproval(view)
     turn.status = 'waiting_approval'
     if (turn.tool && turn.tool.toolCallId === toolCallId) {
-      turn.tool = { ...turn.tool, title, kind, status: 'pending' }
+      turn.tool = { ...turn.tool, title, kind: normalizedKind, status: 'pending' }
     } else {
-      turn.tool = { toolCallId, title, kind, status: 'pending' }
+      turn.tool = { toolCallId, title, kind: normalizedKind, status: 'pending' }
     }
     this.emitTurnSnapshot(turn)
     this.hub.emitToChannel(turn.channelId, { type: 'agent.approval', approval })
@@ -896,12 +1354,24 @@ export class AgentManager {
       agentId: turn.agentId,
       turnId: turn.id,
       type: 'approval.requested',
-      summary: `Permiso solicitado: ${title}`,
-      data: { approvalId, toolCallId, kind, options: options.map((option) => option.kind) },
+      summary: `Permiso solicitado${simulated ? ' (modo de prueba, no se ejecutará)' : ''}: ${title}`,
+      data: {
+        approvalId,
+        toolCallId,
+        kind: normalizedKind,
+        options: options.map((option) => option.kind),
+        policy,
+        simulated,
+      },
     })
 
     return new Promise<RequestPermissionResponse>((resolve) => {
-      turn.pendingApprovals.set(approvalId, { resolve, toolCallId, options })
+      turn.pendingApprovals.set(approvalId, {
+        resolve,
+        toolCallId,
+        options,
+        ...(simulated ? { simulate: true, rejectResponse } : {}),
+      })
     })
   }
 
@@ -938,13 +1408,17 @@ export class AgentManager {
       throw new HttpError(409, 'El turno ya no está activo.')
     }
 
+    const pending = activeTurn.pendingApprovals.get(approvalId)
     const updatedView = repo.resolveApprovalRecord(this.db, approvalId, decision, optionId, userId)
     if (!updatedView) throw new HttpError(500, 'No se pudo resolver la aprobación.')
     const updated = repo.serializeApproval(updatedView)
 
-    const pending = activeTurn.pendingApprovals.get(approvalId)
     activeTurn.pendingApprovals.delete(approvalId)
-    pending?.resolve({ outcome: { outcome: 'selected', optionId } })
+    if (pending?.simulate) {
+      pending.resolve(pending.rejectResponse ?? { outcome: { outcome: 'cancelled' } })
+    } else {
+      pending?.resolve({ outcome: { outcome: 'selected', optionId } })
+    }
     if (activeTurn.pendingApprovals.size === 0 && !activeTurn.finished) {
       activeTurn.status = 'running'
       repo.setAgentTurnStatus(this.db, activeTurn.id, 'running')
@@ -959,7 +1433,7 @@ export class AgentManager {
       type: 'approval.decided',
       summary:
         decision === 'approved'
-          ? `Aprobación concedida: ${updated.title} (${option.name})`
+          ? `Aprobación concedida${updated.simulated ? ' en modo de prueba (sin ejecutar)' : ''}: ${updated.title} (${option.name})`
           : `Aprobación rechazada: ${updated.title} (${option.name})`,
       data: {
         approvalId,
@@ -968,6 +1442,7 @@ export class AgentManager {
         optionName: option.name,
         optionKind: option.kind,
         decidedBy: updated.decidedByName,
+        simulated: Boolean(pending?.simulate),
       },
     })
     return updated
@@ -1065,22 +1540,25 @@ export class AgentManager {
 
   // --- Fin de turno y persistencia -----------------------------------------------
 
-  private persistAgentMessage(
-    turn: ActiveTurn,
-    content: string,
-  ): ReturnType<typeof serializeMessage> | null {
+  private persistAgentMessageFor(input: {
+    workspaceId: string
+    channelId: string
+    agentId: string
+    parentId: string | null
+    content: string
+  }): ReturnType<typeof serializeMessage> | null {
     return tx(this.db, () => {
       const channel = get<ChannelRow>(
         this.db,
         'SELECT * FROM channels WHERE id = ?',
-        turn.channelId,
+        input.channelId,
       )
       if (!channel) return null
-      if (turn.parentId) {
+      if (input.parentId) {
         const parent = get<MessageRow>(
           this.db,
           'SELECT * FROM messages WHERE id = ?',
-          turn.parentId,
+          input.parentId,
         )
         if (!parent || parent.deleted_at) return null
       }
@@ -1094,10 +1572,10 @@ export class AgentManager {
          VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
         messageId,
         channel.id,
-        turn.workspaceId,
-        turn.agentId,
-        turn.parentId,
-        content,
+        input.workspaceId,
+        input.agentId,
+        input.parentId,
+        input.content,
         seq,
         now,
       )
@@ -1107,14 +1585,14 @@ export class AgentManager {
          WHERE channel_id = ? AND user_id = ? AND last_read_seq < ?`,
         seq,
         channel.id,
-        turn.agentId,
+        input.agentId,
         seq,
       )
-      if (channel.channel_type === 'forum' && turn.parentId) {
+      if (channel.channel_type === 'forum' && input.parentId) {
         const topic = get<{ id: string }>(
           this.db,
           'SELECT id FROM forum_topics WHERE message_id = ?',
-          turn.parentId,
+          input.parentId,
         )
         if (topic) {
           run(
@@ -1129,7 +1607,20 @@ export class AgentManager {
         }
       }
       const row = get<MessageRow>(this.db, 'SELECT * FROM messages WHERE id = ?', messageId)
-      return row ? serializeMessage(this.db, row, turn.agentId) : null
+      return row ? serializeMessage(this.db, row, input.agentId) : null
+    })
+  }
+
+  private persistAgentMessage(
+    turn: ActiveTurn,
+    content: string,
+  ): ReturnType<typeof serializeMessage> | null {
+    return this.persistAgentMessageFor({
+      workspaceId: turn.workspaceId,
+      channelId: turn.channelId,
+      agentId: turn.agentId,
+      parentId: turn.parentId,
+      content,
     })
   }
 
@@ -1138,11 +1629,12 @@ export class AgentManager {
     status: 'completed' | 'cancelled' | 'failed',
     stopReason: string | null,
     error?: string,
-    meta: { forced?: boolean } = {},
+    meta: { forced?: boolean; timedOut?: boolean; limitAlert?: AgentLimitAlert } = {},
   ): void {
     if (turn.finished) return
     turn.finished = true
     if (turn.cancelTimer) clearTimeout(turn.cancelTimer)
+    if (turn.timeoutTimer) clearTimeout(turn.timeoutTimer)
     this.stopTyping(turn)
     this.cancelPendingApprovals(turn)
     this.activeTurns.delete(turn.id)
@@ -1151,14 +1643,39 @@ export class AgentManager {
     if (turn.connection.currentTurnId === turn.id) turn.connection.currentTurnId = null
 
     const cleanText = turn.text.trim()
-    let content = ''
-    if (cleanText) {
-      if (status === 'cancelled') content = `${cleanText}\n\n_(Turno detenido antes de terminar.)_`
-      else if (status === 'failed')
-        content = `${cleanText}\n\n_(El turno falló antes de terminar.)_`
-      else content = cleanText
+    const blocks: string[] = []
+    if (cleanText) blocks.push(cleanText)
+    const limitText = meta.limitAlert ? this.formatLimitNotice(meta.limitAlert, true) : null
+    const timeoutText = meta.timedOut
+      ? `Tiempo agotado: el turno superó el límite de ${formatSeconds(turn.turnTimeoutSeconds)} s y se detuvo.`
+      : null
+    if (status === 'failed' && limitText) {
+      blocks.push(cleanText ? `_(${limitText})_` : `_${limitText}_`)
+    } else if (status === 'failed' && timeoutText) {
+      blocks.push(cleanText ? `_(${timeoutText})_` : `_${timeoutText}_`)
+    } else if (cleanText) {
+      if (status === 'cancelled') blocks.push('_(Turno detenido antes de terminar.)_')
+      else if (status === 'failed') blocks.push('_(El turno falló antes de terminar.)_')
     }
+    if (turn.previews.length > 0) {
+      const previewLines = turn.previews.map(
+        (preview) =>
+          `_Modo de prueba: habría hecho «${preview.title}» (${preview.kind ?? 'other'}). No se ejecutó._`,
+      )
+      blocks.push(previewLines.join('\n'))
+    }
+    let content = blocks.join('\n\n')
     if (content.length > MESSAGE_MAX_LENGTH) content = content.slice(0, MESSAGE_MAX_LENGTH)
+
+    const otherAgents = all<{ id: string; name: string }>(
+      this.db,
+      `SELECT a.user_id AS id, u.name AS name FROM agents a
+       JOIN users u ON u.id = a.user_id
+       WHERE a.workspace_id = ? AND a.user_id != ?`,
+      turn.workspaceId,
+      turn.agentId,
+    )
+    const crossTargets = content ? findCrossAgentMentions(content, otherAgents) : []
 
     let replyMessageId: string | null = null
     let message: ReturnType<typeof serializeMessage> | null = null
@@ -1195,7 +1712,37 @@ export class AgentManager {
       this.hub.emitToChannel(turn.channelId, { type: 'message.created', message })
     }
 
-    if (status === 'completed') {
+    if (status === 'failed' && meta.limitAlert) {
+      repo.logAgentAudit(this.db, {
+        workspaceId: turn.workspaceId,
+        channelId: turn.channelId,
+        agentId: turn.agentId,
+        turnId: turn.id,
+        type: 'limit.reached',
+        summary: `Límite alcanzado durante el turno: ${describeLimitAlert(meta.limitAlert)}`,
+        data: {
+          ...meta.limitAlert,
+          turnId: turn.id,
+          replyMessageId,
+          partial: Boolean(cleanText),
+          stoppedTurn: true,
+        },
+      })
+    } else if (status === 'failed' && meta.timedOut) {
+      repo.logAgentAudit(this.db, {
+        workspaceId: turn.workspaceId,
+        channelId: turn.channelId,
+        agentId: turn.agentId,
+        turnId: turn.id,
+        type: 'turn.timeout',
+        summary: `Turno agotado tras ${formatSeconds(turn.turnTimeoutSeconds)} s`,
+        data: {
+          timeoutSeconds: turn.turnTimeoutSeconds,
+          replyMessageId,
+          partial: Boolean(cleanText),
+        },
+      })
+    } else if (status === 'completed') {
       repo.logAgentAudit(this.db, {
         workspaceId: turn.workspaceId,
         channelId: turn.channelId,
@@ -1208,6 +1755,9 @@ export class AgentManager {
           replyMessageId,
           characters: turn.text.length,
           tool: turn.tool?.title ?? null,
+          testMode: turn.testMode,
+          simulatedActions: turn.previews.length,
+          usage: turn.usage,
         },
       })
     } else if (status === 'cancelled') {
@@ -1224,6 +1774,7 @@ export class AgentManager {
           cancelledBy: turn.cancelledBy,
           forced: meta.forced ?? false,
           graceMs: this.cancelGraceMs,
+          testMode: turn.testMode,
         },
       })
     } else {
@@ -1234,7 +1785,29 @@ export class AgentManager {
         turnId: turn.id,
         type: 'turn.failed',
         summary: `Turno fallido: ${error ?? 'error desconocido'}`,
-        data: { error: error ?? null, partial: Boolean(cleanText), replyMessageId },
+        data: {
+          error: error ?? null,
+          partial: Boolean(cleanText),
+          replyMessageId,
+          testMode: turn.testMode,
+        },
+      })
+    }
+
+    if (crossTargets.length > 0) {
+      repo.logAgentAudit(this.db, {
+        workspaceId: turn.workspaceId,
+        channelId: turn.channelId,
+        agentId: turn.agentId,
+        turnId: turn.id,
+        type: 'security.cross_agent_blocked',
+        summary: `Mención cruzada entre agentes bloqueada: ${turn.agentName} intentó activar a ${crossTargets.map((target) => target.name).join(', ')}`,
+        data: {
+          targets: crossTargets,
+          replyMessageId,
+          activated: false,
+          testMode: turn.testMode,
+        },
       })
     }
   }

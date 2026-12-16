@@ -24,6 +24,7 @@ const TOOL_STATUS: Record<string, string> = {
   in_progress: 'en curso',
   completed: 'completada',
   failed: 'fallida',
+  simulated: 'simulada (no ejecutada)',
 }
 
 function formatInput(input: unknown): string | null {
@@ -91,6 +92,7 @@ export function AgentStream({
             <Bot size={11} aria-hidden="true" />
             Agente
           </span>
+          {turn.testMode && <span className="agent-badge">Modo de prueba</span>}
           <span className="msg-time agent-stream-status" role="status">
             {statusLabel}
           </span>
@@ -104,6 +106,16 @@ export function AgentStream({
           </div>
         )}
 
+        {turn.previews.map((preview) => (
+          <div className="agent-tool is-warning" key={`${preview.toolCallId}-${preview.title}`}>
+            <Wrench size={13} aria-hidden="true" />
+            <span>
+              Habría hecho: {preview.title} ({preview.kind ?? 'other'})
+            </span>
+            <em>no ejecutada</em>
+          </div>
+        ))}
+
         {turn.text ? (
           <div className="msg-content agent-stream-text">
             <RichText content={turn.text} mentionNames={mentionNames} />
@@ -111,7 +123,8 @@ export function AgentStream({
           </div>
         ) : (
           pending.length === 0 &&
-          !turn.tool && (
+          !turn.tool &&
+          turn.previews.length === 0 && (
             <div className="agent-typing">
               <i className="typing-dots" aria-hidden="true">
                 <b />
@@ -137,7 +150,9 @@ export function AgentStream({
                   <strong>{approval.title}</strong>
                   <span>
                     {approval.kind ? `Tipo: ${approval.kind}. ` : ''}
-                    {name} necesita permiso para continuar.
+                    {approval.simulated
+                      ? 'Modo de prueba: aunque apruebes, la acción no se ejecutará.'
+                      : `${name} necesita permiso para continuar.`}
                   </span>
                 </div>
               </div>

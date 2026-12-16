@@ -31,6 +31,8 @@ function numberFromEnv(name: string, fallback: number): number {
 const CHUNK_DELAY_MS = numberFromEnv('NEXO_DEMO_DELAY_MS', 22)
 const LONG_DELAY_MS = numberFromEnv('NEXO_DEMO_LONG_DELAY_MS', 110)
 const LONG_STEPS = numberFromEnv('NEXO_DEMO_LONG_STEPS', 60)
+const USAGE_TOKENS = numberFromEnv('NEXO_DEMO_USAGE_TOKENS', 0)
+const USAGE_COST_USD = numberFromEnv('NEXO_DEMO_USAGE_COST_USD', 0)
 const NOTES_DIR = process.env.NEXO_DEMO_DATA_DIR || process.cwd()
 const NOTES_FILE = 'nexo-demo-notas.md'
 
@@ -53,6 +55,18 @@ function emitText(context: AgentTurnContext, text: string): void {
   context.sessionUpdate({
     sessionUpdate: 'agent_message_chunk',
     content: { type: 'text', text },
+  })
+}
+
+function emitUsage(context: AgentTurnContext): void {
+  if (USAGE_TOKENS <= 0 && USAGE_COST_USD <= 0) return
+  const inputTokens = Math.floor(USAGE_TOKENS / 2)
+  context.sessionUpdate({
+    sessionUpdate: 'usage_update',
+    inputTokens,
+    outputTokens: USAGE_TOKENS - inputTokens,
+    totalTokens: USAGE_TOKENS,
+    costUsd: USAGE_COST_USD,
   })
 }
 
@@ -236,6 +250,7 @@ new AcpAgent(peer, {
     const parsed = parsePrompt(text)
     const agentName = parsed.agentName || AGENT_NAME
     const intent = detectIntent(parsed.trigger, agentName)
+    emitUsage(context)
     switch (intent) {
       case 'summary':
         return runSummary(context, parsed)

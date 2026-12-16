@@ -1,12 +1,19 @@
 import { randomUUID } from 'node:crypto'
-import type {
-  AgentApproval,
-  AgentApprovalOption,
-  AgentApprovalStatus,
-  AgentAuditEntry,
-  AgentAuditType,
-  AgentSummary,
-  AgentTurnStatus,
+import {
+  AGENT_DEFAULT_LIMITS,
+  type AgentApproval,
+  type AgentApprovalOption,
+  type AgentApprovalPolicy,
+  type AgentApprovalRule,
+  type AgentApprovalStatus,
+  type AgentAuditEntry,
+  type AgentAuditType,
+  type AgentLimitAlert,
+  type AgentLimitStatus,
+  type AgentLimits,
+  type AgentSummary,
+  type AgentTurnStatus,
+  type AgentUsage,
 } from '@nexo/shared'
 import { all, type Db, get, run, tx } from '../db.js'
 import { HttpError } from '../errors.js'
@@ -20,7 +27,7 @@ import {
   type UserRow,
   type WorkspaceRow,
 } from '../store.js'
-import { buildAgentPrompt } from './context.js'
+import { type AgentPromptResult, buildAgentPrompt } from './context.js'
 import { generateAgentToken, hashAgentToken } from './tokens.js'
 
 export interface AgentRow {
@@ -33,6 +40,12 @@ export interface AgentRow {
   created_by: string | null
   created_at: string
   updated_at: string
+  test_mode: number
+  max_turns_per_hour: number
+  max_turns_per_day: number
+  max_tokens_per_day: number
+  max_cost_per_day_usd: number
+  turn_timeout_seconds: number
 }
 
 export interface AgentViewRow extends AgentRow {
@@ -59,6 +72,7 @@ export interface ApprovalRow {
   decided_by: string | null
   decided_at: string | null
   created_at: string
+  simulated: number
 }
 
 export interface ApprovalViewRow extends ApprovalRow {
@@ -80,6 +94,10 @@ export interface AgentTurnRow {
   error: string | null
   created_at: string
   finished_at: string | null
+  input_tokens: number
+  output_tokens: number
+  total_tokens: number
+  cost_usd: number
 }
 
 const AGENT_VIEW_SELECT = `
@@ -143,11 +161,153 @@ export function agentChannelIds(db: Db, agentId: string): string[] {
   ).map((row) => row.channel_id)
 }
 
+export function listApprovalRules(db: Db, agentId: string): AgentApprovalRule[] {
+  return all<{ channel_id: string; tool_kind: string; policy: AgentApprovalPolicy }>(
+    db,
+    `SELECT channel_id, tool_kind, policy FROM agent_approval_rules
+     WHERE agent_id = ? ORDER BY channel_id, tool_kind`,
+    agentId,
+  ).map((row) => ({
+    channelId: row.channel_id || null,
+    toolKind: row.tool_kind,
+    policy: row.policy,
+  }))
+}
+
+function writeApprovalRules(
+  db: Db,
+  agentId: string,
+  workspaceId: string,
+  rules: AgentApprovalRule[],
+  now: string,
+): void {
+  run(db, 'DELETE FROM agent_approval_rules WHERE agent_id = ?', agentId)
+  const seen = new Set<string>()
+  for (const rule of rules) {
+    const channelKey = rule.channelId ?? ''
+    const key = `${channelKey}|${rule.toolKind}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    run(
+      db,
+      `INSERT INTO agent_approval_rules (id, agent_id, workspace_id, channel_id, tool_kind, policy, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      randomUUID(),
+      agentId,
+      workspaceId,
+      channelKey,
+      rule.toolKind,
+      rule.policy,
+      now,
+    )
+  }
+}
+
+export function normalizeToolKind(raw: string | null | undefined): string {
+  const kind = (raw ?? '').trim().toLowerCase().slice(0, 40)
+  return kind || 'other'
+}
+
+/** Resuelve la política efectiva: canal concreto > todos los canales; kind > * > other. */
+export function resolveApprovalPolicy(
+  db: Db,
+  agentId: string,
+  channelId: string,
+  rawToolKind: string | null | undefined,
+): AgentApprovalPolicy {
+  const kind = normalizeToolKind(rawToolKind)
+  const candidates = kind === 'other' ? ['other', '*'] : [kind, '*', 'other']
+  for (const scope of [channelId, '']) {
+    for (const candidate of candidates) {
+      const row = get<{ policy: AgentApprovalPolicy }>(
+        db,
+        'SELECT policy FROM agent_approval_rules WHERE agent_id = ? AND channel_id = ? AND tool_kind = ?',
+        agentId,
+        scope,
+        candidate,
+      )
+      if (row) return row.policy
+    }
+  }
+  return 'always'
+}
+
+export function agentLimitsFromRow(row: AgentRow): AgentLimits {
+  return {
+    maxTurnsPerHour: row.max_turns_per_hour,
+    maxTurnsPerDay: row.max_turns_per_day,
+    maxTokensPerDay: row.max_tokens_per_day,
+    maxCostPerDayUsd: row.max_cost_per_day_usd,
+    turnTimeoutSeconds: row.turn_timeout_seconds,
+  }
+}
+
+export function getAgentUsage(db: Db, agentId: string, now = new Date()): AgentUsage {
+  const hourCutoff = new Date(now.getTime() - 60 * 60 * 1000).toISOString()
+  const dayCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString()
+  const hourRow = get<{ count: number; oldest: string | null }>(
+    db,
+    `SELECT COUNT(*) AS count, MIN(created_at) AS oldest
+     FROM agent_turns WHERE agent_id = ? AND created_at >= ?`,
+    agentId,
+    hourCutoff,
+  )
+  const dayRow = get<{ count: number; oldest: string | null; tokens: number; cost: number }>(
+    db,
+    `SELECT COUNT(*) AS count, MIN(created_at) AS oldest,
+            COALESCE(SUM(total_tokens), 0) AS tokens, COALESCE(SUM(cost_usd), 0) AS cost
+     FROM agent_turns WHERE agent_id = ? AND created_at >= ?`,
+    agentId,
+    dayCutoff,
+  )
+  const hourOldest = hourRow?.oldest ? Date.parse(hourRow.oldest) : Number.NaN
+  const dayOldest = dayRow?.oldest ? Date.parse(dayRow.oldest) : Number.NaN
+  return {
+    turnsLastHour: Number(hourRow?.count ?? 0),
+    turnsLastDay: Number(dayRow?.count ?? 0),
+    tokensLastDay: Number(dayRow?.tokens ?? 0),
+    costLastDayUsd: Math.round(Number(dayRow?.cost ?? 0) * 1_000_000) / 1_000_000,
+    hourResetAt: Number.isFinite(hourOldest)
+      ? new Date(hourOldest + 60 * 60 * 1000).toISOString()
+      : null,
+    dayResetAt: Number.isFinite(dayOldest)
+      ? new Date(dayOldest + 24 * 60 * 60 * 1000).toISOString()
+      : null,
+  }
+}
+
+export function computeLimitStatus(limits: AgentLimits, usage: AgentUsage): AgentLimitStatus {
+  const alerts: AgentLimitAlert[] = []
+  const check = (
+    kind: AgentLimitAlert['kind'],
+    used: number,
+    limit: number,
+    resetsAt: string | null,
+  ): void => {
+    if (!Number.isFinite(limit) || limit <= 0) return
+    const ratio = used / limit
+    if (ratio >= 1) alerts.push({ kind, level: 'reached', used, limit, resetsAt })
+    else if (ratio >= 0.8) alerts.push({ kind, level: 'near', used, limit, resetsAt })
+  }
+  check('turns_hour', usage.turnsLastHour, limits.maxTurnsPerHour, usage.hourResetAt)
+  check('turns_day', usage.turnsLastDay, limits.maxTurnsPerDay, usage.dayResetAt)
+  check('tokens_day', usage.tokensLastDay, limits.maxTokensPerDay, usage.dayResetAt)
+  check('cost_day', usage.costLastDayUsd, limits.maxCostPerDayUsd, usage.dayResetAt)
+  const level = alerts.some((alert) => alert.level === 'reached')
+    ? 'reached'
+    : alerts.length > 0
+      ? 'near'
+      : 'ok'
+  return { level, alerts }
+}
+
 export function serializeAgentSummary(
   db: Db,
   row: AgentViewRow,
-  options: { online: boolean; activeTurnId: string | null },
+  options: { online: boolean; activeTurnId: string | null; now?: Date },
 ): AgentSummary {
+  const limits = agentLimitsFromRow(row)
+  const usage = getAgentUsage(db, row.user_id, options.now ?? new Date())
   return {
     id: row.user_id,
     workspaceId: row.workspace_id,
@@ -163,6 +323,11 @@ export function serializeAgentSummary(
     online: options.online,
     channelIds: agentChannelIds(db, row.user_id),
     activeTurnId: options.activeTurnId,
+    testMode: row.test_mode === 1,
+    limits,
+    usage,
+    limitStatus: computeLimitStatus(limits, usage),
+    approvalRules: listApprovalRules(db, row.user_id),
   }
 }
 
@@ -197,6 +362,9 @@ export interface CreateAgentRecordsInput {
   adapterName?: string | null
   adapterVersion?: string | null
   channelIds: string[]
+  testMode?: boolean
+  limits?: AgentLimits
+  approvalRules?: AgentApprovalRule[]
 }
 
 export function createAgentRecords(
@@ -226,10 +394,12 @@ export function createAgentRecords(
       agentId,
       now,
     )
+    const limits = input.limits ?? AGENT_DEFAULT_LIMITS
     run(
       db,
-      `INSERT INTO agents (user_id, workspace_id, description, token_hash, adapter_name, adapter_version, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO agents (user_id, workspace_id, description, token_hash, adapter_name, adapter_version, created_by, created_at, updated_at,
+                          test_mode, max_turns_per_hour, max_turns_per_day, max_tokens_per_day, max_cost_per_day_usd, turn_timeout_seconds)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       agentId,
       input.workspaceId,
       input.description,
@@ -239,7 +409,16 @@ export function createAgentRecords(
       input.actorId,
       now,
       now,
+      input.testMode ? 1 : 0,
+      limits.maxTurnsPerHour,
+      limits.maxTurnsPerDay,
+      limits.maxTokensPerDay,
+      limits.maxCostPerDayUsd,
+      limits.turnTimeoutSeconds,
     )
+    if (input.approvalRules && input.approvalRules.length > 0) {
+      writeApprovalRules(db, agentId, input.workspaceId, input.approvalRules, now)
+    }
     for (const channelId of input.channelIds) {
       run(
         db,
@@ -257,9 +436,13 @@ export function updateAgentRecords(
   db: Db,
   agentId: string,
   input: {
+    workspaceId?: string
     name?: string
     title?: string
     description?: string
+    testMode?: boolean
+    limits?: AgentLimits
+    approvalRules?: AgentApprovalRule[]
     addChannelIds: string[]
     removeChannelIds: string[]
   },
@@ -281,6 +464,39 @@ export function updateAgentRecords(
       )
     } else {
       run(db, 'UPDATE agents SET updated_at = ? WHERE user_id = ?', now, agentId)
+    }
+    if (input.testMode !== undefined) {
+      run(db, 'UPDATE agents SET test_mode = ? WHERE user_id = ?', input.testMode ? 1 : 0, agentId)
+    }
+    if (input.limits !== undefined) {
+      run(
+        db,
+        `UPDATE agents SET max_turns_per_hour = ?, max_turns_per_day = ?, max_tokens_per_day = ?,
+                           max_cost_per_day_usd = ?, turn_timeout_seconds = ?
+         WHERE user_id = ?`,
+        input.limits.maxTurnsPerHour,
+        input.limits.maxTurnsPerDay,
+        input.limits.maxTokensPerDay,
+        input.limits.maxCostPerDayUsd,
+        input.limits.turnTimeoutSeconds,
+        agentId,
+      )
+    }
+    if (input.approvalRules !== undefined) {
+      const row = get<{ workspace_id: string }>(
+        db,
+        'SELECT workspace_id FROM agents WHERE user_id = ?',
+        agentId,
+      )
+      if (row) {
+        writeApprovalRules(
+          db,
+          agentId,
+          input.workspaceId ?? row.workspace_id,
+          input.approvalRules,
+          now,
+        )
+      }
     }
     for (const channelId of input.removeChannelIds) {
       run(
@@ -341,6 +557,7 @@ export function createAgentTurnRecord(
     agentId: string
     triggerMessageId: string
     parentId: string | null
+    createdAt?: string
   },
 ): void {
   run(
@@ -353,12 +570,28 @@ export function createAgentTurnRecord(
     input.agentId,
     input.triggerMessageId,
     input.parentId,
-    new Date().toISOString(),
+    input.createdAt ?? new Date().toISOString(),
   )
 }
 
 export function setAgentTurnStatus(db: Db, turnId: string, status: AgentTurnStatus): void {
   run(db, 'UPDATE agent_turns SET status = ? WHERE id = ?', status, turnId)
+}
+
+export function updateAgentTurnUsage(
+  db: Db,
+  turnId: string,
+  usage: { inputTokens: number; outputTokens: number; totalTokens: number; costUsd: number },
+): void {
+  run(
+    db,
+    `UPDATE agent_turns SET input_tokens = ?, output_tokens = ?, total_tokens = ?, cost_usd = ? WHERE id = ?`,
+    usage.inputTokens,
+    usage.outputTokens,
+    usage.totalTokens,
+    usage.costUsd,
+    turnId,
+  )
 }
 
 export function finishAgentTurnRecord(
@@ -420,6 +653,7 @@ export function serializeApproval(row: ApprovalViewRow): AgentApproval {
     decidedByName: row.decider_name,
     decidedAt: row.decided_at,
     createdAt: row.created_at,
+    simulated: row.simulated === 1,
   }
 }
 
@@ -440,13 +674,14 @@ export function createApprovalRecord(
     kind: string | null
     input: unknown
     options: AgentApprovalOption[]
+    simulated?: boolean
   },
 ): ApprovalViewRow {
   const now = new Date().toISOString()
   run(
     db,
-    `INSERT INTO agent_approvals (id, workspace_id, channel_id, agent_id, turn_id, tool_call_id, title, kind, input, options, status, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+    `INSERT INTO agent_approvals (id, workspace_id, channel_id, agent_id, turn_id, tool_call_id, title, kind, input, options, status, created_at, simulated)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
     input.id,
     input.workspaceId,
     input.channelId,
@@ -458,6 +693,7 @@ export function createApprovalRecord(
     input.input === undefined ? null : JSON.stringify(input.input),
     JSON.stringify(input.options),
     now,
+    input.simulated ? 1 : 0,
   )
   const view = getApprovalView(db, input.id)
   if (!view) throw new HttpError(500, 'No se pudo registrar la aprobación.')
@@ -633,8 +869,9 @@ export function buildTurnPrompt(
     agentId: string
     agentName: string
     trigger: MessageRow
+    testMode: boolean
   },
-): string {
+): AgentPromptResult {
   const triggerAuthor = get<UserRow>(db, 'SELECT * FROM users WHERE id = ?', input.trigger.user_id)
   const triggerDto = serializeMessage(db, input.trigger, input.agentId)
   return buildAgentPrompt(db, {
@@ -644,5 +881,6 @@ export function buildTurnPrompt(
     agentName: input.agentName,
     trigger: triggerDto,
     triggerAuthorName: triggerAuthor?.name ?? 'Alguien',
+    testMode: input.testMode,
   })
 }

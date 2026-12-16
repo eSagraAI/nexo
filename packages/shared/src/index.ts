@@ -323,6 +323,70 @@ export interface AuthResponse {
   me: MeResponse
 }
 
+export type AgentApprovalPolicy = 'always' | 'never' | 'outside_test'
+
+export const AGENT_TOOL_KINDS = [
+  '*',
+  'read',
+  'search',
+  'think',
+  'edit',
+  'delete',
+  'move',
+  'execute',
+  'fetch',
+  'switch_mode',
+  'other',
+] as const
+
+export interface AgentLimits {
+  maxTurnsPerHour: number
+  maxTurnsPerDay: number
+  maxTokensPerDay: number
+  maxCostPerDayUsd: number
+  turnTimeoutSeconds: number
+}
+
+export const AGENT_DEFAULT_LIMITS: AgentLimits = {
+  maxTurnsPerHour: 60,
+  maxTurnsPerDay: 300,
+  maxTokensPerDay: 200_000,
+  maxCostPerDayUsd: 5,
+  turnTimeoutSeconds: 120,
+}
+
+export interface AgentApprovalRule {
+  /** `null` aplica a todos los canales del agente. */
+  channelId: string | null
+  /** `*` aplica a cualquier herramienta; si no, al kind ACP (read, edit, execute…). */
+  toolKind: string
+  policy: AgentApprovalPolicy
+}
+
+export interface AgentUsage {
+  turnsLastHour: number
+  turnsLastDay: number
+  tokensLastDay: number
+  costLastDayUsd: number
+  hourResetAt: string | null
+  dayResetAt: string | null
+}
+
+export type AgentLimitAlertKind = 'turns_hour' | 'turns_day' | 'tokens_day' | 'cost_day'
+
+export interface AgentLimitAlert {
+  kind: AgentLimitAlertKind
+  level: 'near' | 'reached'
+  used: number
+  limit: number
+  resetsAt: string | null
+}
+
+export interface AgentLimitStatus {
+  level: 'ok' | 'near' | 'reached'
+  alerts: AgentLimitAlert[]
+}
+
 export interface AgentSummary {
   id: string
   workspaceId: string
@@ -338,6 +402,11 @@ export interface AgentSummary {
   online: boolean
   channelIds: string[]
   activeTurnId: string | null
+  testMode: boolean
+  limits: AgentLimits
+  usage: AgentUsage
+  limitStatus: AgentLimitStatus
+  approvalRules: AgentApprovalRule[]
 }
 
 export interface AgentCredentialsResponse {
@@ -355,6 +424,14 @@ export interface AgentTurnTool {
   status: string
 }
 
+export interface AgentToolPreview {
+  toolCallId: string
+  title: string
+  kind: string | null
+  input: unknown
+  policy: AgentApprovalPolicy
+}
+
 /** Estado público de un turno mientras está en curso (running o waiting_approval). */
 export interface AgentTurnState {
   id: string
@@ -364,6 +441,8 @@ export interface AgentTurnState {
   status: 'running' | 'waiting_approval'
   tool: AgentTurnTool | null
   createdAt: string
+  testMode: boolean
+  previews: AgentToolPreview[]
 }
 
 export type AgentApprovalStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
@@ -393,6 +472,8 @@ export interface AgentApproval {
   decidedByName: string | null
   decidedAt: string | null
   createdAt: string
+  /** Aprobación pedida en modo de prueba: aunque se apruebe, la herramienta no se ejecuta. */
+  simulated: boolean
 }
 
 export type AgentAuditType =
@@ -410,6 +491,12 @@ export type AgentAuditType =
   | 'approval.requested'
   | 'approval.decided'
   | 'approval.cancelled'
+  | 'approval.auto_allowed'
+  | 'limit.reached'
+  | 'turn.timeout'
+  | 'test.simulated'
+  | 'security.injection_detected'
+  | 'security.cross_agent_blocked'
 
 export interface AgentAuditEntry {
   id: string
