@@ -1,0 +1,95 @@
+import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
+import { get, tx } from '../db.js'
+import { HttpError } from '../errors.js'
+import { type AppDeps, param, parseBody, requireUser } from '../http.js'
+import {
+  getActivity,
+  getMembership,
+  getWorkspaceById,
+  getWorkspaceByInvite,
+  listBootstrap,
+  listSavedMessages,
+  requireWorkspaceMember,
+} from '../store.js'
+import { createWorkspaceRecords, joinWorkspaceRecords } from '../workspace-service.js'
+
+const createWorkspaceSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, 'El nombre debe tener al menos 2 caracteres.')
+    .max(60, 'El nombre es demasiado largo.'),
+  description: z.string().trim().max(160, 'La descripción es demasiado larga.').optional(),
+})
+
+export function registerWorkspaceRoutes(app: FastifyInstance, deps: AppDeps): void {
+  const { db, hub } = deps
+
+  app.post('/api/workspaces', async (request, reply) => {
+    const user = requireUser(request, db)
+    const input = parseBody(createWorkspaceSchema, request.body)
+    const workspace = tx(db, () =>
+      createWorkspaceRecords(db, user, input.name, input.description ?? ''),
+    )
+    reply.code(201)
+    return { workspaceId: workspace.id }
+  })
+
+  app.get('/api/workspaces/:id/bootstrap', async (request) => {
+    const user = requireUser(request, db)
+    const workspaceId = param(request, 'id')
+    requireWorkspaceMember(db, workspaceId, user.id)
+    const workspace = getWorkspaceById(db, workspaceId)
+    if (!workspace) throw new HttpError(404, 'Espacio no encontrado.')
+    return listBootstrap(db, workspace, user.id, hub.onlineUserIds())
+  })
+
+  app.get('/api/workspaces/:id/activity', async (request) => {
+    const user = requireUser(request, db)
+    const workspaceId = param(request, 'id')
+    requireWorkspaceMember(db, workspaceId, user.id)
+    const workspace = getWorkspaceById(db, workspaceId)
+    if (!workspace) throw new HttpError(404, 'Espacio no encontrado.')
+    return getActivity(db, workspace, user.id)
+  })
+
+  app.get('/api/workspaces/:id/saved', async (request) => {
+    const user = requireUser(request, db)
+    const workspaceId = param(request, 'id')
+    requireWorkspaceMember(db, workspaceId, user.id)
+    return listSavedMessages(db, workspaceId, user.id)
+  })
+
+  app.get('/api/invites/:code', async (request) => {
+    const code = param(request, 'code')
+    const workspace = getWorkspaceByInvite(db, code)
+    if (!workspace) throw new HttpError(404, 'La invitación no es válida o ha caducado.')
+    const memberCount =
+      get<{ count: number }>(
+        db,
+        'SELECT COUNT(*) AS count FROM workspace_members WHERE workspace_id = ?',
+        workspace.id,
+      )?.count ?? 0
+    return {
+      workspaceId: workspace.id,
+      workspaceName: workspace.name,
+      description: workspace.description,
+      memberCount,
+      inviteCode: workspace.invite_code,
+    }
+  })
+
+  app.post('/api/invites/:code/accept', async (request) => {
+    const user = requireUser(request, db)
+    const code = param(request, 'code')
+    const workspace = getWorkspaceByInvite(db, code)
+    if (!workspace) throw new HttpError(404, 'La invitación no es válida o ha caducado.')
+    const existing = getMembership(db, workspace.id, user.id)
+    if (!existing) {
+      tx(db, () => joinWorkspaceRecords(db, workspace.id, user.id))
+      hub.emitToWorkspace(workspace.id, { type: 'workspace.refresh' })
+    }
+    return { workspaceId: workspace.id, joined: !existing }
+  })
+}

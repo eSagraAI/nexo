@@ -1,0 +1,136 @@
+# Hoja de ruta de Nexo
+
+Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar, no con una lista de deseos. La [matriz de paridad](docs/PARITY.md) es la referencia para decidir qué significa «terminado».
+
+## Principios
+
+1. **Local primero.** El modo por defecto funciona en un ordenador, sin cuentas de terceros ni servicios de pago.
+2. **Diseño propio.** No copiamos código, marca, iconos, textos ni recursos de Slack.
+3. **Permisos antes que funciones.** Cada nueva capacidad debe respetar el aislamiento entre espacios y canales.
+4. **Medir antes de escalar.** Primero un monolito modular claro; después separamos gateway, medios, búsqueda y workers cuando la carga lo justifique.
+5. **Agentes con control.** Un agente es un miembro con identidad, permisos, límites y auditoría, no un atajo sin supervisión.
+
+## Fase 0 — Definición y clean-room
+
+**Estado: completada en lo esencial.**
+
+- [x] Marca provisional Nexo, paleta, tipografía y logo propios.
+- [x] Licencia AGPL-3.0 para servidor y web; Apache-2.0 prevista para SDK/CLI.
+- [x] Guía de contribución, código de conducta y política de seguridad.
+- [x] Matriz de paridad y modelo de datos inicial.
+- [x] Decisiones de arquitectura documentadas.
+- [ ] Auditoría legal completa antes de una 1.0 pública.
+
+## Fase 1 — Cimientos
+
+**Estado: parcial, suficiente para el alpha local.**
+
+- [x] Monorepo TypeScript con pnpm.
+- [x] CI con lint, tipos, pruebas y build.
+- [x] Sistema de diseño y componentes accesibles.
+- [x] Cuentas, sesiones, invitaciones, espacios y roles base.
+- [x] Aislamiento entre espacios probado en la API.
+- [ ] Banderas de función y observabilidad con métricas y trazas.
+- [ ] Docker Compose para un nodo y guía de despliegue.
+- [ ] Copias de seguridad y restauración documentadas y probadas.
+
+## Fase 2 — Mensajería
+
+**Estado: alpha interna con paridad alta en el día a día. Faltan detalles de paridad.**
+
+- [x] Canales públicos y privados.
+- [x] Mensajes directos 1:1.
+- [x] Hilos, respuestas y panel lateral.
+- [x] Menciones, reacciones, edición y borrado.
+- [x] Archivos e imágenes.
+- [x] Búsqueda local con filtros.
+- [x] Presencia, escritura y no leídos.
+- [x] Mensajes fijados por canal con panel propio.
+- [x] Mensajes guardados por persona (marcadores).
+- [x] Bandeja de actividad con menciones, hilos y no leídos.
+- [x] Notificaciones del sistema en la app de escritorio y en el navegador (si se concede permiso).
+- [x] Rediseño de la interfaz: barra lateral con secciones y favoritos, cabecera con miembros y búsqueda, mensajes agrupados, separadores de día, compositor con menciones y formato, paneles de hilo y búsqueda, paleta, menús contextuales, esqueletos y modo compacto real.
+- [x] Compositor con formato (negrita, cursiva, tachado, código, bloque de código, citas, títulos, enlaces), autocompletado de menciones y atajos de teclado.
+- [ ] Mensajes directos de grupo.
+- [ ] Enlaces permanentes y vista previa de enlaces.
+- [ ] Borradores, envío programado y recordatorios.
+- [ ] Emojis personalizados, comandos de barra y grupos de usuarios.
+- [ ] Editor enriquecido con barra completa y vista previa.
+
+## Fase 3 — Búsqueda, archivos y retención
+
+- [ ] Índice de texto completo con permisos por canal.
+- [ ] Vistas previas de documentos, vídeo y audio.
+- [ ] Cuotas, tipos permitidos y análisis de archivos.
+- [ ] Retención configurable y exportación de un espacio.
+- [ ] Almacenamiento S3 compatible para despliegues grandes.
+
+## Fase 4 — Voz y vídeo
+
+- [ ] Huddles de audio y vídeo con LiveKit y coturn.
+- [ ] Compartir pantalla, grabación y transcripción.
+- [ ] Clips de vídeo y audio.
+- [ ] Controles de moderación y permisos por canal.
+
+## Fase 5 — Canvas y Listas
+
+- [ ] Canvas colaborativo con Yjs y TipTap.
+- [ ] Listas con campos, vistas y automatizaciones sencillas.
+- [ ] Comentarios y menciones dentro de Canvas y Listas.
+- [ ] Historial de versiones y permisos por elemento.
+
+## Fase 6 — Workflows
+
+- [ ] Motor de workflows con cola persistente.
+- [ ] Disparadores por mensaje, reacción, horario o formulario.
+- [ ] Acciones sobre canales, mensajes, archivos y Listas.
+- [ ] Historial de ejecuciones, reintentos y límites.
+
+## Fase 7 — Agentes, SDK y MCP
+
+- [ ] Identidad de agente y tokens de alcance mínimo.
+- [ ] API REST y eventos versionados.
+- [ ] SDK TypeScript y Python.
+- [ ] Servidor MCP y cliente MCP.
+- [ ] Aprobaciones humanas, modo de prueba, presupuesto y auditoría.
+- [ ] Defensa ante instrucciones maliciosas en contenido.
+- [ ] Entrega a una persona y trazas de cada acción.
+
+## Fase 8 — Empresa y federación
+
+- [ ] SSO SAML/OIDC y SCIM.
+- [ ] Auditoría, retención y políticas por espacio.
+- [ ] Slack Connect propio: federación entre instalaciones de Nexo.
+- [ ] Importador de exportaciones oficiales de Slack.
+- [ ] Roles granulares y grupos de usuarios.
+
+## Fase 9 — Aplicaciones y escala
+
+- [x] Aplicación de escritorio para Windows con Tauri 2 (ventana propia, icono, menú nativo, atajos, notificaciones, bandeja, tema del sistema y comprobación del servidor al arrancar).
+- [ ] Aplicación móvil con React Native y Expo.
+- [ ] Gateway WebSocket separado y workers.
+- [ ] Despliegue Kubernetes/Helm y recuperación a un punto en el tiempo.
+- [ ] Pruebas de carga con 10.000 usuarios concurrentes y 200 mensajes/s.
+
+## Métricas objetivo
+
+Las metas se medirán en CI y en pruebas de carga antes de una 1.0:
+
+| Métrica                  | Objetivo p95 |
+| ------------------------ | ------------ |
+| Eco local del mensaje    | < 50 ms      |
+| Acuse del servidor       | < 200 ms     |
+| Entrega a otra persona   | < 300 ms     |
+| Cambio de canal en caché | < 100 ms     |
+| Búsqueda                 | < 300 ms     |
+| Carga inicial            | < 2 s        |
+| Animaciones              | 60 fps       |
+| Memoria del escritorio   | < 400 MB     |
+
+## Riesgos abiertos
+
+- **Escala de SQLite.** Suficiente para un equipo pequeño; el camino a Postgres está documentado, pero no implementado.
+- **Búsqueda.** `LIKE` es simple y predecible; un índice dedicado llegará con la fase 3.
+- **Tiempo real.** Un solo proceso con hub en memoria; no hay puente entre réplicas todavía.
+- **Seguridad.** Faltan verificación de correo, recuperación de contraseña, auditoría y límites distribuidos.
+- **Clientes nativos.** La app de escritorio de Windows (Tauri 2) se compila y funciona; la app móvil con Expo y las compilaciones firmadas para distribuir quedan pendientes.

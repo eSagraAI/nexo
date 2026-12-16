@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permisos de la interfaz de Nexo servida por el servidor local o por localhost.",
+  "windows": ["main"],
+  "local": true,
+  "remote": {
+    "urls": ["http://127.0.0.1:*/**", "http://localhost:*/**"]
+  },
+  "permissions": ["core:default", "core:event:default", "notification:default"]
+}

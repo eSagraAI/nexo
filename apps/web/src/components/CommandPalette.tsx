@@ -1,0 +1,387 @@
+import type { BootstrapResponse, User } from '@nexo/shared'
+import {
+  Bell,
+  Bookmark,
+  Compass,
+  Hash,
+  Keyboard,
+  List,
+  Lock,
+  LogOut,
+  Moon,
+  Pin,
+  Plus,
+  Search,
+  Sun,
+  UserPlus,
+  UserRound,
+  Users,
+} from 'lucide-react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { cn, normalizeText } from '../lib/format'
+import { Avatar } from './Avatar'
+
+export interface PaletteActions {
+  onOpenChannel: (channelId: string) => void
+  onOpenDm: (userId: string) => void
+  onCreateChannel: () => void
+  onInvite: () => void
+  onExplore: () => void
+  onProfile: () => void
+  onToggleTheme: () => void
+  onToggleDensity: () => void
+  onSearchMessages: (query: string) => void
+  onCreateWorkspace: () => void
+  onOpenMembers: () => void
+  onOpenActivity: () => void
+  onOpenSaved: () => void
+  onOpenPinned: () => void
+  onOpenShortcuts: () => void
+  onToggleNotifications: () => void
+  onLogout: () => void
+}
+
+interface PaletteItem {
+  id: string
+  section: string
+  label: string
+  hint: string
+  icon: ReactNode
+  keywords: string
+  run: () => void
+  danger?: boolean
+}
+
+interface CommandPaletteProps {
+  boot: BootstrapResponse
+  me: User
+  theme: 'light' | 'dark'
+  density: 'comfortable' | 'compact'
+  notificationsEnabled: boolean
+  actions: PaletteActions
+  onClose: () => void
+}
+
+export function CommandPalette({
+  boot,
+  me,
+  theme,
+  density,
+  notificationsEnabled,
+  actions,
+  onClose,
+}: CommandPaletteProps) {
+  const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    inputRef.current?.focus()
+  }, [])
+
+  const allItems = useMemo<PaletteItem[]>(() => {
+    const items: PaletteItem[] = []
+    for (const channel of boot.channels) {
+      items.push({
+        id: `channel-${channel.id}`,
+        section: 'Canales',
+        label: channel.name,
+        hint: channel.unreadCount > 0 ? `${channel.unreadCount} sin leer` : 'Canal',
+        icon: channel.kind === 'private' ? <Lock size={16} /> : <Hash size={17} />,
+        keywords: `canal channel ${channel.kind} ${channel.description}`,
+        run: () => actions.onOpenChannel(channel.id),
+      })
+    }
+    for (const dm of boot.dms) {
+      items.push({
+        id: `dm-${dm.id}`,
+        section: 'Mensajes directos',
+        label: dm.name,
+        hint: dm.lastMessagePreview ? `DM · ${dm.lastMessagePreview}` : 'Mensaje directo',
+        icon: <Avatar name={dm.name} color={dm.dmUser?.avatarColor} size={22} />,
+        keywords: `dm mensaje directo ${dm.name}`,
+        run: () => actions.onOpenChannel(dm.id),
+      })
+    }
+    for (const member of boot.members) {
+      if (member.id === me.id) continue
+      items.push({
+        id: `person-${member.id}`,
+        section: 'Personas',
+        label: member.name,
+        hint: member.title || 'Enviar mensaje directo',
+        icon: <Avatar name={member.name} color={member.avatarColor} size={22} />,
+        keywords: `persona mensaje directo ${member.email} ${member.title}`,
+        run: () => actions.onOpenDm(member.id),
+      })
+    }
+    items.push(
+      {
+        id: 'action-create-channel',
+        section: 'Acciones',
+        label: 'Crear un canal',
+        hint: 'Nuevo tema o proyecto',
+        icon: <Plus size={17} />,
+        keywords: 'nuevo canal crear',
+        run: actions.onCreateChannel,
+      },
+      {
+        id: 'action-activity',
+        section: 'Acciones',
+        label: 'Abrir la bandeja de actividad',
+        hint: 'Menciones, hilos y pendientes',
+        icon: <Bell size={17} />,
+        keywords: 'actividad menciones hilos pendientes bandeja notificaciones',
+        run: actions.onOpenActivity,
+      },
+      {
+        id: 'action-saved',
+        section: 'Acciones',
+        label: 'Abrir mis mensajes guardados',
+        hint: 'Tu lista personal',
+        icon: <Bookmark size={17} />,
+        keywords: 'guardados guardar lista favoritos',
+        run: actions.onOpenSaved,
+      },
+      {
+        id: 'action-pinned',
+        section: 'Acciones',
+        label: 'Ver mensajes fijados del canal',
+        hint: 'Decisiones y enlaces',
+        icon: <Pin size={17} />,
+        keywords: 'fijados pin anclados canal',
+        run: actions.onOpenPinned,
+      },
+      {
+        id: 'action-members',
+        section: 'Acciones',
+        label: 'Ver personas del canal',
+        hint: 'Miembros',
+        icon: <Users size={17} />,
+        keywords: 'miembros personas canal',
+        run: actions.onOpenMembers,
+      },
+      {
+        id: 'action-shortcuts',
+        section: 'Acciones',
+        label: 'Ver atajos de teclado',
+        hint: 'Muévete más rápido',
+        icon: <Keyboard size={17} />,
+        keywords: 'atajos teclado ayuda shortcuts',
+        run: actions.onOpenShortcuts,
+      },
+      {
+        id: 'action-invite',
+        section: 'Acciones',
+        label: 'Invitar personas',
+        hint: 'Compartir enlace',
+        icon: <UserPlus size={17} />,
+        keywords: 'invitar enlace compartir',
+        run: actions.onInvite,
+      },
+      {
+        id: 'action-explore',
+        section: 'Acciones',
+        label: 'Explorar canales',
+        hint: `${boot.discover.length} por descubrir`,
+        icon: <Compass size={17} />,
+        keywords: 'explorar descubrir unirse',
+        run: actions.onExplore,
+      },
+      {
+        id: 'action-create-workspace',
+        section: 'Acciones',
+        label: 'Crear otro espacio',
+        hint: 'Nuevo espacio de trabajo',
+        icon: <Plus size={17} />,
+        keywords: 'espacio workspace crear',
+        run: actions.onCreateWorkspace,
+      },
+      {
+        id: 'action-profile',
+        section: 'Acciones',
+        label: 'Editar perfil y estado',
+        hint: me.name,
+        icon: <UserRound size={17} />,
+        keywords: 'perfil estado nombre cargo',
+        run: actions.onProfile,
+      },
+      {
+        id: 'action-theme',
+        section: 'Acciones',
+        label: theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro',
+        hint: 'Apariencia',
+        icon: theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />,
+        keywords: 'tema claro oscuro apariencia',
+        run: actions.onToggleTheme,
+      },
+      {
+        id: 'action-density',
+        section: 'Acciones',
+        label: density === 'compact' ? 'Usar modo cómodo' : 'Usar modo compacto',
+        hint: 'Densidad de mensajes',
+        icon: <List size={17} />,
+        keywords: 'densidad compacto comodo',
+        run: actions.onToggleDensity,
+      },
+      {
+        id: 'action-notifications',
+        section: 'Acciones',
+        label: notificationsEnabled
+          ? 'Desactivar notificaciones del escritorio'
+          : 'Activar notificaciones del escritorio',
+        hint: 'Avisos de mensajes nuevos',
+        icon: <Bell size={17} />,
+        keywords: 'notificaciones avisos escritorio sistema',
+        run: actions.onToggleNotifications,
+      },
+      {
+        id: 'action-logout',
+        section: 'Acciones',
+        label: 'Cerrar sesión',
+        hint: 'Salir de tu cuenta',
+        icon: <LogOut size={17} />,
+        keywords: 'salir logout cerrar',
+        run: actions.onLogout,
+        danger: true,
+      },
+    )
+    return items
+  }, [boot, me, theme, density, notificationsEnabled, actions])
+
+  const trimmed = query.trim()
+  const items = useMemo<PaletteItem[]>(() => {
+    const needle = normalizeText(query)
+    const filtered = needle
+      ? allItems.filter((item) =>
+          normalizeText(`${item.label} ${item.hint} ${item.keywords}`).includes(needle),
+        )
+      : allItems
+    const limited = filtered.slice(0, 14)
+    if (trimmed.length > 0) {
+      const searchItem: PaletteItem = {
+        id: 'search-messages',
+        section: 'Búsqueda',
+        label: `Buscar «${trimmed}» en los mensajes`,
+        hint: 'Abrir búsqueda',
+        icon: <Search size={17} />,
+        keywords: '',
+        run: () => actions.onSearchMessages(trimmed),
+      }
+      return [...limited, searchItem]
+    }
+    return limited
+  }, [allItems, query, trimmed, actions])
+
+  useEffect(() => {
+    const element = document.getElementById(`palette-item-${selected}`)
+    element?.scrollIntoView({ block: 'nearest' })
+  }, [selected])
+
+  const execute = (item: PaletteItem | undefined) => {
+    if (!item) return
+    onClose()
+    item.run()
+  }
+
+  return (
+    <div className="palette-layer">
+      <button
+        type="button"
+        className="palette-scrim"
+        aria-label="Cerrar buscador"
+        onClick={onClose}
+      />
+      <div
+        className="palette-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Buscador y acciones"
+      >
+        <div className="palette-input-row">
+          <Search size={20} aria-hidden="true" />
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setSelected(0)
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault()
+                setSelected((current) => (items.length === 0 ? 0 : (current + 1) % items.length))
+              } else if (event.key === 'ArrowUp') {
+                event.preventDefault()
+                setSelected((current) =>
+                  items.length === 0 ? 0 : (current - 1 + items.length) % items.length,
+                )
+              } else if (event.key === 'Enter') {
+                event.preventDefault()
+                execute(items[selected])
+              } else if (event.key === 'Escape') {
+                event.preventDefault()
+                onClose()
+              }
+            }}
+            placeholder="Busca canales, personas, mensajes o acciones…"
+            aria-label="Buscar o ejecutar una acción"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <kbd>Esc</kbd>
+        </div>
+
+        <div className="palette-results" role="listbox" aria-label="Resultados">
+          {items.length === 0 ? (
+            <div className="palette-empty">
+              <p>No hay resultados para «{trimmed}».</p>
+              <span>Prueba con el nombre de un canal, una persona o una acción.</span>
+            </div>
+          ) : (
+            items.map((item, index) => {
+              const previous = index > 0 ? items[index - 1] : undefined
+              const newSection = !previous || previous.section !== item.section
+              return (
+                <div key={item.id}>
+                  {newSection && <p className="palette-section">{item.section}</p>}
+                  <button
+                    id={`palette-item-${index}`}
+                    type="button"
+                    role="option"
+                    aria-selected={index === selected}
+                    className={cn(
+                      'palette-item',
+                      index === selected && 'is-selected',
+                      item.danger && 'is-danger',
+                    )}
+                    onMouseEnter={() => setSelected(index)}
+                    onClick={() => execute(item)}
+                  >
+                    <span className="palette-icon">{item.icon}</span>
+                    <span className="palette-label">{item.label}</span>
+                    <span className="palette-hint">{item.hint}</span>
+                  </button>
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        <footer className="palette-foot">
+          <span>
+            <kbd>↑</kbd>
+            <kbd>↓</kbd> moverte
+          </span>
+          <span>
+            <kbd>↵</kbd> abrir
+          </span>
+          <span>
+            <kbd>Esc</kbd> cerrar
+          </span>
+        </footer>
+      </div>
+    </div>
+  )
+}

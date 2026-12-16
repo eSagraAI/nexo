@@ -1,0 +1,30 @@
+{
+  "name": "nexo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Nexo: espacio de trabajo open source, local y ligero para personas y agentes.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "packageManager": "pnpm@11.7.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @nexo/shared build && pnpm --parallel --filter @nexo/server --filter @nexo/web dev",
+    "build": "pnpm --filter @nexo/shared build && pnpm --filter @nexo/server build && pnpm --filter @nexo/web build",
+    "start": "pnpm --filter @nexo/server start",
+    "test": "pnpm --filter @nexo/shared build && pnpm --filter @nexo/server test && pnpm --filter @nexo/web test",
+    "typecheck": "pnpm --filter @nexo/shared build && pnpm -r typecheck",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "desktop:dev": "pnpm --filter @nexo/desktop dev",
+    "desktop:build": "pnpm --filter @nexo/desktop build",
+    "desktop:app": "pnpm --filter @nexo/desktop build:app",
+    "bundle:check": "node scripts/check-bundle.mjs",
+    "perf": "node scripts/perf-check.mjs",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm bundle:check && pnpm perf"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11"
+  }
+}

@@ -1,0 +1,2669 @@
+import type {
+  ActivityItem,
+  Attachment,
+  BootstrapResponse,
+  ChannelSummary,
+  InviteInfo,
+  MeResponse,
+  Message,
+  ReactionGroup,
+  SavedMessage,
+  SearchResult,
+  ServerRealtimeEvent,
+  User,
+  UserSummary,
+  WorkspaceSummary,
+} from '@nexo/shared'
+import { LoaderCircle } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ApiError, api } from './api'
+import {
+  AddMembersModal,
+  ConfirmDialog,
+  CreateChannelModal,
+  CreateWorkspaceModal,
+  ExploreModal,
+  InviteModal,
+  JoinInviteModal,
+  ProfileModal,
+  ShortcutsModal,
+} from './components/AppModals'
+import { AuthScreen } from './components/AuthScreen'
+import { ChatView } from './components/ChatView'
+import { CommandPalette, type PaletteActions } from './components/CommandPalette'
+import { Brand } from './components/Logo'
+import { MembersPanel } from './components/MembersPanel'
+import { SearchPanel, type SearchSeed } from './components/SearchPanel'
+import { Sidebar } from './components/Sidebar'
+import { ThreadPanel, type ThreadState } from './components/ThreadPanel'
+import { type ToastItem, Toasts } from './components/Toasts'
+import { WorkspaceRail } from './components/WorkspaceRail'
+import { useRealtime } from './hooks/useRealtime'
+import {
+  ensureNotificationPermission,
+  initDesktopBridge,
+  showDesktopNotification,
+} from './lib/desktop'
+import { messagesMentionUser } from './lib/format'
+import { recordPerf } from './lib/perf'
+
+const ActivityPanel = lazy(() => import('./components/ActivityPanel'))
+const SavedPanel = lazy(() => import('./components/SavedPanel'))
+const PinnedPanel = lazy(() => import('./components/PinnedPanel'))
+
+type Theme = 'light' | 'dark'
+type Density = 'comfortable' | 'compact'
+type PanelState =
+  | { type: 'thread'; messageId: string }
+  | { type: 'members' }
+  | { type: 'search' }
+  | { type: 'activity' }
+  | { type: 'saved' }
+  | { type: 'pinned' }
+  | null
+type ModalState =
+  | { type: 'create-channel' }
+  | { type: 'create-workspace' }
+  | { type: 'invite' }
+  | { type: 'profile' }
+  | { type: 'explore' }
+  | { type: 'add-members' }
+  | { type: 'shortcuts' }
+  | null
+
+interface ConfirmState {
+  title: string
+  body: string
+  confirmLabel: string
+  danger?: boolean
+  onConfirm: () => Promise<void>
+}
+
+interface ChannelCacheEntry {
+  messages: Message[]
+  hasMore: boolean
+  loaded: boolean
+  loading: boolean
+  loadingOlder: boolean
+}
+
+const EMPTY_CACHE_ENTRY: ChannelCacheEntry = {
+  messages: [],
+  hasMore: false,
+  loaded: false,
+  loading: false,
+  loadingOlder: false,
+}
+
+function getInviteCodeFromPath(): string | null {
+  const match = window.location.pathname.match(/^\/invite\/([^/]+)\/?$/)
+  if (!match?.[1]) return null
+  try {
+    return decodeURIComponent(match[1]).trim() || null
+  } catch {
+    return null
+  }
+}
+
+function summaryOf(user: User): UserSummary {
+  return {
+    id: user.id,
+    name: user.name,
+    title: user.title,
+    statusEmoji: user.statusEmoji,
+    statusText: user.statusText,
+    avatarColor: user.avatarColor,
+  }
+}
+
+function makeClientId(): string {
+  try {
+    return crypto.randomUUID()
+  } catch {
+    return `c-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  }
+}
+
+function matchesMessage(message: Message, id: string, clientMsgId?: string | null): boolean {
+  return message.id === id || Boolean(clientMsgId && message.clientMsgId === clientMsgId)
+}
+
+function normalizeIncomingMessage(message: Message, viewerId: string): Message {
+  return {
+    ...message,
+    reactions: message.reactions.map((group) => ({
+      ...group,
+      reacted: group.userIds.includes(viewerId),
+    })),
+  }
+}
+
+function upsertMessage(list: Message[], incoming: Message): Message[] {
+  const normalized: Message = { ...incoming, status: 'sent' }
+  let index = list.findIndex((message) => message.id === normalized.id)
+  if (index === -1 && normalized.clientMsgId) {
+    index = list.findIndex((message) => message.clientMsgId === normalized.clientMsgId)
+  }
+  if (index === -1) {
+    return [...list, normalized].sort((left, right) => left.seq - right.seq)
+  }
+  const next = [...list]
+  next[index] = normalized
+  return next
+}
+
+function mergeMessageUpdate(existing: Message, incoming: Message): Message {
+  const latestReplyAt =
+    existing.lastReplyAt && incoming.lastReplyAt
+      ? existing.lastReplyAt > incoming.lastReplyAt
+        ? existing.lastReplyAt
+        : incoming.lastReplyAt
+      : (existing.lastReplyAt ?? incoming.lastReplyAt)
+  return {
+    ...incoming,
+    status: 'sent',
+    replyCount: Math.max(existing.replyCount, incoming.replyCount),
+    lastReplyAt: latestReplyAt,
+  }
+}
+
+function updateAuthorInMessages(list: Message[], user: UserSummary): Message[] {
+  let changed = false
+  const next = list.map((message) => {
+    if (message.author.id !== user.id) return message
+    changed = true
+    return { ...message, author: { ...message.author, ...user } }
+  })
+  return changed ? next : list
+}
+
+function PanelFallback({ label }: { label: string }) {
+  return (
+    <aside className="panel panel-fallback" aria-label={label} aria-busy="true">
+      <div className="panel-loading">
+        <LoaderCircle size={18} className="spin" aria-hidden="true" />
+        {label}…
+      </div>
+    </aside>
+  )
+}
+
+function ChatSkeleton() {
+  return (
+    <section className="chat-column chat-skeleton" aria-label="Cargando espacio" aria-busy="true">
+      <div className="chat-skel-head">
+        <span className="skeleton skeleton-circle" />
+        <div className="chat-skel-head-text">
+          <span className="skeleton skeleton-line skeleton-line-short" />
+          <span className="skeleton skeleton-line skeleton-line-medium skeleton-dim" />
+        </div>
+        <div className="chat-skel-head-actions">
+          <span className="skeleton skeleton-circle skeleton-circle-sm" />
+          <span className="skeleton skeleton-circle skeleton-circle-sm" />
+        </div>
+      </div>
+      <div className="chat-skel-body">
+        {[0, 1, 2, 3, 4].map((item) => (
+          <div className="chat-skel-row" key={item}>
+            <span className="skeleton skeleton-avatar" />
+            <div>
+              <span className="skeleton skeleton-line skeleton-line-short" />
+              <span className="skeleton skeleton-line" />
+              <span
+                className={`skeleton skeleton-line ${item % 2 === 0 ? 'skeleton-line-medium' : 'skeleton-line-short'}`}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="chat-skel-composer">
+        <span className="skeleton skeleton-line skeleton-line-medium" />
+      </div>
+      <span className="visually-hidden" role="status">
+        Cargando tu espacio…
+      </span>
+    </section>
+  )
+}
+
+function readTheme(): Theme {
+  try {
+    const saved = localStorage.getItem('nexo.theme')
+    if (saved === 'light' || saved === 'dark') return saved
+  } catch {
+    // Sin acceso al almacenamiento local.
+  }
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
+function readDensity(): Density {
+  try {
+    return localStorage.getItem('nexo.density') === 'compact' ? 'compact' : 'comfortable'
+  } catch {
+    return 'comfortable'
+  }
+}
+
+function readNotifyPref(): boolean {
+  try {
+    return localStorage.getItem('nexo.notify') === 'on'
+  } catch {
+    return false
+  }
+}
+
+function readFavorites(key: string | null): string[] {
+  if (!key) return []
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) ?? '[]')
+    return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+export function App() {
+  const [sessionChecked, setSessionChecked] = useState(false)
+  const [me, setMe] = useState<User | null>(null)
+  const [myWorkspaces, setMyWorkspaces] = useState<WorkspaceSummary[]>([])
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null)
+  const [boot, setBoot] = useState<BootstrapResponse | null>(null)
+  const [bootLoading, setBootLoading] = useState(false)
+  const [activeChannelId, setActiveChannelId] = useState<string | null>(null)
+  const [channelCache, setChannelCache] = useState<Record<string, ChannelCacheEntry>>({})
+  const [thread, setThread] = useState<ThreadState | null>(null)
+  const [panel, setPanel] = useState<PanelState>(null)
+  const [onlineIds, setOnlineIds] = useState<Set<string>>(() => new Set())
+  const [typingMap, setTypingMap] = useState<Record<string, Record<string, number>>>({})
+  const [unreadMarker, setUnreadMarker] = useState<{ channelId: string; seq: number } | null>(null)
+  const [highlightMessageId, setHighlightMessageId] = useState<string | null>(null)
+  const [theme, setTheme] = useState<Theme>(readTheme)
+  const [density, setDensity] = useState<Density>(readDensity)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [modal, setModal] = useState<ModalState>(null)
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null)
+  const [confirmBusy, setConfirmBusy] = useState(false)
+  const [toasts, setToasts] = useState<ToastItem[]>([])
+  const [searchSeed, setSearchSeed] = useState<SearchSeed | null>(null)
+  const [inviteCode, setInviteCode] = useState<string | null>(getInviteCodeFromPath)
+  const [inviteInfo, setInviteInfo] = useState<InviteInfo | null>(null)
+  const [inviteError, setInviteError] = useState<string | null>(null)
+  const [inviteJoining, setInviteJoining] = useState(false)
+  const [activityCounts, setActivityCounts] = useState({
+    mentions: 0,
+    threads: 0,
+    unread: 0,
+  })
+  const [activityVersion, setActivityVersion] = useState(0)
+  const [favorites, setFavorites] = useState<string[]>([])
+  const [notifyEnabled, setNotifyEnabled] = useState<boolean>(readNotifyPref)
+
+  const favoritesKey =
+    me && activeWorkspaceId ? `nexo.favorites.${me.id}.${activeWorkspaceId}` : null
+  const favoritesKeyRef = useRef<string | null>(null)
+  const notifyEnabledRef = useRef(notifyEnabled)
+  const activeWorkspaceRef = useRef<string | null>(null)
+  const activeChannelRef = useRef<string | null>(null)
+  const bootRef = useRef<BootstrapResponse | null>(null)
+  const meRef = useRef<User | null>(null)
+  const threadRef = useRef<ThreadState | null>(null)
+  const panelRef = useRef<PanelState>(null)
+  const channelCacheRef = useRef<Record<string, ChannelCacheEntry>>(channelCache)
+  const refreshTimerRef = useRef<number | null>(null)
+  const refreshAllRef = useRef<() => Promise<void>>(async () => undefined)
+  const refreshWorkspaceRef = useRef<() => Promise<void>>(async () => undefined)
+  const searchNonceRef = useRef(0)
+  const threadRequestRef = useRef(0)
+  const toastIdRef = useRef(0)
+  const activityTimerRef = useRef<number | null>(null)
+  const initialLoadRecordedRef = useRef(false)
+
+  activeWorkspaceRef.current = activeWorkspaceId
+  activeChannelRef.current = activeChannelId
+  bootRef.current = boot
+  meRef.current = me
+  threadRef.current = thread
+  panelRef.current = panel
+  channelCacheRef.current = channelCache
+  favoritesKeyRef.current = favoritesKey
+  notifyEnabledRef.current = notifyEnabled
+  const favoriteIds = useMemo(() => new Set(favorites), [favorites])
+
+  const toast = useCallback((message: string, tone: ToastItem['tone'] = 'info') => {
+    toastIdRef.current += 1
+    const id = toastIdRef.current
+    setToasts((current) => [...current.slice(-3), { id, message, tone }])
+    window.setTimeout(
+      () => setToasts((current) => current.filter((item) => item.id !== id)),
+      tone === 'error' ? 5000 : 3200,
+    )
+  }, [])
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((current) => current.filter((item) => item.id !== id))
+  }, [])
+
+  const commitThread = useCallback((next: ThreadState | null) => {
+    threadRef.current = next
+    setThread(next)
+  }, [])
+
+  const toggleTheme = useCallback(() => {
+    setTheme((current) => {
+      const next = current === 'dark' ? 'light' : 'dark'
+      try {
+        localStorage.setItem('nexo.theme', next)
+      } catch {
+        // Sin acceso al almacenamiento local.
+      }
+      return next
+    })
+  }, [])
+
+  const toggleDensity = useCallback(() => {
+    setDensity((current) => (current === 'compact' ? 'comfortable' : 'compact'))
+  }, [])
+
+  const toggleFavorite = useCallback((channelId: string) => {
+    setFavorites((current) => {
+      const next = current.includes(channelId)
+        ? current.filter((id) => id !== channelId)
+        : [...current, channelId]
+      const key = favoritesKeyRef.current
+      if (key) {
+        try {
+          localStorage.setItem(key, JSON.stringify(next))
+        } catch {
+          // Sin acceso al almacenamiento local.
+        }
+      }
+      return next
+    })
+  }, [])
+
+  const toggleNotifications = useCallback(async () => {
+    if (notifyEnabledRef.current) {
+      notifyEnabledRef.current = false
+      setNotifyEnabled(false)
+      try {
+        localStorage.setItem('nexo.notify', 'off')
+      } catch {
+        // Sin acceso al almacenamiento local.
+      }
+      toast('Notificaciones del escritorio desactivadas.', 'info')
+      return
+    }
+    const granted = await ensureNotificationPermission()
+    if (!granted) {
+      toast(
+        'El sistema bloqueó las notificaciones. Actívalas en los ajustes del navegador o de Windows.',
+        'error',
+      )
+      return
+    }
+    notifyEnabledRef.current = true
+    setNotifyEnabled(true)
+    try {
+      localStorage.setItem('nexo.notify', 'on')
+    } catch {
+      // Sin acceso al almacenamiento local.
+    }
+    toast('Notificaciones del escritorio activadas.', 'success')
+  }, [toast])
+
+  // Favoritos guardados por persona y espacio.
+  useEffect(() => {
+    setFavorites(readFavorites(favoritesKey))
+  }, [favoritesKey])
+
+  // Si hay avisos activados, comprobamos el permiso al iniciar sesión.
+  useEffect(() => {
+    if (!me || !notifyEnabled) return
+    void ensureNotificationPermission().catch(() => false)
+  }, [me, notifyEnabled])
+
+  const clearInviteState = useCallback(() => {
+    if (window.location.pathname.startsWith('/invite/')) window.history.replaceState(null, '', '/')
+    setInviteCode(null)
+    setInviteInfo(null)
+    setInviteError(null)
+  }, [])
+
+  // Sesión inicial.
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const data = await api.me()
+        if (cancelled) return
+        setMe(data.user)
+        setMyWorkspaces(data.workspaces)
+      } catch {
+        if (!cancelled) {
+          setMe(null)
+          setMyWorkspaces([])
+        }
+      } finally {
+        if (!cancelled) setSessionChecked(true)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Información pública de una invitación.
+  useEffect(() => {
+    if (!inviteCode) return
+    let cancelled = false
+    setInviteInfo(null)
+    setInviteError(null)
+    api
+      .inviteInfo(inviteCode)
+      .then((info) => {
+        if (!cancelled) setInviteInfo(info)
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setInviteError(error instanceof ApiError ? error.message : 'La invitación no es válida.')
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [inviteCode])
+
+  // Tema, densidad y título. El tema guardado manda; si no hay, sigue al sistema.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+  }, [theme])
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const onChange = (event: MediaQueryListEvent) => {
+      try {
+        if (localStorage.getItem('nexo.theme')) return
+      } catch {
+        // Sin acceso al almacenamiento local.
+      }
+      setTheme(event.matches ? 'dark' : 'light')
+    }
+    media.addEventListener('change', onChange)
+    return () => media.removeEventListener('change', onChange)
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.dataset.density = density
+    try {
+      localStorage.setItem('nexo.density', density)
+    } catch {
+      // Sin acceso al almacenamiento local.
+    }
+  }, [density])
+
+  // Limpieza de indicadores de escritura caducados.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const now = Date.now()
+      setTypingMap((previous) => {
+        let changed = false
+        const next: Record<string, Record<string, number>> = {}
+        for (const [channelId, users] of Object.entries(previous)) {
+          const kept: Record<string, number> = {}
+          for (const [userId, expiry] of Object.entries(users)) {
+            if (expiry > now) kept[userId] = expiry
+            else changed = true
+          }
+          if (Object.keys(kept).length > 0) next[channelId] = kept
+        }
+        return changed ? next : previous
+      })
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  // Atajo Ctrl/Cmd + K.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        if (!meRef.current) return
+        event.preventDefault()
+        if (!modal && !confirm) setPaletteOpen((open) => !open)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [modal, confirm])
+
+  const applyUpdatedMessage = useCallback(
+    (raw: Message) => {
+      const message = normalizeIncomingMessage(raw, meRef.current?.id ?? '')
+      const currentThread = threadRef.current
+      if (currentThread) {
+        let changed = false
+        let parent = currentThread.parent
+        if (parent.id === message.id) {
+          parent = mergeMessageUpdate(parent, message)
+          changed = true
+        }
+        const replies = currentThread.replies.map((reply) => {
+          if (reply.id !== message.id) return reply
+          changed = true
+          return mergeMessageUpdate(reply, message)
+        })
+        if (changed) commitThread({ ...currentThread, parent, replies })
+      }
+      if (!message.parentId) {
+        setChannelCache((previous) => {
+          const entry = previous[message.channelId]
+          if (!entry) return previous
+          let changed = false
+          const messages = entry.messages.map((existing) => {
+            if (existing.id !== message.id) return existing
+            changed = true
+            return mergeMessageUpdate(existing, message)
+          })
+          return changed ? { ...previous, [message.channelId]: { ...entry, messages } } : previous
+        })
+      }
+    },
+    [commitThread],
+  )
+
+  const applyDeletedLocal = useCallback(
+    (messageId: string, channelId: string, parentId: string | null) => {
+      const tombstone = new Date().toISOString()
+      const currentThread = threadRef.current
+      let parentCount: number | null = null
+      let parentLastReplyAt: string | null | undefined
+      if (parentId) {
+        if (currentThread && currentThread.parent.id === parentId) {
+          const replies = currentThread.replies.filter((reply) => reply.id !== messageId)
+          const updatedParent = {
+            ...currentThread.parent,
+            replyCount: replies.length,
+            lastReplyAt: replies[replies.length - 1]?.createdAt ?? null,
+          }
+          commitThread({ ...currentThread, parent: updatedParent, replies })
+          parentCount = replies.length
+          parentLastReplyAt = updatedParent.lastReplyAt
+        }
+      } else if (currentThread && currentThread.parent.id === messageId) {
+        commitThread({
+          ...currentThread,
+          parent: {
+            ...currentThread.parent,
+            deletedAt: currentThread.parent.deletedAt ?? tombstone,
+            content: '',
+            attachments: [],
+            reactions: [],
+          },
+        })
+      }
+      setChannelCache((previous) => {
+        const entry = previous[channelId]
+        if (!entry) return previous
+        let messages: Message[]
+        if (parentId) {
+          messages = entry.messages.map((message) => {
+            if (message.id !== parentId) return message
+            return {
+              ...message,
+              replyCount: parentCount ?? Math.max(0, message.replyCount - 1),
+              lastReplyAt: parentCount !== null ? (parentLastReplyAt ?? null) : message.lastReplyAt,
+            }
+          })
+        } else {
+          messages = entry.messages.flatMap((message) => {
+            if (message.id !== messageId) return [message]
+            if (message.replyCount > 0) {
+              return [
+                {
+                  ...message,
+                  deletedAt: message.deletedAt ?? tombstone,
+                  content: '',
+                  attachments: [],
+                  reactions: [],
+                },
+              ]
+            }
+            return []
+          })
+        }
+        return { ...previous, [channelId]: { ...entry, messages } }
+      })
+    },
+    [commitThread],
+  )
+
+  const applyReactionsLocal = useCallback(
+    (messageId: string, channelId: string, parentId: string | null, reactions: ReactionGroup[]) => {
+      const viewerId = meRef.current?.id ?? ''
+      const normalized = reactions.map((group) => ({
+        ...group,
+        reacted: group.userIds.includes(viewerId),
+      }))
+      const currentThread = threadRef.current
+      if (currentThread) {
+        let changed = false
+        let parent = currentThread.parent
+        if (parent.id === messageId) {
+          parent = { ...parent, reactions: normalized }
+          changed = true
+        }
+        const replies = currentThread.replies.map((reply) => {
+          if (reply.id !== messageId) return reply
+          changed = true
+          return { ...reply, reactions: normalized }
+        })
+        if (changed) commitThread({ ...currentThread, parent, replies })
+      }
+      if (!parentId) {
+        setChannelCache((previous) => {
+          const entry = previous[channelId]
+          if (!entry) return previous
+          let changed = false
+          const messages = entry.messages.map((message) => {
+            if (message.id !== messageId) return message
+            changed = true
+            return { ...message, reactions: normalized }
+          })
+          return changed ? { ...previous, [channelId]: { ...entry, messages } } : previous
+        })
+      }
+    },
+    [commitThread],
+  )
+
+  const applyPinnedLocal = useCallback(
+    (messageId: string, channelId: string, pinned: boolean, pinnedCount: number) => {
+      const currentThread = threadRef.current
+      if (currentThread) {
+        let changed = false
+        let parent = currentThread.parent
+        if (parent.id === messageId) {
+          parent = { ...parent, pinned }
+          changed = true
+        }
+        const replies = currentThread.replies.map((reply) => {
+          if (reply.id !== messageId) return reply
+          changed = true
+          return { ...reply, pinned }
+        })
+        if (changed) commitThread({ ...currentThread, parent, replies })
+      }
+      setChannelCache((previous) => {
+        const entry = previous[channelId]
+        if (!entry) return previous
+        let changed = false
+        const messages = entry.messages.map((message) => {
+          if (message.id !== messageId) return message
+          changed = true
+          return { ...message, pinned }
+        })
+        return changed ? { ...previous, [channelId]: { ...entry, messages } } : previous
+      })
+      setBoot((previous) => {
+        if (!previous) return previous
+        const patch = (channel: ChannelSummary): ChannelSummary =>
+          channel.id === channelId ? { ...channel, pinnedCount } : channel
+        return {
+          ...previous,
+          channels: previous.channels.map(patch),
+          dms: previous.dms.map(patch),
+        }
+      })
+    },
+    [commitThread],
+  )
+
+  const applySavedLocal = useCallback(
+    (messageId: string, saved: boolean) => {
+      const currentThread = threadRef.current
+      if (currentThread) {
+        let changed = false
+        let parent = currentThread.parent
+        if (parent.id === messageId) {
+          parent = { ...parent, saved }
+          changed = true
+        }
+        const replies = currentThread.replies.map((reply) => {
+          if (reply.id !== messageId) return reply
+          changed = true
+          return { ...reply, saved }
+        })
+        if (changed) commitThread({ ...currentThread, parent, replies })
+      }
+      setChannelCache((previous) => {
+        let changed = false
+        const next: Record<string, ChannelCacheEntry> = { ...previous }
+        for (const [channelId, entry] of Object.entries(previous)) {
+          const messages = entry.messages.map((message) => {
+            if (message.id !== messageId) return message
+            changed = true
+            return { ...message, saved }
+          })
+          if (messages !== entry.messages) next[channelId] = { ...entry, messages }
+        }
+        return changed ? next : previous
+      })
+    },
+    [commitThread],
+  )
+
+  const scheduleRefresh = useCallback(() => {
+    if (refreshTimerRef.current) window.clearTimeout(refreshTimerRef.current)
+    refreshTimerRef.current = window.setTimeout(() => {
+      void refreshAllRef.current()
+    }, 150)
+  }, [])
+
+  const refreshActivity = useCallback(async () => {
+    const workspaceId = activeWorkspaceRef.current
+    if (!workspaceId) return
+    try {
+      const data = await api.activity(workspaceId)
+      if (activeWorkspaceRef.current !== workspaceId) return
+      setActivityCounts(data.counts)
+      setActivityVersion((version) => version + 1)
+    } catch {
+      // La bandeja vuelve a intentarlo cuando se abre.
+    }
+  }, [])
+
+  const scheduleActivityRefresh = useCallback(() => {
+    if (activityTimerRef.current) window.clearTimeout(activityTimerRef.current)
+    activityTimerRef.current = window.setTimeout(() => {
+      void refreshActivity()
+    }, 500)
+  }, [refreshActivity])
+
+  const activateChannel = useCallback(
+    async (
+      channelId: string,
+      sourceBoot?: BootstrapResponse | null,
+      options: { closePanels?: boolean; preserveUnreadMarker?: boolean; force?: boolean } = {},
+    ) => {
+      const startedAt = performance.now()
+      const source = sourceBoot ?? bootRef.current
+      if (!source) return
+      const summary = [...source.channels, ...source.dms].find(
+        (channel) => channel.id === channelId,
+      )
+      if (!summary) return
+
+      const closePanels = options.closePanels ?? true
+      activeChannelRef.current = channelId
+      setActiveChannelId(channelId)
+      setHighlightMessageId(null)
+      if (!options.preserveUnreadMarker) setUnreadMarker(null)
+      if (closePanels) {
+        setPanel(null)
+        panelRef.current = null
+        commitThread(null)
+      }
+      setSidebarOpen(false)
+      try {
+        localStorage.setItem(`nexo.channel.${source.workspace.id}`, channelId)
+      } catch {
+        // Sin acceso al almacenamiento local.
+      }
+      if (!window.location.pathname.startsWith('/invite/')) {
+        window.history.replaceState(null, '', `/?c=${encodeURIComponent(channelId)}`)
+      }
+      setChannelCache((previous) => {
+        const existing = previous[channelId]
+        return {
+          ...previous,
+          [channelId]: {
+            messages: existing?.messages ?? [],
+            hasMore: existing?.hasMore ?? false,
+            loaded: existing?.loaded ?? false,
+            loading: !existing?.loaded,
+            loadingOlder: false,
+          },
+        }
+      })
+
+      // Cambio de canal instantáneo: la caché local ya tiene la conversación.
+      const cached = channelCacheRef.current[channelId]
+      if (cached?.loaded && !options.force) {
+        if (!options.preserveUnreadMarker && summary.unreadCount > 0) {
+          const firstUnread = cached.messages.find(
+            (message) =>
+              message.seq > summary.lastReadSeq && message.author.id !== meRef.current?.id,
+          )
+          setUnreadMarker(firstUnread ? { channelId, seq: firstUnread.seq } : null)
+        }
+        const maxSeq = Math.max(
+          summary.lastSeq,
+          ...cached.messages.map((message) => message.seq),
+          0,
+        )
+        const patch = (channel: ChannelSummary): ChannelSummary =>
+          channel.id === channelId
+            ? {
+                ...channel,
+                unreadCount: 0,
+                lastReadSeq: Math.max(channel.lastReadSeq, maxSeq),
+                lastSeq: Math.max(channel.lastSeq, maxSeq),
+              }
+            : channel
+        setBoot((previous) =>
+          previous
+            ? {
+                ...previous,
+                channels: previous.channels.map(patch),
+                dms: previous.dms.map(patch),
+              }
+            : previous,
+        )
+        if (maxSeq > 0) void api.markRead(channelId, maxSeq).catch(() => undefined)
+        scheduleActivityRefresh()
+        requestAnimationFrame(() => recordPerf('channel-switch', performance.now() - startedAt))
+        return
+      }
+
+      try {
+        const result = await api.messages(channelId)
+        if (activeChannelRef.current !== channelId) return
+        setChannelCache((previous) => ({
+          ...previous,
+          [channelId]: {
+            messages: result.messages,
+            hasMore: result.hasMore,
+            loaded: true,
+            loading: false,
+            loadingOlder: false,
+          },
+        }))
+        if (!options.preserveUnreadMarker && summary.unreadCount > 0) {
+          const firstUnread = result.messages.find(
+            (message) =>
+              message.seq > summary.lastReadSeq && message.author.id !== meRef.current?.id,
+          )
+          setUnreadMarker(firstUnread ? { channelId, seq: firstUnread.seq } : null)
+        }
+        const maxSeq = Math.max(
+          summary.lastSeq,
+          ...result.messages.map((message) => message.seq),
+          0,
+        )
+        const patch = (channel: ChannelSummary): ChannelSummary =>
+          channel.id === channelId
+            ? {
+                ...channel,
+                unreadCount: 0,
+                lastReadSeq: Math.max(channel.lastReadSeq, maxSeq),
+                lastSeq: Math.max(channel.lastSeq, maxSeq),
+              }
+            : channel
+        setBoot((previous) =>
+          previous
+            ? {
+                ...previous,
+                channels: previous.channels.map(patch),
+                dms: previous.dms.map(patch),
+              }
+            : previous,
+        )
+        if (maxSeq > 0) void api.markRead(channelId, maxSeq).catch(() => undefined)
+        scheduleActivityRefresh()
+        requestAnimationFrame(() => recordPerf('channel-switch', performance.now() - startedAt))
+      } catch (error) {
+        if (activeChannelRef.current !== channelId) return
+        setChannelCache((previous) => ({
+          ...previous,
+          [channelId]: { ...(previous[channelId] ?? EMPTY_CACHE_ENTRY), loading: false },
+        }))
+        if (error instanceof ApiError && (error.status === 404 || error.status === 403)) {
+          toast('Este canal ya no está disponible.', 'error')
+          void refreshWorkspaceRef.current()
+        } else if (error instanceof ApiError) {
+          toast(error.message, 'error')
+        }
+      }
+    },
+    [commitThread, scheduleActivityRefresh, toast],
+  )
+
+  const notifyIncoming = useCallback(
+    (message: Message) => {
+      if (!notifyEnabledRef.current) return
+      const currentBoot = bootRef.current
+      const viewer = meRef.current
+      if (!currentBoot || !viewer || message.author.id === viewer.id || message.parentId) return
+      const channel = [...currentBoot.channels, ...currentBoot.dms].find(
+        (item) => item.id === message.channelId,
+      )
+      if (!channel) return
+      const focusedActive =
+        activeChannelRef.current === message.channelId &&
+        document.visibilityState === 'visible' &&
+        document.hasFocus()
+      if (focusedActive) return
+      const mentioned = messagesMentionUser(message.content, viewer.name)
+      const title =
+        channel.kind === 'dm'
+          ? message.author.name
+          : mentioned
+            ? `${message.author.name} te mencionó en #${channel.name}`
+            : `#${channel.name} · ${message.author.name}`
+      const body =
+        message.content.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140) ||
+        (message.attachments.length > 0 ? 'Archivo adjunto' : 'Nuevo mensaje')
+      void showDesktopNotification({
+        title,
+        body,
+        tag: `nexo-${message.channelId}`,
+        onClick: () => {
+          void activateChannel(message.channelId, bootRef.current)
+        },
+      })
+    },
+    [activateChannel],
+  )
+
+  const handleRealtimeEvent = useCallback(
+    (event: ServerRealtimeEvent) => {
+      switch (event.type) {
+        case 'hello': {
+          setOnlineIds(new Set(event.onlineUserIds))
+          const channelId = activeChannelRef.current
+          if (channelId && bootRef.current) {
+            void activateChannel(channelId, bootRef.current, {
+              closePanels: false,
+              preserveUnreadMarker: true,
+              force: true,
+            })
+          }
+          break
+        }
+        case 'presence.changed': {
+          setOnlineIds((previous) => {
+            const next = new Set(previous)
+            if (event.online) next.add(event.userId)
+            else next.delete(event.userId)
+            return next
+          })
+          break
+        }
+        case 'typing.started': {
+          setTypingMap((previous) => ({
+            ...previous,
+            [event.channelId]: {
+              ...(previous[event.channelId] ?? {}),
+              [event.userId]: Date.now() + 4200,
+            },
+          }))
+          break
+        }
+        case 'typing.stopped': {
+          setTypingMap((previous) => {
+            const current = previous[event.channelId]
+            if (!current || !(event.userId in current)) return previous
+            const nextChannel = { ...current }
+            delete nextChannel[event.userId]
+            return { ...previous, [event.channelId]: nextChannel }
+          })
+          break
+        }
+        case 'workspace.refresh': {
+          scheduleRefresh()
+          break
+        }
+        case 'member.updated': {
+          const user = event.user
+          setBoot((previous) => {
+            if (!previous) return previous
+            return {
+              ...previous,
+              members: previous.members.map((member) =>
+                member.id === user.id ? { ...member, ...user } : member,
+              ),
+              dms: previous.dms.map((dm) =>
+                dm.dmUser?.id === user.id
+                  ? {
+                      ...dm,
+                      name: user.name,
+                      description: user.title || 'Mensaje directo',
+                      dmUser: { ...dm.dmUser, ...user },
+                    }
+                  : dm,
+              ),
+            }
+          })
+          setChannelCache((previous) => {
+            let changed = false
+            const next: Record<string, ChannelCacheEntry> = { ...previous }
+            for (const [channelId, entry] of Object.entries(previous)) {
+              const messages = updateAuthorInMessages(entry.messages, user)
+              if (messages !== entry.messages) {
+                changed = true
+                next[channelId] = { ...entry, messages }
+              }
+            }
+            return changed ? next : previous
+          })
+          const currentThread = threadRef.current
+          if (currentThread) {
+            const parent = {
+              ...currentThread.parent,
+              author:
+                currentThread.parent.author.id === user.id
+                  ? { ...currentThread.parent.author, ...user }
+                  : currentThread.parent.author,
+            }
+            const replies = currentThread.replies.map((reply) =>
+              reply.author.id === user.id
+                ? { ...reply, author: { ...reply.author, ...user } }
+                : reply,
+            )
+            commitThread({ ...currentThread, parent, replies })
+          }
+          if (meRef.current?.id === user.id) {
+            setMe((previous) => (previous ? { ...previous, ...user } : previous))
+          }
+          break
+        }
+        case 'message.updated': {
+          applyUpdatedMessage(event.message)
+          break
+        }
+        case 'message.deleted': {
+          applyDeletedLocal(event.messageId, event.channelId, event.parentId)
+          break
+        }
+        case 'message.reactions': {
+          applyReactionsLocal(event.messageId, event.channelId, event.parentId, event.reactions)
+          break
+        }
+        case 'message.pinned': {
+          applyPinnedLocal(event.messageId, event.channelId, event.pinned, event.pinnedCount)
+          break
+        }
+        case 'message.saved': {
+          applySavedLocal(event.messageId, event.saved)
+          break
+        }
+        case 'message.created': {
+          const viewerId = meRef.current?.id ?? ''
+          const message = normalizeIncomingMessage(event.message, viewerId)
+          const currentBoot = bootRef.current
+          if (!currentBoot || message.workspaceId !== currentBoot.workspace.id) break
+          const isReply = Boolean(message.parentId)
+          const openThread = threadRef.current
+          const threadMatchesParent = Boolean(
+            isReply && openThread && openThread.parent.id === message.parentId,
+          )
+          const knownInThread =
+            threadMatchesParent && openThread
+              ? openThread.replies.some((reply) =>
+                  matchesMessage(reply, message.id, message.clientMsgId),
+                )
+              : false
+          const cacheEntry = channelCacheRef.current[message.channelId]
+          const knownInChannel = !isReply
+            ? Boolean(
+                cacheEntry?.messages.some((existing) =>
+                  matchesMessage(existing, message.id, message.clientMsgId),
+                ),
+              )
+            : false
+          const isNew = isReply ? (threadMatchesParent ? !knownInThread : true) : !knownInChannel
+
+          let threadParentCount: number | null = null
+          if (threadMatchesParent && openThread) {
+            const replies = upsertMessage(openThread.replies, message)
+            const updatedParent = {
+              ...openThread.parent,
+              replyCount: replies.length,
+              lastReplyAt: replies[replies.length - 1]?.createdAt ?? openThread.parent.lastReplyAt,
+            }
+            commitThread({ ...openThread, parent: updatedParent, replies, loading: false })
+            threadParentCount = replies.length
+          }
+
+          setChannelCache((previous) => {
+            const current = previous[message.channelId]
+            if (!current) return previous
+            let messages: Message[]
+            if (isReply) {
+              messages = current.messages.map((existing) => {
+                if (existing.id !== message.parentId) return existing
+                if (threadParentCount !== null) {
+                  return {
+                    ...existing,
+                    replyCount: threadParentCount,
+                    lastReplyAt: threadRef.current?.parent.lastReplyAt ?? existing.lastReplyAt,
+                  }
+                }
+                if (!isNew) return existing
+                return {
+                  ...existing,
+                  replyCount: existing.replyCount + 1,
+                  lastReplyAt:
+                    !existing.lastReplyAt || message.createdAt > existing.lastReplyAt
+                      ? message.createdAt
+                      : existing.lastReplyAt,
+                }
+              })
+            } else {
+              messages = upsertMessage(current.messages, message)
+            }
+            return { ...previous, [message.channelId]: { ...current, messages } }
+          })
+
+          const self = message.author.id === viewerId
+          const activeVisible =
+            activeChannelRef.current === message.channelId && document.visibilityState === 'visible'
+          const shouldAddUnread = isNew && !self && !activeVisible
+          const preview =
+            message.content.replace(/\s+/g, ' ').trim().slice(0, 120) || 'Archivo adjunto'
+          setBoot((previous) => {
+            if (!previous) return previous
+            const patch = (channel: ChannelSummary): ChannelSummary => {
+              if (channel.id !== message.channelId) return channel
+              const newer = !channel.lastMessageAt || message.createdAt >= channel.lastMessageAt
+              return {
+                ...channel,
+                lastSeq: Math.max(channel.lastSeq, message.seq),
+                lastMessagePreview: newer ? preview : channel.lastMessagePreview,
+                lastMessageAt: newer ? message.createdAt : channel.lastMessageAt,
+                lastMessageAuthorId: newer ? message.author.id : channel.lastMessageAuthorId,
+                unreadCount: activeVisible ? 0 : channel.unreadCount + (shouldAddUnread ? 1 : 0),
+                lastReadSeq: activeVisible
+                  ? Math.max(channel.lastReadSeq, message.seq)
+                  : channel.lastReadSeq,
+              }
+            }
+            return {
+              ...previous,
+              channels: previous.channels.map(patch),
+              dms: previous.dms.map(patch),
+            }
+          })
+          if (activeVisible && (isNew || self)) {
+            void api.markRead(message.channelId, message.seq).catch(() => undefined)
+          }
+          if (!self) {
+            setTypingMap((previous) => {
+              const current = previous[message.channelId]
+              if (!current || !(message.author.id in current)) return previous
+              const nextChannel = { ...current }
+              delete nextChannel[message.author.id]
+              return { ...previous, [message.channelId]: nextChannel }
+            })
+          }
+          if (isNew && !self) notifyIncoming(message)
+          scheduleActivityRefresh()
+          break
+        }
+      }
+    },
+    [
+      activateChannel,
+      applyDeletedLocal,
+      applyPinnedLocal,
+      applyReactionsLocal,
+      applySavedLocal,
+      applyUpdatedMessage,
+      commitThread,
+      notifyIncoming,
+      scheduleActivityRefresh,
+      scheduleRefresh,
+    ],
+  )
+
+  const { status: connection, send: sendRealtime } = useRealtime({
+    enabled: Boolean(me),
+    onEvent: handleRealtimeEvent,
+  })
+
+  const refreshMe = useCallback(async (): Promise<MeResponse | null> => {
+    try {
+      const data = await api.me()
+      setMe(data.user)
+      setMyWorkspaces(data.workspaces)
+      return data
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setMe(null)
+        setMyWorkspaces([])
+      }
+      return null
+    }
+  }, [])
+
+  const refreshWorkspace = useCallback(
+    async (workspaceId?: string) => {
+      const wsId = workspaceId ?? activeWorkspaceRef.current
+      if (!wsId) return
+      try {
+        const data = await api.bootstrap(wsId)
+        if (activeWorkspaceRef.current && activeWorkspaceRef.current !== wsId) return
+        const sameWorkspace = bootRef.current?.workspace.id === wsId
+        activeWorkspaceRef.current = wsId
+        bootRef.current = data
+        setBoot(data)
+        setActiveWorkspaceId(wsId)
+        void refreshActivity()
+        try {
+          localStorage.setItem('nexo.workspace', wsId)
+        } catch {
+          // Sin acceso al almacenamiento local.
+        }
+        const candidates = [...data.channels, ...data.dms]
+        const current = sameWorkspace ? activeChannelRef.current : null
+        if (!current || !candidates.some((channel) => channel.id === current)) {
+          const urlChannel = new URLSearchParams(window.location.search).get('c')
+          const stored = localStorage.getItem(`nexo.channel.${wsId}`)
+          const wanted = [urlChannel, stored].find(
+            (id): id is string => Boolean(id) && candidates.some((channel) => channel.id === id),
+          )
+          const fallback =
+            data.channels.find((channel) => channel.name === 'general')?.id ??
+            candidates[0]?.id ??
+            null
+          const next = wanted ?? fallback
+          if (next) {
+            await activateChannel(next, data)
+          } else {
+            activeChannelRef.current = null
+            setActiveChannelId(null)
+          }
+        }
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          setMe(null)
+          setMyWorkspaces([])
+          return
+        }
+        if (error instanceof ApiError && error.status === 404) {
+          toast('Ya no tienes acceso a este espacio.', 'error')
+          bootRef.current = null
+          activeWorkspaceRef.current = null
+          activeChannelRef.current = null
+          setBoot(null)
+          setActiveWorkspaceId(null)
+          setActiveChannelId(null)
+          await refreshMe()
+          return
+        }
+        toast(
+          error instanceof ApiError ? error.message : 'No se pudo actualizar el espacio.',
+          'error',
+        )
+      }
+    },
+    [activateChannel, refreshActivity, refreshMe, toast],
+  )
+
+  const openWorkspace = useCallback(
+    async (workspaceId: string) => {
+      setBootLoading(true)
+      const switching = activeWorkspaceRef.current !== workspaceId
+      if (switching) {
+        threadRequestRef.current += 1
+        commitThread(null)
+        setPanel(null)
+        panelRef.current = null
+        setHighlightMessageId(null)
+        setUnreadMarker(null)
+        setSearchSeed(null)
+      }
+      activeChannelRef.current = null
+      try {
+        const data = await api.bootstrap(workspaceId)
+        activeWorkspaceRef.current = workspaceId
+        bootRef.current = data
+        setActiveWorkspaceId(workspaceId)
+        setBoot(data)
+        void refreshActivity()
+        try {
+          localStorage.setItem('nexo.workspace', workspaceId)
+        } catch {
+          // Sin acceso al almacenamiento local.
+        }
+        const candidates = [...data.channels, ...data.dms]
+        const urlChannel = new URLSearchParams(window.location.search).get('c')
+        const stored = localStorage.getItem(`nexo.channel.${workspaceId}`)
+        const wanted = [urlChannel, stored].find(
+          (id): id is string => Boolean(id) && candidates.some((channel) => channel.id === id),
+        )
+        const fallback =
+          data.channels.find((channel) => channel.name === 'general')?.id ??
+          candidates[0]?.id ??
+          null
+        const next = wanted ?? fallback
+        if (next) {
+          await activateChannel(next, data)
+        } else {
+          setActiveChannelId(null)
+        }
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          setMe(null)
+          setMyWorkspaces([])
+        } else if (error instanceof ApiError) {
+          toast(error.message, 'error')
+        }
+      } finally {
+        setBootLoading(false)
+      }
+    },
+    [activateChannel, commitThread, refreshActivity, toast],
+  )
+
+  const refreshAll = useCallback(async () => {
+    const wsId = activeWorkspaceRef.current
+    if (!wsId) return
+    await refreshWorkspace(wsId)
+    await refreshMe()
+  }, [refreshMe, refreshWorkspace])
+
+  refreshAllRef.current = refreshAll
+  refreshWorkspaceRef.current = async () => {
+    await refreshAllRef.current()
+  }
+
+  // Abrir el primer espacio cuando hay sesión y todavía no hay ninguno cargado.
+  useEffect(() => {
+    if (!sessionChecked || !me) return
+    if (bootRef.current && activeWorkspaceRef.current) return
+    if (myWorkspaces.length === 0) return
+    let stored: string | null = null
+    try {
+      stored = localStorage.getItem('nexo.workspace')
+    } catch {
+      stored = null
+    }
+    const target =
+      myWorkspaces.find((workspace) => workspace.id === stored)?.id ?? myWorkspaces[0]?.id
+    if (target) void openWorkspace(target)
+  }, [sessionChecked, me, myWorkspaces, openWorkspace])
+
+  // Marcar como leído al volver a la pestaña.
+  useEffect(() => {
+    const markIfVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      const channelId = activeChannelRef.current
+      const currentBoot = bootRef.current
+      if (!channelId || !currentBoot) return
+      const channel = [...currentBoot.channels, ...currentBoot.dms].find(
+        (item) => item.id === channelId,
+      )
+      if (!channel || channel.unreadCount === 0) return
+      const seq = channel.lastSeq
+      const patch = (item: ChannelSummary): ChannelSummary =>
+        item.id === channelId
+          ? { ...item, unreadCount: 0, lastReadSeq: Math.max(item.lastReadSeq, seq) }
+          : item
+      setBoot((previous) =>
+        previous
+          ? {
+              ...previous,
+              channels: previous.channels.map(patch),
+              dms: previous.dms.map(patch),
+            }
+          : previous,
+      )
+      if (seq > 0) void api.markRead(channelId, seq).catch(() => undefined)
+    }
+    document.addEventListener('visibilitychange', markIfVisible)
+    window.addEventListener('focus', markIfVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', markIfVisible)
+      window.removeEventListener('focus', markIfVisible)
+    }
+  }, [])
+
+  // Aplicar invitación inválida a una sesión ya abierta.
+  useEffect(() => {
+    if (me && inviteCode && inviteError && !inviteInfo) {
+      toast(inviteError, 'error')
+      clearInviteState()
+    }
+  }, [me, inviteCode, inviteError, inviteInfo, toast, clearInviteState])
+
+  const handleAuthed = useCallback((session: MeResponse) => {
+    if (!window.location.pathname.startsWith('/invite/')) {
+      setInviteCode(null)
+      setInviteInfo(null)
+      setInviteError(null)
+    }
+    bootRef.current = null
+    activeWorkspaceRef.current = null
+    activeChannelRef.current = null
+    threadRef.current = null
+    panelRef.current = null
+    channelCacheRef.current = {}
+    setBoot(null)
+    setActiveWorkspaceId(null)
+    setActiveChannelId(null)
+    setChannelCache({})
+    setThread(null)
+    setPanel(null)
+    setTypingMap({})
+    setHighlightMessageId(null)
+    setUnreadMarker(null)
+    setActivityCounts({ mentions: 0, threads: 0, unread: 0 })
+    setMe(session.user)
+    setMyWorkspaces(session.workspaces)
+    setSessionChecked(true)
+  }, [])
+
+  const logout = useCallback(async () => {
+    try {
+      await api.logout()
+    } catch {
+      // Cerramos la sesión local igualmente.
+    }
+    try {
+      localStorage.removeItem('nexo.workspace')
+    } catch {
+      // Sin acceso al almacenamiento local.
+    }
+    setMe(null)
+    setMyWorkspaces([])
+    setBoot(null)
+    setActiveWorkspaceId(null)
+    setActiveChannelId(null)
+    setChannelCache({})
+    setThread(null)
+    setPanel(null)
+    setModal(null)
+    setConfirm(null)
+    setPaletteOpen(false)
+    setSidebarOpen(false)
+    setOnlineIds(new Set())
+    setTypingMap({})
+    setHighlightMessageId(null)
+    setUnreadMarker(null)
+    setSearchSeed(null)
+    setActivityCounts({ mentions: 0, threads: 0, unread: 0 })
+    bootRef.current = null
+    activeWorkspaceRef.current = null
+    activeChannelRef.current = null
+    threadRef.current = null
+    panelRef.current = null
+    clearInviteState()
+    window.history.replaceState(null, '', '/')
+    toast('Sesión cerrada. Hasta pronto.', 'info')
+  }, [clearInviteState, toast])
+
+  const sendTyping = useCallback(() => {
+    const channelId = activeChannelRef.current
+    if (channelId) sendRealtime({ type: 'typing', channelId })
+  }, [sendRealtime])
+
+  const stopTyping = useCallback(() => {
+    const channelId = activeChannelRef.current
+    if (channelId) sendRealtime({ type: 'typing.stop', channelId })
+  }, [sendRealtime])
+
+  const closePanel = useCallback(() => {
+    threadRequestRef.current += 1
+    panelRef.current = null
+    setPanel(null)
+    commitThread(null)
+    setHighlightMessageId(null)
+    setSearchSeed(null)
+  }, [commitThread])
+
+  const openMembers = useCallback(() => {
+    if (!activeChannelRef.current) return
+    threadRequestRef.current += 1
+    commitThread(null)
+    const next: PanelState = { type: 'members' }
+    panelRef.current = next
+    setPanel(next)
+  }, [commitThread])
+
+  const openSearchPanel = useCallback(
+    (options: { query?: string; channelId?: string | null } = {}) => {
+      threadRequestRef.current += 1
+      commitThread(null)
+      searchNonceRef.current += 1
+      setSearchSeed({
+        query: options.query ?? '',
+        channelId: options.channelId ?? null,
+        nonce: searchNonceRef.current,
+      })
+      const next: PanelState = { type: 'search' }
+      panelRef.current = next
+      setPanel(next)
+    },
+    [commitThread],
+  )
+
+  const openThread = useCallback(
+    async (messageId: string, options: { preserveHighlight?: boolean } = {}) => {
+      const channelId = activeChannelRef.current
+      if (!channelId) return
+      threadRequestRef.current += 1
+      const requestId = threadRequestRef.current
+      if (!options.preserveHighlight) setHighlightMessageId(null)
+      const nextPanel: PanelState = { type: 'thread', messageId }
+      panelRef.current = nextPanel
+      setPanel(nextPanel)
+      const cachedParent =
+        channelCacheRef.current[channelId]?.messages.find((message) => message.id === messageId) ??
+        (threadRef.current?.parent.id === messageId ? threadRef.current.parent : null)
+      commitThread(cachedParent ? { parent: cachedParent, replies: [], loading: true } : null)
+      try {
+        const data = await api.thread(messageId)
+        if (
+          requestId !== threadRequestRef.current ||
+          panelRef.current?.type !== 'thread' ||
+          activeChannelRef.current !== channelId
+        ) {
+          return
+        }
+        commitThread({ parent: data.parent, replies: data.replies, loading: false })
+        setChannelCache((previous) => {
+          const entry = previous[data.parent.channelId]
+          if (!entry) return previous
+          return {
+            ...previous,
+            [data.parent.channelId]: {
+              ...entry,
+              messages: entry.messages.map((message) =>
+                message.id === data.parent.id
+                  ? {
+                      ...message,
+                      replyCount: data.parent.replyCount,
+                      lastReplyAt: data.parent.lastReplyAt,
+                    }
+                  : message,
+              ),
+            },
+          }
+        })
+      } catch (error) {
+        if (requestId !== threadRequestRef.current) return
+        toast(error instanceof ApiError ? error.message : 'No se pudo abrir el hilo.', 'error')
+        panelRef.current = null
+        setPanel(null)
+        commitThread(null)
+      }
+    },
+    [commitThread, toast],
+  )
+
+  const openActivity = useCallback(() => {
+    threadRequestRef.current += 1
+    commitThread(null)
+    const next: PanelState = { type: 'activity' }
+    panelRef.current = next
+    setPanel(next)
+    setSidebarOpen(false)
+    void refreshActivity()
+  }, [commitThread, refreshActivity])
+
+  const openSaved = useCallback(() => {
+    threadRequestRef.current += 1
+    commitThread(null)
+    const next: PanelState = { type: 'saved' }
+    panelRef.current = next
+    setPanel(next)
+    setSidebarOpen(false)
+  }, [commitThread])
+
+  const openPinned = useCallback(() => {
+    if (!activeChannelRef.current) return
+    threadRequestRef.current += 1
+    commitThread(null)
+    const next: PanelState = { type: 'pinned' }
+    panelRef.current = next
+    setPanel(next)
+  }, [commitThread])
+
+  const navigateChannel = useCallback(
+    (direction: 1 | -1) => {
+      const current = bootRef.current
+      if (!current) return
+      const list = [...current.channels, ...current.dms]
+      if (list.length === 0) return
+      const index = list.findIndex((channel) => channel.id === activeChannelRef.current)
+      const next = list[(index + direction + list.length) % list.length]
+      if (next) void activateChannel(next.id, current)
+    },
+    [activateChannel],
+  )
+
+  // Atajos de teclado globales.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!meRef.current) return
+      const target = event.target as HTMLElement | null
+      const typing =
+        target !== null &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      const mod = event.metaKey || event.ctrlKey
+
+      if (mod && event.shiftKey && event.key.toLowerCase() === 'l') {
+        event.preventDefault()
+        toggleTheme()
+        return
+      }
+      if (mod && event.shiftKey && event.key.toLowerCase() === 'd') {
+        event.preventDefault()
+        toggleDensity()
+        return
+      }
+      if (event.altKey && event.shiftKey && event.key.toLowerCase() === 'a') {
+        event.preventDefault()
+        openActivity()
+        return
+      }
+      if (event.altKey && event.shiftKey && event.key.toLowerCase() === 's') {
+        event.preventDefault()
+        openSaved()
+        return
+      }
+      if (event.altKey && !mod && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+        event.preventDefault()
+        navigateChannel(event.key === 'ArrowDown' ? 1 : -1)
+        return
+      }
+      if (event.key === '?' && !typing && !mod) {
+        event.preventDefault()
+        setModal({ type: 'shortcuts' })
+        return
+      }
+      if (event.key === 'Escape') {
+        if (modal || confirm) return
+        if (paletteOpen) {
+          setPaletteOpen(false)
+          return
+        }
+        if (panelRef.current) {
+          closePanel()
+          return
+        }
+        if (sidebarOpen) setSidebarOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [
+    closePanel,
+    confirm,
+    modal,
+    navigateChannel,
+    openActivity,
+    openSaved,
+    paletteOpen,
+    sidebarOpen,
+    toggleDensity,
+    toggleTheme,
+  ])
+
+  const sendMessage = useCallback(
+    async (content: string, files: File[], parentId?: string): Promise<boolean> => {
+      const currentBoot = bootRef.current
+      const currentMe = meRef.current
+      const channelId = activeChannelRef.current
+      if (!currentBoot || !currentMe || !channelId) return false
+      const channel = [...currentBoot.channels, ...currentBoot.dms].find(
+        (item) => item.id === channelId,
+      )
+      if (!channel) return false
+
+      const uploaded: Attachment[] = []
+      try {
+        for (const file of files) {
+          uploaded.push(await api.uploadFile(currentBoot.workspace.id, file))
+        }
+      } catch (error) {
+        toast(error instanceof ApiError ? error.message : 'No se pudo subir el archivo.', 'error')
+        return false
+      }
+
+      const clientMsgId = makeClientId()
+      const optimistic: Message = {
+        id: `temp-${clientMsgId}`,
+        channelId,
+        workspaceId: currentBoot.workspace.id,
+        author: summaryOf(currentMe),
+        content,
+        createdAt: new Date().toISOString(),
+        editedAt: null,
+        deletedAt: null,
+        parentId: parentId ?? null,
+        clientMsgId,
+        seq: Number.MAX_SAFE_INTEGER - 1,
+        attachments: uploaded,
+        reactions: [],
+        replyCount: 0,
+        lastReplyAt: null,
+        pinned: false,
+        saved: false,
+        status: 'sending',
+      }
+
+      const openThread = threadRef.current
+      if (parentId && openThread && openThread.parent.id === parentId) {
+        const replies = upsertMessage(openThread.replies, optimistic)
+        commitThread({
+          ...openThread,
+          replies,
+          parent: {
+            ...openThread.parent,
+            replyCount: replies.length,
+            lastReplyAt: optimistic.createdAt,
+          },
+        })
+      } else if (!parentId) {
+        setChannelCache((previous) => {
+          const entry = previous[channelId] ?? { ...EMPTY_CACHE_ENTRY, loaded: true }
+          return {
+            ...previous,
+            [channelId]: { ...entry, messages: upsertMessage(entry.messages, optimistic) },
+          }
+        })
+      }
+
+      try {
+        const echoStartedAt = performance.now()
+        const saved = await api.sendMessage(channelId, {
+          content: content || undefined,
+          clientMsgId,
+          parentId,
+          fileIds: uploaded.map((file) => file.id),
+        })
+        recordPerf('send-ack', performance.now() - echoStartedAt)
+        const normalized = normalizeIncomingMessage(saved, currentMe.id)
+
+        if (parentId) {
+          const latestThread = threadRef.current
+          if (latestThread && latestThread.parent.id === parentId) {
+            const replies = upsertMessage(latestThread.replies, normalized)
+            const updatedParent = {
+              ...latestThread.parent,
+              replyCount: replies.length,
+              lastReplyAt:
+                replies[replies.length - 1]?.createdAt ?? latestThread.parent.lastReplyAt,
+            }
+            commitThread({ ...latestThread, parent: updatedParent, replies, loading: false })
+            setChannelCache((previous) => {
+              const entry = previous[channelId]
+              if (!entry) return previous
+              return {
+                ...previous,
+                [channelId]: {
+                  ...entry,
+                  messages: entry.messages.map((message) =>
+                    message.id === updatedParent.id
+                      ? {
+                          ...message,
+                          replyCount: updatedParent.replyCount,
+                          lastReplyAt: updatedParent.lastReplyAt,
+                        }
+                      : message,
+                  ),
+                },
+              }
+            })
+          }
+        } else {
+          setChannelCache((previous) => {
+            const entry = previous[channelId]
+            if (!entry) return previous
+            return {
+              ...previous,
+              [channelId]: { ...entry, messages: upsertMessage(entry.messages, normalized) },
+            }
+          })
+        }
+
+        const preview =
+          normalized.content.replace(/\s+/g, ' ').trim().slice(0, 120) || 'Archivo adjunto'
+        const patch = (item: ChannelSummary): ChannelSummary =>
+          item.id === channelId
+            ? {
+                ...item,
+                lastSeq: Math.max(item.lastSeq, normalized.seq),
+                lastReadSeq: Math.max(item.lastReadSeq, normalized.seq),
+                unreadCount: 0,
+                lastMessagePreview: preview,
+                lastMessageAt: normalized.createdAt,
+                lastMessageAuthorId: normalized.author.id,
+              }
+            : item
+        setBoot((previous) =>
+          previous
+            ? {
+                ...previous,
+                channels: previous.channels.map(patch),
+                dms: previous.dms.map(patch),
+              }
+            : previous,
+        )
+        return true
+      } catch (error) {
+        if (parentId) {
+          const latestThread = threadRef.current
+          if (latestThread) {
+            const replies = latestThread.replies.filter(
+              (reply) => !matchesMessage(reply, optimistic.id, clientMsgId),
+            )
+            commitThread({
+              ...latestThread,
+              replies,
+              parent: {
+                ...latestThread.parent,
+                replyCount: replies.length,
+                lastReplyAt: replies[replies.length - 1]?.createdAt ?? null,
+              },
+            })
+          }
+        } else {
+          setChannelCache((previous) => {
+            const entry = previous[channelId]
+            if (!entry) return previous
+            return {
+              ...previous,
+              [channelId]: {
+                ...entry,
+                messages: entry.messages.filter(
+                  (message) => !matchesMessage(message, optimistic.id, clientMsgId),
+                ),
+              },
+            }
+          })
+        }
+        toast(error instanceof ApiError ? error.message : 'No se pudo enviar el mensaje.', 'error')
+        return false
+      }
+    },
+    [commitThread, toast],
+  )
+
+  const loadOlder = useCallback(async () => {
+    const channelId = activeChannelRef.current
+    if (!channelId) return
+    const entry = channelCacheRef.current[channelId]
+    if (!entry || entry.loadingOlder || !entry.hasMore) return
+    const oldestSeq = entry.messages[0]?.seq
+    if (!oldestSeq) return
+    setChannelCache((previous) => ({
+      ...previous,
+      [channelId]: { ...(previous[channelId] ?? EMPTY_CACHE_ENTRY), loadingOlder: true },
+    }))
+    try {
+      const result = await api.messages(channelId, { beforeSeq: oldestSeq })
+      setChannelCache((previous) => {
+        const current = previous[channelId]
+        if (!current) return previous
+        const existingIds = new Set(current.messages.map((message) => message.id))
+        const merged = [
+          ...result.messages.filter((message) => !existingIds.has(message.id)),
+          ...current.messages,
+        ]
+        return {
+          ...previous,
+          [channelId]: {
+            ...current,
+            messages: merged,
+            hasMore: result.hasMore,
+            loadingOlder: false,
+            loaded: true,
+          },
+        }
+      })
+    } catch (error) {
+      setChannelCache((previous) => {
+        const current = previous[channelId]
+        if (!current) return previous
+        return { ...previous, [channelId]: { ...current, loadingOlder: false } }
+      })
+      toast(
+        error instanceof ApiError
+          ? error.message
+          : 'No se pudieron cargar los mensajes anteriores.',
+        'error',
+      )
+    }
+  }, [toast])
+
+  const editMessage = useCallback(
+    async (messageId: string, content: string): Promise<boolean> => {
+      try {
+        const saved = await api.editMessage(messageId, content)
+        applyUpdatedMessage(saved)
+        return true
+      } catch (error) {
+        toast(error instanceof ApiError ? error.message : 'No se pudo editar el mensaje.', 'error')
+        return false
+      }
+    },
+    [applyUpdatedMessage, toast],
+  )
+
+  const toggleReaction = useCallback(
+    async (messageId: string, emoji: string) => {
+      const channelId = activeChannelRef.current
+      if (!channelId) return
+      try {
+        const result = await api.toggleReaction(messageId, emoji)
+        // El hilo se actualiza por id; el canal solo cambia si es un mensaje raíz.
+        applyReactionsLocal(messageId, channelId, null, result.reactions)
+      } catch (error) {
+        toast(
+          error instanceof ApiError ? error.message : 'No se pudo guardar la reacción.',
+          'error',
+        )
+      }
+    },
+    [applyReactionsLocal, toast],
+  )
+
+  const togglePin = useCallback(
+    async (message: Message) => {
+      try {
+        const result = await api.pinMessage(message.id, !message.pinned)
+        applyPinnedLocal(message.id, message.channelId, result.pinned, result.pinnedCount)
+        toast(
+          result.pinned ? 'Mensaje fijado en el canal.' : 'Mensaje quitado de fijados.',
+          'success',
+        )
+      } catch (error) {
+        toast(error instanceof ApiError ? error.message : 'No se pudo cambiar el fijado.', 'error')
+      }
+    },
+    [applyPinnedLocal, toast],
+  )
+
+  const toggleSave = useCallback(
+    async (message: Message) => {
+      try {
+        const result = await api.saveMessage(message.id, !message.saved)
+        applySavedLocal(message.id, result.saved)
+        toast(
+          result.saved ? 'Mensaje guardado en tu lista.' : 'Mensaje quitado de guardados.',
+          'success',
+        )
+      } catch (error) {
+        toast(
+          error instanceof ApiError ? error.message : 'No se pudo cambiar el guardado.',
+          'error',
+        )
+      }
+    },
+    [applySavedLocal, toast],
+  )
+
+  const requestDelete = useCallback(
+    (message: Message) => {
+      setConfirm({
+        title: 'Eliminar mensaje',
+        body:
+          message.replyCount > 0
+            ? 'Las respuestas del hilo se conservarán, pero el mensaje original dejará de verse.'
+            : 'Esta acción no se puede deshacer. El mensaje desaparecerá para todo el mundo.',
+        confirmLabel: 'Eliminar',
+        danger: true,
+        onConfirm: async () => {
+          try {
+            await api.deleteMessage(message.id)
+            applyDeletedLocal(message.id, message.channelId, message.parentId)
+            toast('Mensaje eliminado.', 'info')
+          } catch (error) {
+            toast(
+              error instanceof ApiError ? error.message : 'No se pudo eliminar el mensaje.',
+              'error',
+            )
+            throw error
+          }
+        },
+      })
+    },
+    [applyDeletedLocal, toast],
+  )
+
+  const handleOpenDm = useCallback(
+    async (userId: string) => {
+      const workspaceId = activeWorkspaceRef.current
+      if (!workspaceId) return
+      try {
+        const { channelId } = await api.openDm(workspaceId, userId)
+        const data = await api.bootstrap(workspaceId)
+        if (activeWorkspaceRef.current !== workspaceId) return
+        bootRef.current = data
+        setBoot(data)
+        await activateChannel(channelId, data)
+      } catch (error) {
+        toast(
+          error instanceof ApiError ? error.message : 'No se pudo abrir el mensaje directo.',
+          'error',
+        )
+      }
+    },
+    [activateChannel, toast],
+  )
+
+  const jumpToMessage = useCallback(
+    async (channelId: string, messageId: string, parentId: string | null, seq: number) => {
+      const targetId = parentId ?? messageId
+      try {
+        await activateChannel(channelId, bootRef.current, { closePanels: true })
+        const around = await api.messages(channelId, { limit: 60, aroundSeq: seq })
+        setChannelCache((previous) => ({
+          ...previous,
+          [channelId]: {
+            messages: around.messages,
+            hasMore: around.hasMore,
+            loaded: true,
+            loading: false,
+            loadingOlder: false,
+          },
+        }))
+        setHighlightMessageId(targetId)
+        if (parentId) {
+          await openThread(parentId, { preserveHighlight: true })
+        } else {
+          panelRef.current = null
+          setPanel(null)
+        }
+        window.setTimeout(() => {
+          document
+            .getElementById(`message-${targetId}`)
+            ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        }, 120)
+      } catch (error) {
+        toast(error instanceof ApiError ? error.message : 'No se pudo abrir el mensaje.', 'error')
+      }
+    },
+    [activateChannel, openThread, toast],
+  )
+
+  const jumpToResult = useCallback(
+    (result: SearchResult) =>
+      jumpToMessage(
+        result.channel.id,
+        result.message.id,
+        result.message.parentId,
+        result.message.seq,
+      ),
+    [jumpToMessage],
+  )
+
+  const openActivityItem = useCallback(
+    (item: ActivityItem) => {
+      void jumpToMessage(
+        item.channel.id,
+        item.message.id,
+        item.message.parentId ?? item.parent?.id ?? null,
+        item.message.seq,
+      )
+    },
+    [jumpToMessage],
+  )
+
+  const openSavedItem = useCallback(
+    (item: SavedMessage) => {
+      void jumpToMessage(item.channel.id, item.message.id, item.message.parentId, item.message.seq)
+    },
+    [jumpToMessage],
+  )
+
+  const handleChannelCreated = useCallback(
+    async (channel: ChannelSummary) => {
+      setModal(null)
+      const workspaceId = activeWorkspaceRef.current
+      if (!workspaceId) return
+      const data = await api.bootstrap(workspaceId)
+      if (activeWorkspaceRef.current !== workspaceId) return
+      bootRef.current = data
+      setBoot(data)
+      await activateChannel(channel.id, data)
+      toast(`Canal #${channel.name} creado.`, 'success')
+    },
+    [activateChannel, toast],
+  )
+
+  const handleWorkspaceCreated = useCallback(
+    async (workspaceId: string) => {
+      setModal(null)
+      const data = await refreshMe()
+      if (!data) return
+      await openWorkspace(workspaceId)
+      toast('Nuevo espacio creado.', 'success')
+    },
+    [openWorkspace, refreshMe, toast],
+  )
+
+  const handleJoinedPublicChannel = useCallback(
+    async (channel: ChannelSummary) => {
+      const workspaceId = activeWorkspaceRef.current
+      if (!workspaceId) return
+      setModal(null)
+      const data = await api.bootstrap(workspaceId)
+      if (activeWorkspaceRef.current !== workspaceId) return
+      bootRef.current = data
+      setBoot(data)
+      await activateChannel(channel.id, data)
+    },
+    [activateChannel],
+  )
+
+  const handleAddedMembers = useCallback(async () => {
+    const workspaceId = activeWorkspaceRef.current
+    if (workspaceId) await refreshWorkspace(workspaceId)
+  }, [refreshWorkspace])
+
+  const acceptInvite = useCallback(async () => {
+    if (!inviteCode || inviteJoining) return
+    setInviteJoining(true)
+    try {
+      const result = await api.acceptInvite(inviteCode)
+      const data = await refreshMe()
+      if (!data) return
+      clearInviteState()
+      await openWorkspace(result.workspaceId)
+      toast('Ya estás dentro del espacio. ¡A conversar!', 'success')
+    } catch (error) {
+      toast(
+        error instanceof ApiError ? error.message : 'No se pudo aceptar la invitación.',
+        'error',
+      )
+    } finally {
+      setInviteJoining(false)
+    }
+  }, [clearInviteState, inviteCode, inviteJoining, openWorkspace, refreshMe, toast])
+
+  const openExistingInvitedWorkspace = useCallback(async () => {
+    if (!inviteInfo) return
+    const workspaceId = inviteInfo.workspaceId
+    clearInviteState()
+    await refreshMe()
+    await openWorkspace(workspaceId)
+  }, [clearInviteState, inviteInfo, openWorkspace, refreshMe])
+
+  const runConfirm = useCallback(async () => {
+    if (!confirm || confirmBusy) return
+    setConfirmBusy(true)
+    try {
+      await confirm.onConfirm()
+      setConfirm(null)
+    } catch {
+      // El diálogo sigue abierto para reintentar.
+    } finally {
+      setConfirmBusy(false)
+    }
+  }, [confirm, confirmBusy])
+
+  const activeChannel = useMemo(() => {
+    if (!boot || !activeChannelId) return null
+    return [...boot.channels, ...boot.dms].find((channel) => channel.id === activeChannelId) ?? null
+  }, [boot, activeChannelId])
+
+  const activeCache = activeChannelId
+    ? (channelCache[activeChannelId] ?? EMPTY_CACHE_ENTRY)
+    : EMPTY_CACHE_ENTRY
+
+  const typingUsers = useMemo<UserSummary[]>(() => {
+    if (!boot || !activeChannelId) return []
+    const entries = typingMap[activeChannelId] ?? {}
+    return Object.keys(entries)
+      .map((userId) => boot.members.find((member) => member.id === userId))
+      .filter((member): member is NonNullable<typeof member> => Boolean(member))
+  }, [boot, activeChannelId, typingMap])
+
+  const liveUnreadByWorkspace = useMemo(() => {
+    const map: Record<string, number> = {}
+    for (const workspace of myWorkspaces) map[workspace.id] = workspace.unreadCount
+    if (boot && activeWorkspaceId) {
+      map[activeWorkspaceId] = [...boot.channels, ...boot.dms].reduce(
+        (total, channel) => total + channel.unreadCount,
+        0,
+      )
+    }
+    return map
+  }, [myWorkspaces, boot, activeWorkspaceId])
+
+  const totalUnread = boot
+    ? [...boot.channels, ...boot.dms].reduce((total, channel) => total + channel.unreadCount, 0)
+    : 0
+
+  useEffect(() => {
+    document.title = totalUnread > 0 ? `(${totalUnread}) Nexo` : 'Nexo'
+  }, [totalUnread])
+
+  useEffect(() => {
+    if (!boot || initialLoadRecordedRef.current) return
+    initialLoadRecordedRef.current = true
+    recordPerf('initial-load', performance.now())
+  }, [boot])
+
+  const handlers = useMemo(
+    () => ({
+      onOpenChannel: (channelId: string) => {
+        void activateChannel(channelId, bootRef.current)
+      },
+      onOpenDm: (userId: string) => {
+        void handleOpenDm(userId)
+      },
+      onCreateChannel: () => setModal({ type: 'create-channel' }),
+      onInvite: () => setModal({ type: 'invite' }),
+      onExplore: () => setModal({ type: 'explore' }),
+      onProfile: () => setModal({ type: 'profile' }),
+      onToggleTheme: toggleTheme,
+      onToggleDensity: toggleDensity,
+      onSearchMessages: (query: string) => openSearchPanel({ query, channelId: null }),
+      onCreateWorkspace: () => setModal({ type: 'create-workspace' }),
+      onOpenMembers: openMembers,
+      onOpenActivity: openActivity,
+      onOpenSaved: openSaved,
+      onOpenShortcuts: () => setModal({ type: 'shortcuts' }),
+      onLogout: () => {
+        void logout()
+      },
+    }),
+    [
+      activateChannel,
+      handleOpenDm,
+      logout,
+      openActivity,
+      openMembers,
+      openSaved,
+      openSearchPanel,
+      toggleDensity,
+      toggleTheme,
+    ],
+  )
+
+  const paletteActions: PaletteActions = useMemo(
+    () => ({
+      onOpenChannel: (channelId) => {
+        void activateChannel(channelId, bootRef.current)
+      },
+      onOpenDm: (userId) => {
+        void handleOpenDm(userId)
+      },
+      onCreateChannel: () => setModal({ type: 'create-channel' }),
+      onInvite: () => setModal({ type: 'invite' }),
+      onExplore: () => setModal({ type: 'explore' }),
+      onProfile: () => setModal({ type: 'profile' }),
+      onToggleTheme: toggleTheme,
+      onToggleDensity: toggleDensity,
+      onSearchMessages: (query) => openSearchPanel({ query, channelId: null }),
+      onCreateWorkspace: () => setModal({ type: 'create-workspace' }),
+      onOpenMembers: openMembers,
+      onOpenActivity: openActivity,
+      onOpenSaved: openSaved,
+      onOpenPinned: openPinned,
+      onOpenShortcuts: () => setModal({ type: 'shortcuts' }),
+      onToggleNotifications: () => {
+        void toggleNotifications()
+      },
+      onLogout: () => {
+        void logout()
+      },
+    }),
+    [
+      activateChannel,
+      handleOpenDm,
+      logout,
+      openActivity,
+      openMembers,
+      openPinned,
+      openSaved,
+      openSearchPanel,
+      toggleDensity,
+      toggleNotifications,
+      toggleTheme,
+    ],
+  )
+
+  // Menú nativo y atajos del escritorio (solo dentro de Tauri).
+  useEffect(() => {
+    let dispose: (() => void) | undefined
+    let cancelled = false
+    void initDesktopBridge({
+      onOpenPalette: () => setPaletteOpen(true),
+      onOpenActivity: openActivity,
+      onOpenSaved: openSaved,
+      onOpenSearch: () => openSearchPanel({ query: '', channelId: activeChannelRef.current }),
+      onOpenShortcuts: () => setModal({ type: 'shortcuts' }),
+      onToggleTheme: toggleTheme,
+      onToggleDensity: toggleDensity,
+    }).then((cleanup) => {
+      if (cancelled) cleanup()
+      else dispose = cleanup
+    })
+    return () => {
+      cancelled = true
+      dispose?.()
+    }
+  }, [openActivity, openSaved, openSearchPanel, toggleDensity, toggleTheme])
+
+  const isInvitePath = inviteCode !== null
+  const alreadyInInvitedWorkspace = Boolean(
+    inviteInfo && myWorkspaces.some((workspace) => workspace.id === inviteInfo.workspaceId),
+  )
+
+  if (!sessionChecked) {
+    return (
+      <div className="boot-screen">
+        <Brand size={42} />
+        <span className="boot-loader">
+          <LoaderCircle size={20} className="spin" aria-hidden="true" />
+          Abriendo Nexo…
+        </span>
+      </div>
+    )
+  }
+
+  if (!me) {
+    return (
+      <AuthScreen
+        inviteCode={isInvitePath ? inviteCode : null}
+        inviteInfo={inviteInfo}
+        inviteError={inviteError}
+        onAuthed={handleAuthed}
+      />
+    )
+  }
+
+  return (
+    <div className="app-frame">
+      <WorkspaceRail
+        workspaces={myWorkspaces}
+        activeWorkspaceId={activeWorkspaceId}
+        unreadByWorkspace={liveUnreadByWorkspace}
+        onSelect={(workspaceId) => {
+          if (workspaceId !== activeWorkspaceId || !boot) void openWorkspace(workspaceId)
+        }}
+        onCreate={() => setModal({ type: 'create-workspace' })}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+
+      {boot ? (
+        <Sidebar
+          boot={boot}
+          me={me}
+          onlineIds={onlineIds}
+          activeChannelId={activeChannelId}
+          connection={connection}
+          mobileOpen={sidebarOpen}
+          onCloseMobile={() => setSidebarOpen(false)}
+          onOpenChannel={handlers.onOpenChannel}
+          onCreateChannel={handlers.onCreateChannel}
+          onExplore={handlers.onExplore}
+          onInvite={handlers.onInvite}
+          onOpenProfile={handlers.onProfile}
+          onLogout={handlers.onLogout}
+          onOpenDm={handlers.onOpenDm}
+          onOpenPalette={() => setPaletteOpen(true)}
+          onOpenActivity={handlers.onOpenActivity}
+          onOpenSaved={handlers.onOpenSaved}
+          onOpenShortcuts={handlers.onOpenShortcuts}
+          activityCounts={activityCounts}
+          density={density}
+          onToggleDensity={toggleDensity}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          favoriteIds={favoriteIds}
+          onToggleFavorite={toggleFavorite}
+          notificationsEnabled={notifyEnabled}
+          onToggleNotifications={() => {
+            void toggleNotifications()
+          }}
+        />
+      ) : (
+        <aside className="sidebar sidebar-ghost" aria-hidden="true">
+          <div className="sidebar-skeleton">
+            <span className="skeleton skeleton-line skeleton-line-medium skeleton-title" />
+            <span className="skeleton skeleton-search" />
+            <span className="skeleton skeleton-line skeleton-line-short skeleton-section-label" />
+            {[0, 1, 2, 3, 4].map((item) => (
+              <span className="skeleton skeleton-nav-row" key={item} />
+            ))}
+            <span className="skeleton skeleton-line skeleton-line-short skeleton-section-label" />
+            {[0, 1, 2].map((item) => (
+              <span className="skeleton skeleton-nav-row" key={`second-${item}`} />
+            ))}
+          </div>
+        </aside>
+      )}
+
+      <div className={`workspace-area ${panel ? 'has-panel' : ''}`}>
+        {bootLoading || !boot ? (
+          <ChatSkeleton />
+        ) : (
+          <>
+            <ChatView
+              channel={activeChannel}
+              me={me}
+              boot={boot}
+              messages={activeCache.messages}
+              hasMore={activeCache.hasMore}
+              loading={activeCache.loading && !activeCache.loaded}
+              loadingOlder={activeCache.loadingOlder}
+              onlineIds={onlineIds}
+              typingUsers={typingUsers}
+              highlightMessageId={highlightMessageId}
+              unreadMarkerSeq={
+                unreadMarker && unreadMarker.channelId === activeChannelId ? unreadMarker.seq : null
+              }
+              isFavorite={activeChannelId ? favoriteIds.has(activeChannelId) : false}
+              onToggleFavorite={() => {
+                if (activeChannelId) toggleFavorite(activeChannelId)
+              }}
+              onOpenSidebar={() => setSidebarOpen(true)}
+              onOpenMembers={openMembers}
+              onOpenPinned={openPinned}
+              onSearchInChannel={() => openSearchPanel({ query: '', channelId: activeChannelId })}
+              onSend={(content, files) => sendMessage(content, files)}
+              onLoadOlder={() => {
+                void loadOlder()
+              }}
+              onReact={(messageId, emoji) => {
+                void toggleReaction(messageId, emoji)
+              }}
+              onOpenThread={(messageId) => {
+                void openThread(messageId)
+              }}
+              onEdit={editMessage}
+              onDelete={requestDelete}
+              onPin={(message) => {
+                void togglePin(message)
+              }}
+              onSave={(message) => {
+                void toggleSave(message)
+              }}
+              onToast={toast}
+              onTyping={sendTyping}
+              onStopTyping={stopTyping}
+            />
+
+            {panel?.type === 'thread' && (
+              <ThreadPanel
+                thread={thread}
+                channel={activeChannel}
+                me={me}
+                boot={boot}
+                highlightMessageId={highlightMessageId}
+                onClose={closePanel}
+                onSend={(content, files) =>
+                  thread ? sendMessage(content, files, thread.parent.id) : Promise.resolve(false)
+                }
+                onTyping={sendTyping}
+                onStopTyping={stopTyping}
+                onReact={(messageId, emoji) => {
+                  void toggleReaction(messageId, emoji)
+                }}
+                onEdit={editMessage}
+                onDelete={requestDelete}
+                onPin={(message) => {
+                  void togglePin(message)
+                }}
+                onSave={(message) => {
+                  void toggleSave(message)
+                }}
+                onToast={toast}
+              />
+            )}
+
+            {panel?.type === 'members' && (
+              <MembersPanel
+                boot={boot}
+                me={me}
+                onlineIds={onlineIds}
+                channel={activeChannel}
+                onClose={closePanel}
+                onAddMembers={() => setModal({ type: 'add-members' })}
+                onOpenDm={handlers.onOpenDm}
+              />
+            )}
+
+            {panel?.type === 'search' && (
+              <SearchPanel
+                boot={boot}
+                channel={activeChannel}
+                seed={searchSeed}
+                onClose={closePanel}
+                onOpenResult={(result) => {
+                  void jumpToResult(result)
+                }}
+              />
+            )}
+
+            {panel?.type === 'activity' && (
+              <Suspense fallback={<PanelFallback label="Abriendo actividad" />}>
+                <ActivityPanel
+                  boot={boot}
+                  refreshKey={activityVersion}
+                  onClose={closePanel}
+                  onOpenItem={openActivityItem}
+                />
+              </Suspense>
+            )}
+
+            {panel?.type === 'saved' && (
+              <Suspense fallback={<PanelFallback label="Abriendo guardados" />}>
+                <SavedPanel
+                  boot={boot}
+                  onClose={closePanel}
+                  onOpenItem={openSavedItem}
+                  onToast={toast}
+                />
+              </Suspense>
+            )}
+
+            {panel?.type === 'pinned' && activeChannel && (
+              <Suspense fallback={<PanelFallback label="Abriendo fijados" />}>
+                <PinnedPanel
+                  channel={activeChannel}
+                  me={me}
+                  onClose={closePanel}
+                  onOpenMessage={(message) => {
+                    void jumpToMessage(activeChannel.id, message.id, message.parentId, message.seq)
+                  }}
+                  onToast={toast}
+                />
+              </Suspense>
+            )}
+          </>
+        )}
+      </div>
+
+      {modal?.type === 'create-channel' && boot && (
+        <CreateChannelModal
+          workspaceId={boot.workspace.id}
+          onClose={() => setModal(null)}
+          onCreated={handleChannelCreated}
+        />
+      )}
+      {modal?.type === 'create-workspace' && (
+        <CreateWorkspaceModal onClose={() => setModal(null)} onCreated={handleWorkspaceCreated} />
+      )}
+      {modal?.type === 'invite' && boot && (
+        <InviteModal workspace={boot.workspace} onClose={() => setModal(null)} onToast={toast} />
+      )}
+      {modal?.type === 'profile' && (
+        <ProfileModal
+          me={me}
+          onClose={() => setModal(null)}
+          onSaved={(user, workspaces) => {
+            setMe(user)
+            setMyWorkspaces(workspaces)
+            void refreshWorkspace(activeWorkspaceRef.current ?? undefined)
+          }}
+          onToast={toast}
+        />
+      )}
+      {modal?.type === 'explore' && boot && (
+        <ExploreModal
+          discover={boot.discover}
+          onClose={() => setModal(null)}
+          onJoined={handleJoinedPublicChannel}
+          onToast={toast}
+        />
+      )}
+      {modal?.type === 'shortcuts' && <ShortcutsModal onClose={() => setModal(null)} />}
+      {modal?.type === 'add-members' && boot && activeChannel && activeChannel.kind !== 'dm' && (
+        <AddMembersModal
+          channel={activeChannel}
+          members={boot.members}
+          onClose={() => setModal(null)}
+          onAdded={handleAddedMembers}
+          onToast={toast}
+        />
+      )}
+
+      {confirm && (
+        <ConfirmDialog
+          title={confirm.title}
+          body={confirm.body}
+          confirmLabel={confirm.confirmLabel}
+          danger={confirm.danger}
+          busy={confirmBusy}
+          onCancel={() => {
+            if (!confirmBusy) setConfirm(null)
+          }}
+          onConfirm={() => {
+            void runConfirm()
+          }}
+        />
+      )}
+
+      {paletteOpen && boot && (
+        <CommandPalette
+          boot={boot}
+          me={me}
+          theme={theme}
+          density={density}
+          notificationsEnabled={notifyEnabled}
+          actions={paletteActions}
+          onClose={() => setPaletteOpen(false)}
+        />
+      )}
+
+      {me && inviteInfo && isInvitePath && (
+        <JoinInviteModal
+          info={inviteInfo}
+          alreadyMember={alreadyInInvitedWorkspace}
+          busy={inviteJoining}
+          onClose={clearInviteState}
+          onAccept={() => {
+            void acceptInvite()
+          }}
+          onOpenExisting={() => {
+            void openExistingInvitedWorkspace()
+          }}
+        />
+      )}
+
+      <Toasts toasts={toasts} onDismiss={dismissToast} />
+    </div>
+  )
+}

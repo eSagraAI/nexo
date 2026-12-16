@@ -1,0 +1,155 @@
+import type { ServerRealtimeEvent } from '@nexo/shared'
+import type { FastifyInstance } from 'fastify'
+import { WebSocket } from 'ws'
+import { all, type Db } from './db.js'
+import { getUserBySessionToken, parseCookieHeader, SESSION_COOKIE } from './security.js'
+import { getChannelMemberIds, getWorkspaceMemberIds, isChannelMember } from './store.js'
+
+export class RealtimeHub {
+  private readonly sockets = new Map<string, Set<WebSocket>>()
+
+  constructor(private readonly db: Db) {}
+
+  isOnline(userId: string): boolean {
+    return (this.sockets.get(userId)?.size ?? 0) > 0
+  }
+
+  onlineUserIds(): string[] {
+    return [...this.sockets.entries()].filter(([, set]) => set.size > 0).map(([userId]) => userId)
+  }
+
+  add(userId: string, socket: WebSocket): void {
+    const wasOnline = this.isOnline(userId)
+    let set = this.sockets.get(userId)
+    if (!set) {
+      set = new Set()
+      this.sockets.set(userId, set)
+    }
+    set.add(socket)
+    if (!wasOnline) this.broadcastPresence(userId, true)
+  }
+
+  remove(userId: string, socket: WebSocket): void {
+    const set = this.sockets.get(userId)
+    if (!set || !set.delete(socket)) return
+    if (set.size === 0) {
+      this.sockets.delete(userId)
+      this.broadcastPresence(userId, false)
+    }
+  }
+
+  emitToUsers(userIds: string[], event: ServerRealtimeEvent): void {
+    const serialized = JSON.stringify(event)
+    const seen = new Set<WebSocket>()
+    for (const userId of userIds) {
+      const set = this.sockets.get(userId)
+      if (!set) continue
+      for (const socket of set) {
+        if (seen.has(socket)) continue
+        seen.add(socket)
+        this.sendSerialized(socket, serialized)
+      }
+    }
+  }
+
+  emitToChannel(
+    channelId: string,
+    event: ServerRealtimeEvent,
+    options: { exceptUserId?: string } = {},
+  ): void {
+    const userIds = getChannelMemberIds(this.db, channelId).filter(
+      (userId) => userId !== options.exceptUserId,
+    )
+    this.emitToUsers(userIds, event)
+  }
+
+  emitToWorkspace(
+    workspaceId: string,
+    event: ServerRealtimeEvent,
+    options: { exceptUserId?: string } = {},
+  ): void {
+    const userIds = getWorkspaceMemberIds(this.db, workspaceId).filter(
+      (userId) => userId !== options.exceptUserId,
+    )
+    this.emitToUsers(userIds, event)
+  }
+
+  closeAll(): void {
+    for (const set of this.sockets.values()) {
+      for (const socket of set) {
+        try {
+          socket.close(1001, 'Servidor cerrado')
+        } catch {
+          // El socket ya estaba cerrado.
+        }
+      }
+    }
+    this.sockets.clear()
+  }
+
+  private sendSerialized(socket: WebSocket, serialized: string): void {
+    if (socket.readyState !== WebSocket.OPEN) return
+    try {
+      socket.send(serialized)
+    } catch {
+      // Un socket roto se limpia en el evento close.
+    }
+  }
+
+  private broadcastPresence(userId: string, online: boolean): void {
+    const rows = all<{ user_id: string }>(
+      this.db,
+      `SELECT DISTINCT target.user_id AS user_id
+       FROM workspace_members mine
+       JOIN workspace_members target ON target.workspace_id = mine.workspace_id
+       WHERE mine.user_id = ? AND target.user_id != ?`,
+      userId,
+      userId,
+    )
+    this.emitToUsers(
+      rows.map((row) => row.user_id),
+      { type: 'presence.changed', userId, online },
+    )
+  }
+}
+
+export function registerRealtimeRoute(app: FastifyInstance, db: Db, hub: RealtimeHub): void {
+  app.get('/ws', { websocket: true }, (socket, request) => {
+    const cookies = parseCookieHeader(request.headers.cookie)
+    const user = getUserBySessionToken(db, cookies[SESSION_COOKIE])
+    if (!user) {
+      socket.close(4401, 'No autorizado')
+      return
+    }
+
+    hub.add(user.id, socket)
+    socket.send(JSON.stringify({ type: 'hello', onlineUserIds: hub.onlineUserIds() }))
+
+    socket.on('message', (raw) => {
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(raw.toString())
+      } catch {
+        return
+      }
+      if (!parsed || typeof parsed !== 'object') return
+      const message = parsed as { type?: unknown; channelId?: unknown }
+      if (message.type !== 'typing' && message.type !== 'typing.stop') return
+      if (typeof message.channelId !== 'string') return
+      if (!isChannelMember(db, message.channelId, user.id)) return
+      hub.emitToChannel(
+        message.channelId,
+        {
+          type: message.type === 'typing' ? 'typing.started' : 'typing.stopped',
+          channelId: message.channelId,
+          userId: user.id,
+        },
+        { exceptUserId: user.id },
+      )
+    })
+
+    const cleanup = () => hub.remove(user.id, socket)
+    socket.on('close', cleanup)
+    socket.on('error', cleanup)
+  })
+}

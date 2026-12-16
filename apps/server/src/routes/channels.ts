@@ -1,0 +1,196 @@
+import { randomUUID } from 'node:crypto'
+import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
+import { get, run, tx } from '../db.js'
+import { HttpError } from '../errors.js'
+import { type AppDeps, param, parseBody, requireUser } from '../http.js'
+import {
+  type ChannelRow,
+  getChannelById,
+  getChannelMemberIds,
+  getChannelSummary,
+  getMembership,
+  requireChannelMember,
+  requireWorkspaceMember,
+} from '../store.js'
+import { createDirectChannelRecords, normalizeChannelName } from '../workspace-service.js'
+
+const createChannelSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Escribe un nombre para el canal.')
+    .max(60, 'El nombre es demasiado largo.'),
+  description: z.string().trim().max(160, 'La descripción es demasiado larga.').optional(),
+  kind: z.enum(['public', 'private']).optional(),
+})
+
+const addMemberSchema = z.object({
+  userId: z.string().trim().min(1, 'Elige a una persona.'),
+})
+
+const createDmSchema = z.object({
+  userId: z.string().trim().min(1, 'Elige a una persona.'),
+})
+
+export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void {
+  const { db, hub } = deps
+
+  app.post('/api/workspaces/:id/channels', async (request, reply) => {
+    const user = requireUser(request, db)
+    const workspaceId = param(request, 'id')
+    requireWorkspaceMember(db, workspaceId, user.id)
+    const input = parseBody(createChannelSchema, request.body)
+    const name = normalizeChannelName(input.name)
+    if (name.length < 2) {
+      throw new HttpError(400, 'Usa al menos 2 letras o números en el nombre del canal.')
+    }
+    const duplicate = get<{ id: string }>(
+      db,
+      `SELECT id FROM channels WHERE workspace_id = ? AND kind != 'dm' AND lower(name) = ?`,
+      workspaceId,
+      name,
+    )
+    if (duplicate) throw new HttpError(409, 'Ya existe un canal con ese nombre en este espacio.')
+
+    const kind = input.kind ?? 'public'
+    const channelId = randomUUID()
+    const now = new Date().toISOString()
+    tx(db, () => {
+      run(
+        db,
+        `INSERT INTO channels (id, workspace_id, name, description, kind, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        channelId,
+        workspaceId,
+        name,
+        input.description ?? '',
+        kind,
+        user.id,
+        now,
+      )
+      run(
+        db,
+        `INSERT INTO channel_members (channel_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)`,
+        channelId,
+        user.id,
+        now,
+      )
+    })
+    hub.emitToWorkspace(workspaceId, { type: 'workspace.refresh' })
+    reply.code(201)
+    return getChannelSummary(db, channelId, user.id)
+  })
+
+  app.post('/api/channels/:id/join', async (request) => {
+    const user = requireUser(request, db)
+    const channelId = param(request, 'id')
+    const channel = getChannelById(db, channelId)
+    if (!channel) throw new HttpError(404, 'Canal no encontrado.')
+    if (channel.kind !== 'public') {
+      throw new HttpError(403, 'Solo puedes unirte por tu cuenta a canales públicos.')
+    }
+    requireWorkspaceMember(db, channel.workspace_id, user.id)
+    const existing = get<{ present: number }>(
+      db,
+      'SELECT 1 AS present FROM channel_members WHERE channel_id = ? AND user_id = ?',
+      channelId,
+      user.id,
+    )
+    if (!existing) {
+      run(
+        db,
+        `INSERT INTO channel_members (channel_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`,
+        channelId,
+        user.id,
+        new Date().toISOString(),
+      )
+      hub.emitToUsers([...new Set([user.id, ...getChannelMemberIds(db, channelId)])], {
+        type: 'workspace.refresh',
+      })
+    }
+    return getChannelSummary(db, channelId, user.id)
+  })
+
+  app.post('/api/channels/:id/members', async (request) => {
+    const user = requireUser(request, db)
+    const channelId = param(request, 'id')
+    const channel = requireChannelMember(db, channelId, user.id)
+    if (channel.kind === 'dm')
+      throw new HttpError(400, 'No puedes añadir personas a un mensaje directo.')
+    const input = parseBody(addMemberSchema, request.body)
+    const target = getMembership(db, channel.workspace_id, input.userId)
+    if (!target) throw new HttpError(404, 'Esa persona no está en este espacio.')
+    const existing = get<{ present: number }>(
+      db,
+      'SELECT 1 AS present FROM channel_members WHERE channel_id = ? AND user_id = ?',
+      channelId,
+      input.userId,
+    )
+    if (!existing) {
+      run(
+        db,
+        `INSERT INTO channel_members (channel_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`,
+        channelId,
+        input.userId,
+        new Date().toISOString(),
+      )
+      hub.emitToUsers([input.userId], { type: 'workspace.refresh' })
+      hub.emitToChannel(channelId, { type: 'workspace.refresh' }, { exceptUserId: input.userId })
+    }
+    return getChannelSummary(db, channelId, user.id)
+  })
+
+  app.delete('/api/channels/:id/members/:userId', async (request) => {
+    const user = requireUser(request, db)
+    const channelId = param(request, 'id')
+    const targetUserId = param(request, 'userId')
+    const channel = requireChannelMember(db, channelId, user.id)
+    if (channel.kind === 'dm')
+      throw new HttpError(400, 'No puedes quitar personas de un mensaje directo.')
+    if (targetUserId !== user.id) {
+      const myChannelRole =
+        get<{ role: string }>(
+          db,
+          'SELECT role FROM channel_members WHERE channel_id = ? AND user_id = ?',
+          channelId,
+          user.id,
+        )?.role ?? 'member'
+      const myWorkspaceRole = getMembership(db, channel.workspace_id, user.id)?.role ?? 'member'
+      const canRemove =
+        myChannelRole === 'owner' || myWorkspaceRole === 'owner' || myWorkspaceRole === 'admin'
+      if (!canRemove) throw new HttpError(403, 'No tienes permiso para quitar a esa persona.')
+    }
+    if (targetUserId === user.id && channel.kind === 'public' && channel.name === 'general') {
+      throw new HttpError(400, 'No puedes salir de #general.')
+    }
+    run(
+      db,
+      'DELETE FROM channel_members WHERE channel_id = ? AND user_id = ?',
+      channelId,
+      targetUserId,
+    )
+    hub.emitToUsers([targetUserId], { type: 'workspace.refresh' })
+    hub.emitToChannel(channelId, { type: 'workspace.refresh' })
+    return { ok: true }
+  })
+
+  app.post('/api/workspaces/:id/dms', async (request, reply) => {
+    const user = requireUser(request, db)
+    const workspaceId = param(request, 'id')
+    requireWorkspaceMember(db, workspaceId, user.id)
+    const input = parseBody(createDmSchema, request.body)
+    if (input.userId === user.id) {
+      throw new HttpError(400, 'No puedes abrir un mensaje directo contigo.')
+    }
+    requireWorkspaceMember(db, workspaceId, input.userId)
+    const dmKey = [user.id, input.userId].sort().join(':')
+    const existing = get<ChannelRow>(db, 'SELECT * FROM channels WHERE dm_key = ?', dmKey)
+    if (existing) return { channelId: existing.id }
+
+    const channel = tx(db, () => createDirectChannelRecords(db, workspaceId, user.id, input.userId))
+    hub.emitToUsers([user.id, input.userId], { type: 'workspace.refresh' })
+    reply.code(201)
+    return { channelId: channel.id }
+  })
+}

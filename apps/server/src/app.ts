@@ -1,0 +1,142 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import cookie from '@fastify/cookie'
+import multipart from '@fastify/multipart'
+import rateLimit from '@fastify/rate-limit'
+import fastifyStatic from '@fastify/static'
+import websocket from '@fastify/websocket'
+import { FILE_MAX_BYTES } from '@nexo/shared'
+import Fastify, { type FastifyInstance } from 'fastify'
+import { type AppConfig, loadConfig } from './config.js'
+import { openDatabase } from './db.js'
+import { HttpError } from './errors.js'
+import { RealtimeHub, registerRealtimeRoute } from './realtime.js'
+import { registerAuthRoutes } from './routes/auth.js'
+import { registerChannelRoutes } from './routes/channels.js'
+import { registerFileRoutes } from './routes/files.js'
+import { registerMessageRoutes } from './routes/messages.js'
+import { registerSearchRoutes } from './routes/search.js'
+import { registerWorkspaceRoutes } from './routes/workspaces.js'
+
+export interface BuildAppOptions {
+  config?: Partial<AppConfig>
+  logger?: boolean
+}
+
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self' ws: wss:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ')
+
+export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
+  const config = loadConfig(options.config)
+  fs.mkdirSync(config.uploadsDir, { recursive: true })
+  if (config.dbPath !== ':memory:') fs.mkdirSync(path.dirname(config.dbPath), { recursive: true })
+  const db = openDatabase(config.dbPath)
+
+  const app = Fastify({
+    logger: options.logger ?? (config.logger ? { level: config.logLevel } : false),
+    bodyLimit: 1024 * 1024,
+  })
+
+  await app.register(cookie)
+  await app.register(websocket, { options: { maxPayload: 64 * 1024 } })
+  await app.register(multipart, {
+    limits: { fileSize: FILE_MAX_BYTES, files: 1, fields: 10 },
+  })
+  await app.register(rateLimit, {
+    global: true,
+    max: 1200,
+    timeWindow: '1 minute',
+  })
+
+  const hub = new RealtimeHub(db)
+  const deps = { db, config, hub }
+
+  app.addHook('onSend', async (request, reply, payload) => {
+    reply.header('X-Content-Type-Options', 'nosniff')
+    reply.header('Referrer-Policy', 'same-origin')
+    reply.header('X-Frame-Options', 'DENY')
+    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    if (!request.url.startsWith('/api/files/')) {
+      reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY)
+    }
+    return payload
+  })
+
+  registerAuthRoutes(app, deps)
+  registerWorkspaceRoutes(app, deps)
+  registerChannelRoutes(app, deps)
+  registerMessageRoutes(app, deps)
+  registerFileRoutes(app, deps)
+  registerSearchRoutes(app, deps)
+  registerRealtimeRoute(app, db, hub)
+
+  const hasWebBuild = fs.existsSync(path.join(config.webDistDir, 'index.html'))
+  if (hasWebBuild) {
+    await app.register(fastifyStatic, {
+      root: config.webDistDir,
+      prefix: '/',
+      cacheControl: false,
+    })
+  }
+
+  app.setNotFoundHandler((request, reply) => {
+    if (
+      hasWebBuild &&
+      request.method === 'GET' &&
+      !request.url.startsWith('/api') &&
+      !request.url.startsWith('/ws')
+    ) {
+      return reply.type('text/html; charset=utf-8').sendFile('index.html')
+    }
+    return reply.code(404).send({ error: 'No encontrado.' })
+  })
+
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof HttpError) {
+      return reply.code(error.statusCode).send({ error: error.message, code: error.code })
+    }
+    const candidate = error as {
+      code?: string
+      statusCode?: number
+      message?: string
+      validation?: unknown
+    }
+    if (candidate.code === 'FST_REQ_FILE_TOO_LARGE' || candidate.code === 'FST_FILES_LIMIT') {
+      return reply.code(413).send({ error: 'El archivo supera el límite de 10 MB.' })
+    }
+    if (candidate.statusCode === 429) {
+      return reply.code(429).send({ error: 'Demasiadas peticiones. Espera un momento.' })
+    }
+    if (candidate.validation || candidate.statusCode === 400) {
+      return reply.code(400).send({ error: 'Revisa los datos enviados.' })
+    }
+    if (
+      typeof candidate.statusCode === 'number' &&
+      candidate.statusCode >= 400 &&
+      candidate.statusCode < 500
+    ) {
+      return reply
+        .code(candidate.statusCode)
+        .send({ error: candidate.message ?? 'Solicitud no válida.' })
+    }
+    request.log.error(error)
+    return reply.code(500).send({ error: 'Algo salió mal por nuestra parte. Inténtalo de nuevo.' })
+  })
+
+  app.addHook('onClose', async () => {
+    hub.closeAll()
+    db.close()
+  })
+
+  return app
+}

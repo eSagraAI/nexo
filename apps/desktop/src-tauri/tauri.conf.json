@@ -1,0 +1,46 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Nexo",
+  "version": "0.1.0",
+  "identifier": "app.nexo.desktop",
+  "build": {
+    "frontendDist": "../../web/dist",
+    "beforeBuildCommand": "pnpm --filter @nexo/web build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Nexo",
+        "width": 1240,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 600,
+        "center": true,
+        "resizable": true,
+        "visible": false,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "publisher": "Nexo",
+    "shortDescription": "Espacio de trabajo open source, local y ligero",
+    "longDescription": "Nexo reúne mensajería, canales, hilos, archivos y búsqueda en una app propia, local y open source.",
+    "category": "SocialNetworking",
+    "windows": {
+      "nsis": {
+        "languages": ["Spanish", "English"]
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    }
+  }
+}

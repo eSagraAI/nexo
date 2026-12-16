@@ -1,0 +1,106 @@
+# Matriz de paridad con Slack
+
+Esta matriz define qué significa «terminado» para Nexo. No es una copia de la interfaz de Slack: es una lista de capacidades con implementación propia.
+
+Estados: **Hecho** (funciona y está probado), **Parcial** (hay una base utilizable, faltan partes), **Pendiente** (no implementado).
+
+## Mensajería
+
+| Capacidad                        | Estado    | Notas                                                                                               |
+| -------------------------------- | --------- | --------------------------------------------------------------------------------------------------- |
+| Espacios de trabajo              | Hecho     | Crear, invitar, cambiar de espacio, aislamiento probado                                             |
+| Roles base                       | Parcial   | `owner`, `admin`, `member`; sin roles granulares                                                    |
+| Canales públicos                 | Hecho     | Crear, descubrir, unirse, salir                                                                     |
+| Canales privados                 | Hecho     | Crear y añadir miembros; no aparecen en descubrimiento                                              |
+| Mensajes directos 1:1            | Hecho     | Se crean desde una persona                                                                          |
+| Mensajes directos de grupo       | Pendiente | —                                                                                                   |
+| Hilos                            | Hecho     | Panel lateral, respuestas, contador                                                                 |
+| Menciones                        | Hecho     | Resaltado, no leídos y bandeja de menciones en Actividad                                            |
+| Reacciones                       | Hecho     | Emojis permitidos y alternar reacción                                                               |
+| Edición y borrado                | Hecho     | Autor edita; autor o moderador borra                                                                |
+| Archivos                         | Parcial   | Hasta 10 MB, imágenes en línea; sin vistas previas ni cuotas                                        |
+| Fijados y marcadores             | Hecho     | Fijados por canal, guardados por persona y favoritos en la barra lateral                            |
+| Enlaces permanentes              | Pendiente | —                                                                                                   |
+| Borradores                       | Pendiente | —                                                                                                   |
+| Envío programado y recordatorios | Pendiente | —                                                                                                   |
+| Emojis personalizados            | Pendiente | —                                                                                                   |
+| Comandos de barra                | Pendiente | —                                                                                                   |
+| Grupos de usuarios               | Pendiente | —                                                                                                   |
+| Bandeja de no leídos             | Hecho     | Bandeja de actividad: menciones, hilos y no leídos                                                  |
+| Notificaciones del sistema       | Parcial   | App de escritorio con notificación nativa y web con permiso; faltan sonido y preferencias por canal |
+| Presencia                        | Hecho     | En línea por WebSocket                                                                              |
+| Indicador de escritura           | Hecho     | Por canal                                                                                           |
+| Perfiles y estado                | Hecho     | Nombre, cargo, emoji y texto                                                                        |
+| Invitaciones                     | Hecho     | Enlace o código; registro con invitación                                                            |
+
+## Búsqueda y datos
+
+| Capacidad                   | Estado    | Notas                                                     |
+| --------------------------- | --------- | --------------------------------------------------------- |
+| Búsqueda de mensajes        | Parcial   | `LIKE` con filtros por canal y autor; sin índice dedicado |
+| Búsqueda con permisos       | Hecho     | Solo canales a los que perteneces                         |
+| Salto al mensaje            | Hecho     | Carga alrededor de la secuencia                           |
+| Exportación de espacio      | Pendiente | —                                                         |
+| Retención configurable      | Pendiente | —                                                         |
+| Auditoría                   | Pendiente | —                                                         |
+| Copias de seguridad guiadas | Pendiente | SQLite y `uploads/` se pueden copiar a mano               |
+
+## Colaboración
+
+| Capacidad             | Estado    | Notas                               |
+| --------------------- | --------- | ----------------------------------- |
+| Huddles de audio      | Pendiente | LiveKit + coturn en fase 4          |
+| Huddles de vídeo      | Pendiente | —                                   |
+| Compartir pantalla    | Pendiente | —                                   |
+| Clips                 | Pendiente | —                                   |
+| Canvas                | Pendiente | Yjs + TipTap en fase 5              |
+| Listas                | Pendiente | —                                   |
+| Workflows             | Pendiente | Cola persistente en fase 6          |
+| Aplicaciones y bots   | Pendiente | —                                   |
+| Agentes               | Pendiente | Identidad, permisos y MCP en fase 7 |
+| SDK TypeScript/Python | Pendiente | —                                   |
+| Servidor MCP          | Pendiente | —                                   |
+| Cliente MCP           | Pendiente | —                                   |
+
+## Empresa y escala
+
+| Capacidad                     | Estado    | Notas                                                                             |
+| ----------------------------- | --------- | --------------------------------------------------------------------------------- |
+| SSO SAML/OIDC                 | Pendiente | —                                                                                 |
+| SCIM                          | Pendiente | —                                                                                 |
+| Auditoría y retención         | Pendiente | —                                                                                 |
+| Federación entre espacios     | Pendiente | «Connect» propio en fase 8                                                        |
+| Importador de Slack           | Pendiente | Solo exportaciones oficiales                                                      |
+| Gateway separado              | Pendiente | Un proceso hoy                                                                    |
+| Postgres/Valkey/S3/OpenSearch | Pendiente | Camino documentado, no implementado                                               |
+| Alta disponibilidad           | Pendiente | —                                                                                 |
+| Aplicación de escritorio      | Parcial   | Tauri 2 para Windows funcionando; falta firma e instaladores de otras plataformas |
+| Aplicación móvil              | Pendiente | Expo en fase 9                                                                    |
+
+## Diseño y accesibilidad
+
+| Capacidad                | Estado    | Notas                                                                  |
+| ------------------------ | --------- | ---------------------------------------------------------------------- |
+| Tema claro/oscuro        | Hecho     | Variables CSS, preferencia guardada y seguimiento del tema del sistema |
+| Densidad compacta        | Hecho     | Ajuste persistente                                                     |
+| Paleta de comandos       | Hecho     | `Ctrl/Cmd + K`; ejecuta canales, bandeja, notificaciones, tema y más   |
+| Atajos                   | Hecho     | Canales, actividad, guardados, tema, densidad y ayuda (`?`)            |
+| Foco visible y etiquetas | Parcial   | Base accesible; falta auditoría WCAG 2.2 AA                            |
+| Movimiento reducido      | Hecho     | Regla global que anula animaciones, transiciones y scroll suave        |
+| Modo de alto contraste   | Pendiente | —                                                                      |
+| Traducciones             | Pendiente | Interfaz en español                                                    |
+
+## API y extensibilidad
+
+| Capacidad           | Estado    | Notas                           |
+| ------------------- | --------- | ------------------------------- |
+| API REST interna    | Hecho     | Usada por el cliente web        |
+| OpenAPI             | Pendiente | Contratos versionados en fase 7 |
+| Tokens de API       | Pendiente | —                               |
+| Webhooks            | Pendiente | —                               |
+| Eventos versionados | Parcial   | Eventos WebSocket internos      |
+| CLI                 | Pendiente | —                               |
+
+## Cómo actualizar esta matriz
+
+Un cambio de estado requiere código, prueba y una nota en `CHANGELOG.md`. Si una función es parcial, la nota debe decir qué falta. No se marca «Hecho» solo porque exista una pantalla.
