@@ -2,6 +2,20 @@
 
 ## Sin publicar — 2026-12-16
 
+### Añadido — notificaciones
+
+- Migración SQLite v9: `users.dnd_until`, `notification_preferences`, `notification_keywords`, `notification_overrides` y `notifications` con índices por espacio, persona, canal y fecha.
+- Motor `NotificationEngine` (`apps/server/src/notifications.ts`) y rutas `/api/workspaces/:id/notifications*` más `PATCH /api/me/dnd`: preferencias por persona (todo, solo menciones y respuestas a mis hilos, nada), ajustes por canal y por tema de foro (todo, solo menciones, silenciado) con prioridad tema > canal > modo global, y palabras clave propias (hasta 30) que avisan aunque el canal esté silenciado, sin distinguir tildes ni mayúsculas y con límites de palabra.
+- Evaluación de avisos en mensajes, hilos, foros, programados y automatizaciones: prioridad mención > respuesta a hilo > palabra clave > canal/DM; los DM cuentan como aviso directo en los modos generales; los avisos se guardan siempre en la bandeja aunque el sistema esté silenciado.
+- No molestar manual con duración opcional (30 min, 1 h, 4 h, 8 h, sin límite) y estado visible junto al nombre en barra lateral, personas y mensajes; horario de silencio con zona horaria (incluida la zona del navegador). El servidor calcula `system` en `notification.created` con reloj inyectable (`notificationNow`) y el cliente vuelve a comprobar `systemNotificationsAllowed` antes de mostrar un aviso del sistema.
+- Centro de notificaciones dentro de Nexo: bandeja con leído/no leído, filtros de menciones, hilos y lo demás, contadores, salto al mensaje con resaltado, marcar todo como leído, actualización en directo, cierre con `Esc` y foco inicial en el botón de cerrar; agrupación de avisos consecutivos del mismo canal en tarjetas expandibles.
+- Resumen único al volver sin conexión o reconectar: el servidor devuelve los avisos no leídos desde la última marca guardada en `localStorage` por persona y espacio, agrupados por canal; el cliente muestra un solo toast de 9 s con acción «Ver notificaciones» y, si está permitido, una única notificación del sistema. Se eliminó el aviso antiguo por cada `message.created` para no duplicar notificaciones.
+- Notificaciones del sistema del navegador y de la app de Windows: respetan No molestar y el horario de silencio; al pulsarlas abren el mensaje concreto. En Tauri se registra `onAction` del plugin de notificaciones y se guarda el manejador por `nexoNotificationId`; en Windows el clic se informa mientras el aviso está en pantalla. Sin push ni correo externo.
+- Cliente web: `NotificationInbox` y `NotificationsPanel` con `React.lazy`, `lib/notifications.ts`, `styles/notifications.css`, métodos nuevos en `api.ts`, accesos desde la barra lateral, la paleta de comandos y el pie del perfil, badge de no leídos, `Toasts` con acción opcional y estilos DND en `features.css` y `overlays.css`.
+- Pruebas nuevas: 7 de integración en `apps/server/test/notifications.test.ts` (helpers puros, modos y overrides, palabras clave con tildes y mayúsculas, hilos/foro/tema, silencio con zona horaria, No molestar, resumen y permisos) y 4 unitarias en `apps/web/src/lib/notifications.test.ts` (agrupación, filtros, gating del sistema y textos de resumen); el servidor queda en 68 pruebas y el cliente en 47.
+- Presupuesto del bundle revisado a 191/39/230 KB gzip con justificación en `docs/PLAN.md` y README; medido: 188,49 KB JS, 37,66 KB CSS y 226,15 KB total (gzip), con `NotificationInbox` (2,82 KB JS) y `NotificationsPanel` (4,07 KB JS) en trozos perezosos y 2,13 KB de CSS propio.
+- Prueba manual con dos cuentas reales (Alice y Bob) en navegadores aislados y sondeo WebSocket en vivo: canal silenciado con palabra clave sin tilde, agrupación y filtros de la bandeja, salto y marcado de lectura, No molestar visible para el otro usuario, `system: false` en No molestar y horario de silencio, `system: true` fuera de ellos, resumen único tras 10 minutos sin conexión y capturas revisadas en escritorio y móvil en `docs/screenshots/`.
+
 ### Añadido — automatizaciones
 
 - Migración SQLite v8: tablas `automation_rules`, `automation_runs` y `automation_audit` con índices por espacio, regla y fecha.

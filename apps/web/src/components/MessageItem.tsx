@@ -12,6 +12,7 @@ import {
   Link2,
   LoaderCircle,
   MessageCircle,
+  Moon,
   MoreHorizontal,
   Pencil,
   PhoneCall,
@@ -33,6 +34,7 @@ import {
 import { createPortal } from 'react-dom'
 import { type AppLinkType, appLinkUrl } from '../lib/app-links'
 import { cn, formatBytes, messagesMentionUser } from '../lib/format'
+import { isDndActive } from '../lib/notifications'
 import { RichText } from '../lib/rich-text'
 import { formatFullDate, formatRelativeShort, formatTime } from '../lib/time'
 import { Avatar } from './Avatar'
@@ -377,6 +379,12 @@ export const MessageItem = memo(function MessageItem({
               <span className="msg-flag is-agent" title="Agente de Nexo">
                 <Bot size={11} aria-hidden="true" />
                 Agente
+              </span>
+            )}
+            {!deleted && isDndActive(message.author.dndUntil) && (
+              <span className="msg-flag is-dnd" title="No molestar">
+                <Moon size={11} aria-hidden="true" />
+                No molestar
               </span>
             )}
             {message.author.title && <span className="msg-role">{message.author.title}</span>}

@@ -684,6 +684,69 @@ const migrations: Migration[] = [
         ON automation_audit(workspace_id, created_at DESC);
     `,
   },
+  {
+    version: 9,
+    sql: `
+      ALTER TABLE users ADD COLUMN dnd_until TEXT;
+
+      CREATE TABLE notification_preferences (
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        mode TEXT NOT NULL DEFAULT 'mentions' CHECK (mode IN ('all', 'mentions', 'none')),
+        quiet_enabled INTEGER NOT NULL DEFAULT 0,
+        quiet_start TEXT NOT NULL DEFAULT '22:00',
+        quiet_end TEXT NOT NULL DEFAULT '08:00',
+        timezone TEXT NOT NULL DEFAULT 'UTC',
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (workspace_id, user_id)
+      );
+
+      CREATE TABLE notification_keywords (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        text TEXT NOT NULL,
+        normalized TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE (workspace_id, user_id, normalized)
+      );
+      CREATE INDEX idx_notification_keywords_owner
+        ON notification_keywords(workspace_id, user_id, created_at ASC);
+
+      CREATE TABLE notification_overrides (
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        scope_type TEXT NOT NULL CHECK (scope_type IN ('channel', 'topic')),
+        scope_id TEXT NOT NULL,
+        mode TEXT NOT NULL CHECK (mode IN ('all', 'mentions', 'muted')),
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (workspace_id, user_id, scope_type, scope_id)
+      );
+
+      CREATE TABLE notifications (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        channel_id TEXT REFERENCES channels(id) ON DELETE SET NULL,
+        message_id TEXT REFERENCES messages(id) ON DELETE SET NULL,
+        parent_id TEXT,
+        topic_id TEXT,
+        kind TEXT NOT NULL CHECK (kind IN ('mention', 'thread', 'keyword', 'channel', 'dm')),
+        author_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+        author_name TEXT NOT NULL DEFAULT '',
+        channel_name TEXT NOT NULL DEFAULT '',
+        snippet TEXT NOT NULL DEFAULT '',
+        keyword TEXT,
+        seq INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        read_at TEXT
+      );
+      CREATE INDEX idx_notifications_owner
+        ON notifications(workspace_id, user_id, created_at DESC);
+      CREATE INDEX idx_notifications_unread
+        ON notifications(workspace_id, user_id, read_at);
+    `,
+  },
 ]
 
 export function openDatabase(dbPath: string): Db {

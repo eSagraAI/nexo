@@ -48,7 +48,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Mensajes fijados por canal con panel propio.
 - [x] Mensajes guardados por persona (marcadores) con etiqueta propia, nota corta, búsqueda y privacidad.
 - [x] Bandeja de actividad con menciones, hilos y no leídos.
-- [x] Notificaciones del sistema en la app de escritorio y en el navegador (si se concede permiso).
+- [x] Notificaciones del sistema en la app de escritorio y en el navegador (si se concede permiso), con preferencias por persona, palabras clave, centro de notificaciones, No molestar, horario de silencio y resumen al volver sin conexión (hito de notificaciones).
 - [x] Rediseño de la interfaz: barra lateral con secciones y favoritos, cabecera con miembros y búsqueda, mensajes agrupados, separadores de día, compositor con menciones y formato, paneles de hilo y búsqueda, paleta, menús contextuales, esqueletos y modo compacto real.
 - [x] Compositor con formato (negrita, cursiva, tachado, código, bloque de código, citas, títulos, enlaces), autocompletado de menciones y atajos de teclado.
 - [ ] Mensajes directos de grupo.
@@ -113,6 +113,20 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] `SearchPanel`, `SavedPanel` y `BookmarkModal` con carga perezosa; presupuesto del bundle revisado a 170/34/204 KB gzip con justificación en `docs/PLAN.md`.
 - [x] Pruebas automáticas de búsqueda con filtros y permisos, enlaces permanentes, marcadores y no leídos, más prueba de rendimiento con 10.000 mensajes (p95 4,14 ms) y prueba manual con dos cuentas.
 - [x] Capturas revisadas en escritorio y móvil y documentación actualizada (README, ROADMAP, paridad, arquitectura y plan).
+
+## Hito — Notificaciones (fases 2 y 9)
+
+**Estado: completado en lo esencial (sin push por decisión del proyecto).**
+
+- [x] Preferencias por persona: solo menciones y respuestas a mis hilos, todo lo de canales que sigo o nada; ajustes por canal y por tema de foro (`todo`, `solo menciones`, `silenciado`), con prioridad tema > canal > modo general.
+- [x] Palabras clave propias (hasta 30) que avisan aunque el canal esté silenciado, sin distinguir tildes ni mayúsculas y respetando límites de palabra.
+- [x] Centro de notificaciones con leído/no leído, filtros de menciones, hilos y lo demás, salto al mensaje, marcar todo como leído y atajos de teclado (`Esc` cierra).
+- [x] No molestar manual con duración opcional o sin límite y estado visible junto al nombre en barra lateral, personas y mensajes; horario de silencio con zona horaria.
+- [x] Notificaciones del sistema (navegador y app Windows) que respetan No molestar y silencio en servidor y cliente; al pulsarlas abren el mensaje concreto (en Windows, mientras el aviso está en pantalla).
+- [x] Resumen único al volver sin conexión o tras reconectar, agrupación de avisos consecutivos del mismo canal y badge de no leídos sin una notificación por mensaje.
+- [x] Panel y bandeja con `React.lazy`, estilos propios, revisión en escritorio y móvil, presupuesto del bundle revisado a 191/39/230 KB gzip con justificación.
+- [x] Pruebas automáticas de reglas, jerarquía, palabras clave, silencio, No molestar, agrupación, filtros y gating del sistema; prueba manual con dos cuentas reales y sondeo WebSocket en vivo.
+- [ ] Push móvil/escritorio, correo y sonido configurable (fuera del alcance de este hito).
 
 ## Hito — Automatizaciones (fases 5 y 6)
 
@@ -231,6 +245,7 @@ Las metas se medirán en CI y en pruebas de carga antes de una 1.0:
 - **Tiempo real.** Un solo proceso con hub en memoria; no hay puente entre réplicas todavía.
 - **Llamadas.** La malla WebRTC funciona para hasta 6 participantes y necesita señalización en el mismo proceso; las llamadas activas se pierden si el servidor se reinicia y no hay grabación, transcripción, moderación ni credenciales TURN efímeras. En NAT estricta sin coturn configurado puede no haber conexión; la guía local está en `docs/CALLS.md`.
 - **Automatizaciones.** El planificador y la ejecución corren en el proceso del servidor; no hay cola persistente ni reintentos, y los disparadores de mensaje ignoran agentes, DM y foros. Las acciones usan como actor a quien creó la regla.
+- **Notificaciones.** No hay push ni correo externo por decisión del proyecto; el resumen al reconectar se calcula en el servidor a partir de la última marca guardada en `localStorage` de cada navegador y las notificaciones no leídas. En Windows, el plugin de notificaciones solo informa del clic mientras el aviso sigue en pantalla, no una vez movido al Centro de actividades.
 - **Seguridad.** Faltan verificación de correo, recuperación de contraseña, auditoría general del espacio y límites distribuidos. Los foros tienen auditoría propia (`forum_audit`) y permisos de publicación/moderación; los agentes tienen auditoría propia (`agent_audit`), aprobaciones humanas, límites, modo de prueba y defensa básica ante inyección. Las notas y listas comprueban pertenencia al canal, pero no tienen auditoría propia ni cifrado en reposo.
 - **Programados y notas.** El ticker de mensajes programados y recordatorios corre en el proceso del servidor; con varias réplicas hará falta un coordinador o cola persistente. La edición concurrente de notas usa merge de texto por bloque, no CRDT, y las imágenes son enlaces externos.
 - **Agentes.** El puente y el flujo ACP funcionan y están medidos en loopback; la calidad y la latencia con Claude Code o Codex dependen de sus adaptadores y de sus modelos externos, que no se incluyen en el repositorio.

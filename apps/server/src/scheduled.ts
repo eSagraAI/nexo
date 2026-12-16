@@ -13,6 +13,7 @@ import { all, type Db, get, run } from './db.js'
 import { parseEmbedInput } from './embeds.js'
 import { HttpError } from './errors.js'
 import { createMessage } from './message-service.js'
+import type { NotificationEngine } from './notifications.js'
 import type { RealtimeHub } from './realtime.js'
 import { getUserById, requireChannelMember, type UserRow } from './store.js'
 
@@ -361,6 +362,7 @@ export function runSchedulerTick(
   agents: AgentManager,
   now: Date = new Date(),
   automations?: AutomationEngine,
+  notifications?: NotificationEngine,
 ): SchedulerResult {
   const nowIso = now.toISOString()
   let sentScheduled = 0
@@ -400,6 +402,7 @@ export function runSchedulerTick(
           embed,
         },
         automations,
+        notifications,
       )
       run(
         db,
@@ -450,13 +453,14 @@ export function startScheduler(
   agents: AgentManager,
   intervalMs: number,
   automations?: AutomationEngine,
+  notifications?: NotificationEngine,
 ): () => void {
   let running = false
   const tick = () => {
     if (running) return
     running = true
     try {
-      runSchedulerTick(db, hub, agents, new Date(), automations)
+      runSchedulerTick(db, hub, agents, new Date(), automations, notifications)
     } catch {
       // Un fallo puntual del planificador no debe tumbar el servidor.
     } finally {

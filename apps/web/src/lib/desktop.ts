@@ -71,6 +71,29 @@ export async function ensureNotificationPermission(): Promise<boolean> {
   }
 }
 
+const pendingDesktopClicks = new Map<string, () => void>()
+let desktopActionBridge: Promise<void> | null = null
+
+function ensureDesktopActionBridge(): Promise<void> {
+  if (!isTauri()) return Promise.resolve()
+  if (!desktopActionBridge) {
+    desktopActionBridge = (async () => {
+      const plugin = await import('@tauri-apps/plugin-notification')
+      await plugin.onAction((event) => {
+        const key = event.notification?.extra?.nexoNotificationId
+        if (typeof key !== 'string') return
+        const handler = pendingDesktopClicks.get(key)
+        if (!handler) return
+        pendingDesktopClicks.delete(key)
+        handler()
+      })
+    })().catch(() => {
+      desktopActionBridge = null
+    })
+  }
+  return desktopActionBridge
+}
+
 /** Muestra un aviso del sistema. Si no hay permiso o falla, no interrumpe la app. */
 export async function showDesktopNotification(input: {
   title: string
@@ -82,7 +105,18 @@ export async function showDesktopNotification(input: {
     try {
       const plugin = await import('@tauri-apps/plugin-notification')
       if (!(await plugin.isPermissionGranted())) return
-      plugin.sendNotification({ title: input.title, body: input.body })
+      await ensureDesktopActionBridge()
+      const key = `${input.tag ?? 'nexo'}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+      if (input.onClick) {
+        pendingDesktopClicks.set(key, input.onClick)
+        window.setTimeout(() => pendingDesktopClicks.delete(key), 10 * 60_000)
+      }
+      plugin.sendNotification({
+        title: input.title,
+        body: input.body,
+        extra: { nexoNotificationId: key },
+        autoCancel: true,
+      })
       return
     } catch {
       // Seguimos con la API del navegador como alternativa.

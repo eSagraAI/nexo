@@ -36,6 +36,7 @@ export interface UserRow {
   avatar_color: string
   password_hash: string
   is_agent: number
+  dnd_until: string | null
   created_at: string
 }
 
@@ -96,6 +97,11 @@ interface MembershipRow {
   role: WorkspaceRole
 }
 
+function activeDndUntil(row: UserRow): string | null {
+  if (!row.dnd_until) return null
+  return row.dnd_until > new Date().toISOString() ? row.dnd_until : null
+}
+
 export function toUser(row: UserRow): User {
   return {
     id: row.id,
@@ -106,6 +112,7 @@ export function toUser(row: UserRow): User {
     statusText: row.status_text,
     avatarColor: row.avatar_color,
     isAgent: row.is_agent === 1,
+    dndUntil: activeDndUntil(row),
     createdAt: row.created_at,
   }
 }
@@ -119,6 +126,7 @@ export function toUserSummary(row: UserRow): UserSummary {
     statusText: row.status_text,
     avatarColor: row.avatar_color,
     isAgent: row.is_agent === 1,
+    dndUntil: activeDndUntil(row),
   }
 }
 

@@ -24,6 +24,7 @@ import type {
   ChannelMessagesResponse,
   ChannelSummary,
   ChannelType,
+  DndResponse,
   ForumAuditEntry,
   ForumPostPermission,
   ForumSort,
@@ -42,6 +43,11 @@ import type {
   NoteScopeType,
   NoteVersion,
   NoteVersionSummary,
+  NotificationMode,
+  NotificationOverrideMode,
+  NotificationScopeType,
+  NotificationSummaryResponse,
+  NotificationsOverviewResponse,
   PinnedMessagesResponse,
   Reminder,
   SavedMessagesResponse,
@@ -82,7 +88,7 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   signal?: AbortSignal
 }
@@ -239,6 +245,54 @@ export const api = {
   },
   activity: (workspaceId: string) =>
     request<ActivityResponse>(`/workspaces/${workspaceId}/activity`),
+  notificationsOverview: (workspaceId: string) =>
+    request<NotificationsOverviewResponse>(`/workspaces/${workspaceId}/notifications`),
+  notificationsSummary: (workspaceId: string, since: string) =>
+    request<NotificationSummaryResponse>(
+      `/workspaces/${workspaceId}/notifications/summary?since=${encodeURIComponent(since)}`,
+    ),
+  updateNotificationPreferences: (
+    workspaceId: string,
+    input: {
+      mode?: NotificationMode
+      quietEnabled?: boolean
+      quietStart?: string
+      quietEnd?: string
+      timezone?: string
+    },
+  ) =>
+    request<NotificationsOverviewResponse>(`/workspaces/${workspaceId}/notifications/preferences`, {
+      method: 'PATCH',
+      body: input,
+    }),
+  setNotificationKeywords: (workspaceId: string, keywords: string[]) =>
+    request<NotificationsOverviewResponse>(`/workspaces/${workspaceId}/notifications/keywords`, {
+      method: 'PUT',
+      body: { keywords },
+    }),
+  setNotificationOverride: (
+    workspaceId: string,
+    input: {
+      scopeType: NotificationScopeType
+      scopeId: string
+      mode: NotificationOverrideMode | null
+    },
+  ) =>
+    request<NotificationsOverviewResponse>(`/workspaces/${workspaceId}/notifications/overrides`, {
+      method: 'PUT',
+      body: input,
+    }),
+  markNotificationRead: (workspaceId: string, notificationId: string, read = true) =>
+    request<{ id: string }>(
+      `/workspaces/${workspaceId}/notifications/${encodeURIComponent(notificationId)}/read`,
+      { method: 'POST', body: { read } },
+    ),
+  markAllNotificationsRead: (workspaceId: string) =>
+    request<{ updated: number }>(`/workspaces/${workspaceId}/notifications/read-all`, {
+      method: 'POST',
+    }),
+  setDnd: (input: { enabled: boolean; minutes?: number | null }) =>
+    request<DndResponse>('/me/dnd', { method: 'PATCH', body: input }),
 
   forumTopics: (
     channelId: string,

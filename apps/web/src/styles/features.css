@@ -1992,3 +1992,34 @@
   align-items: center;
   gap: 3px;
 }
+
+/* Estado No molestar junto al nombre */
+.dnd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: color-mix(in srgb, #6f7bd6 16%, transparent);
+  color: #4d59bd;
+  font-size: 9.5px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.me-name .dnd-chip,
+.people-name .dnd-chip {
+  background: rgba(126, 140, 240, 0.26);
+  color: #eceeff;
+}
+
+.msg-flag.is-dnd,
+.member-chip.is-dnd {
+  background: color-mix(in srgb, #6f7bd6 16%, transparent);
+  color: #4d59bd;
+}
+
+.me-name,
+.people-name {
+  flex-wrap: wrap;
+}

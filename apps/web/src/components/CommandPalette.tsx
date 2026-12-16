@@ -1,6 +1,7 @@
 import type { BootstrapResponse, User } from '@nexo/shared'
 import {
   Bell,
+  BellRing,
   Bookmark,
   Bot,
   Compass,
@@ -38,6 +39,8 @@ export interface PaletteActions {
   onCreateWorkspace: () => void
   onOpenMembers: () => void
   onOpenActivity: () => void
+  onOpenInbox: () => void
+  onOpenNotificationSettings: () => void
   onOpenSaved: () => void
   onOpenAgents: () => void
   onOpenAutomations: () => void
@@ -279,6 +282,24 @@ export function CommandPalette({
         icon: <List size={17} />,
         keywords: 'densidad compacto comodo',
         run: actions.onToggleDensity,
+      },
+      {
+        id: 'action-inbox',
+        section: 'Acciones',
+        label: 'Abrir centro de notificaciones',
+        hint: 'Bandeja de avisos, menciones e hilos',
+        icon: <BellRing size={17} />,
+        keywords: 'notificaciones avisos bandeja centro inbox',
+        run: actions.onOpenInbox,
+      },
+      {
+        id: 'action-notification-settings',
+        section: 'Acciones',
+        label: 'Preferencias de notificaciones',
+        hint: 'Canales, horario de silencio, No molestar y palabras clave',
+        icon: <Bell size={17} />,
+        keywords: 'notificaciones preferencias silencio no molestar palabras clave horario',
+        run: actions.onOpenNotificationSettings,
       },
       {
         id: 'action-notifications',

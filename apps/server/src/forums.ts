@@ -16,6 +16,7 @@ import type {
 import type { AutomationEngine } from './automations.js'
 import { all, type Db, get, run, tx } from './db.js'
 import { HttpError } from './errors.js'
+import type { NotificationEngine } from './notifications.js'
 import {
   type ChannelRow,
   type FileRow,
@@ -415,6 +416,7 @@ export function createForumTopic(
     automation?: { ruleId: string; chain: string[] }
   },
   automations?: AutomationEngine,
+  notifications?: NotificationEngine,
 ): { detail: ForumTopicDetailResponse; message: Message; topic: ForumTopicRow } {
   if (channel.channel_type !== 'forum') throw new HttpError(400, 'Este canal no es un foro.')
   if (!canPostInForum(db, channel, authorId)) {
@@ -527,6 +529,13 @@ export function createForumTopic(
   const topic = getForumTopicRow(db, topicId)
   if (!row || !topic) throw new HttpError(500, 'No se pudo crear el tema.')
   const message = serializeMessage(db, row, authorId)
+  if (notifications) {
+    try {
+      notifications.onMessageCreated({ channel, message: row, authorId })
+    } catch {
+      // Una notificación no debe bloquear la creación del tema.
+    }
+  }
   if (automations) {
     try {
       automations.onForumTopicCreated({

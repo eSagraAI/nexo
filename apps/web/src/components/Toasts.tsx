@@ -4,6 +4,8 @@ export interface ToastItem {
   id: number
   message: string
   tone: 'success' | 'error' | 'info'
+  actionLabel?: string
+  onAction?: () => void
 }
 
 interface ToastsProps {
@@ -21,6 +23,18 @@ export function Toasts({ toasts, onDismiss }: ToastsProps) {
           {toast.tone === 'error' && <AlertCircle size={17} aria-hidden="true" />}
           {toast.tone === 'info' && <Info size={17} aria-hidden="true" />}
           <span>{toast.message}</span>
+          {toast.actionLabel && (
+            <button
+              type="button"
+              className="toast-action"
+              onClick={() => {
+                toast.onAction?.()
+                onDismiss(toast.id)
+              }}
+            >
+              {toast.actionLabel}
+            </button>
+          )}
           <button
             type="button"
             className="toast-close"

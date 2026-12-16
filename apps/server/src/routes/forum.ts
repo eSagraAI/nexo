@@ -78,7 +78,7 @@ const forumSettingsSchema = z.object({
 })
 
 export function registerForumRoutes(app: FastifyInstance, deps: AppDeps): void {
-  const { db, hub, agents, automations } = deps
+  const { db, hub, agents, automations, notifications } = deps
   const refresh = (channelId: string): void => {
     hub.emitToChannel(channelId, { type: 'forum.refresh', channelId })
   }
@@ -114,6 +114,7 @@ export function registerForumRoutes(app: FastifyInstance, deps: AppDeps): void {
         clientMsgId: input.clientMsgId ?? null,
       },
       automations,
+      notifications,
     )
     const freshChannel = getChannelById(db, channel.id) ?? channel
     refresh(channel.id)

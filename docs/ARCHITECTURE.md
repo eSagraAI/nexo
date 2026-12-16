@@ -83,40 +83,44 @@ No hay router de terceros: se leen `/invite/:code` y las rutas SPA `/m/:id`, `/n
 
 SQLite en modo WAL. Las migraciones son secuencias SQL versionadas con `PRAGMA user_version`.
 
-| Tabla                  | Propósito                                                                                                                                                                                              |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `users`                | Cuenta, perfil, estado, color, hash de contraseña y `is_agent`                                                                                                                                         |
-| `sessions`             | Hash del token, usuario y caducidad                                                                                                                                                                    |
-| `agents`               | Perfil del agente, `token_hash` (SHA-256), adaptador, creador, `test_mode` y límites (`max_turns_per_hour`, `max_turns_per_day`, `max_tokens_per_day`, `max_cost_per_day_usd`, `turn_timeout_seconds`) |
-| `agent_turns`          | Turnos por agente y canal, estado, herramienta activa, mensaje respuesta y uso (`input_tokens`, `output_tokens`, `total_tokens`, `cost_usd`)                                                           |
-| `agent_approvals`      | Permisos solicitados, opciones, decisión, quién la tomó y `simulated` (modo de prueba)                                                                                                                 |
-| `agent_approval_rules` | Políticas por agente: canal, `tool_kind` (`*` o kind ACP) y `policy` (`always`, `never`, `outside_test`)                                                                                               |
-| `agent_audit`          | Registro append-only de acciones de agentes (incluye límites, simulaciones y hallazgos de seguridad)                                                                                                   |
-| `workspaces`           | Espacio, slug, invitación y creador                                                                                                                                                                    |
-| `workspace_members`    | Rol y fecha de entrada                                                                                                                                                                                 |
-| `channels`             | Canal público, privado o DM; `last_seq`, `channel_type` (`chat`/`forum`) y `post_permission` (`everyone`/`moderators`)                                                                                 |
-| `channel_members`      | Rol, `last_read_seq` y fecha de entrada                                                                                                                                                                |
-| `messages`             | Contenido, autor, `parent_id`, `seq`, `client_msg_id`, edición, borrado y `embed_type`/`embed_id` para vistas de nota o lista                                                                          |
-| `reactions`            | Emoji por mensaje y usuario                                                                                                                                                                            |
-| `files`                | Metadatos, nombre, MIME, tamaño y clave local                                                                                                                                                          |
-| `forum_topics`         | Tema de foro: título, estado, etiquetas JSON, mensaje raíz, solución, respuesta fijada y última actividad                                                                                              |
-| `forum_reply_meta`     | Relación respuesta → tema y cita (`quote_message_id`)                                                                                                                                                  |
-| `forum_subscriptions`  | Suscripción o silencio de una persona en un tema                                                                                                                                                       |
-| `forum_audit`          | Registro de acciones de foro: canal, tema, actor, tipo y resumen                                                                                                                                       |
-| `notes`                | Nota por ámbito (`channel` o `topic`), título, documento JSON de bloques, versión y autor                                                                                                              |
-| `note_versions`        | Instantáneas de nota: versión, título, documento, autor y fecha                                                                                                                                        |
-| `lists`                | Lista por canal: título, descripción, plantilla y creador                                                                                                                                              |
-| `list_columns`         | Columnas configurables (`text`, `person`, `date`, `status`, `tag`), opciones JSON y posición                                                                                                           |
-| `list_rows`            | Filas de lista: posición, vencimiento, creador y fechas                                                                                                                                                |
-| `list_cells`           | Valor de cada celda por fila y columna                                                                                                                                                                 |
-| `list_row_comments`    | Comentarios por fila con autor y fecha                                                                                                                                                                 |
-| `scheduled_messages`   | Mensajes programados: canal, contenido, `parent_id`, `embed_type`/`embed_id`, hora, estado y error                                                                                                     |
-| `reminders`            | Recordatorios por persona y mensaje: hora, estado y fechas                                                                                                                                             |
-| `automation_rules`     | Regla de automatización: espacio, nombre, descripción, disparador y configuración JSON, acciones JSON, estado, creador y fechas                                                                        |
-| `automation_runs`      | Ejecución de una regla: disparador, resumen, estado, error, pasos JSON, inicio y fin                                                                                                                   |
-| `automation_audit`     | Registro append-only de acciones de automatizaciones: regla, actor, tipo, resumen y fecha                                                                                                              |
-| `saved_messages`       | Marcadores privados por persona: mensaje, espacio, etiqueta (`tag`), nota corta (`note`) y fechas de creación/actualización                                                                            |
-| `search_fts`           | Tabla virtual FTS5 (`unicode61 remove_diacritics 2`) con `kind`, `entity_id`, `workspace_id`, `channel_id`, `author_id`, `created_at`, `updated_at` sin indexar y `title`/`body` indexados             |
+| Tabla                      | Propósito                                                                                                                                                                                              |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `users`                    | Cuenta, perfil, estado, color, hash de contraseña, `is_agent` y `dnd_until` (No molestar hasta)                                                                                                        |
+| `sessions`                 | Hash del token, usuario y caducidad                                                                                                                                                                    |
+| `agents`                   | Perfil del agente, `token_hash` (SHA-256), adaptador, creador, `test_mode` y límites (`max_turns_per_hour`, `max_turns_per_day`, `max_tokens_per_day`, `max_cost_per_day_usd`, `turn_timeout_seconds`) |
+| `agent_turns`              | Turnos por agente y canal, estado, herramienta activa, mensaje respuesta y uso (`input_tokens`, `output_tokens`, `total_tokens`, `cost_usd`)                                                           |
+| `agent_approvals`          | Permisos solicitados, opciones, decisión, quién la tomó y `simulated` (modo de prueba)                                                                                                                 |
+| `agent_approval_rules`     | Políticas por agente: canal, `tool_kind` (`*` o kind ACP) y `policy` (`always`, `never`, `outside_test`)                                                                                               |
+| `agent_audit`              | Registro append-only de acciones de agentes (incluye límites, simulaciones y hallazgos de seguridad)                                                                                                   |
+| `workspaces`               | Espacio, slug, invitación y creador                                                                                                                                                                    |
+| `workspace_members`        | Rol y fecha de entrada                                                                                                                                                                                 |
+| `channels`                 | Canal público, privado o DM; `last_seq`, `channel_type` (`chat`/`forum`) y `post_permission` (`everyone`/`moderators`)                                                                                 |
+| `channel_members`          | Rol, `last_read_seq` y fecha de entrada                                                                                                                                                                |
+| `messages`                 | Contenido, autor, `parent_id`, `seq`, `client_msg_id`, edición, borrado y `embed_type`/`embed_id` para vistas de nota o lista                                                                          |
+| `reactions`                | Emoji por mensaje y usuario                                                                                                                                                                            |
+| `files`                    | Metadatos, nombre, MIME, tamaño y clave local                                                                                                                                                          |
+| `forum_topics`             | Tema de foro: título, estado, etiquetas JSON, mensaje raíz, solución, respuesta fijada y última actividad                                                                                              |
+| `forum_reply_meta`         | Relación respuesta → tema y cita (`quote_message_id`)                                                                                                                                                  |
+| `forum_subscriptions`      | Suscripción o silencio de una persona en un tema                                                                                                                                                       |
+| `forum_audit`              | Registro de acciones de foro: canal, tema, actor, tipo y resumen                                                                                                                                       |
+| `notes`                    | Nota por ámbito (`channel` o `topic`), título, documento JSON de bloques, versión y autor                                                                                                              |
+| `note_versions`            | Instantáneas de nota: versión, título, documento, autor y fecha                                                                                                                                        |
+| `lists`                    | Lista por canal: título, descripción, plantilla y creador                                                                                                                                              |
+| `list_columns`             | Columnas configurables (`text`, `person`, `date`, `status`, `tag`), opciones JSON y posición                                                                                                           |
+| `list_rows`                | Filas de lista: posición, vencimiento, creador y fechas                                                                                                                                                |
+| `list_cells`               | Valor de cada celda por fila y columna                                                                                                                                                                 |
+| `list_row_comments`        | Comentarios por fila con autor y fecha                                                                                                                                                                 |
+| `scheduled_messages`       | Mensajes programados: canal, contenido, `parent_id`, `embed_type`/`embed_id`, hora, estado y error                                                                                                     |
+| `reminders`                | Recordatorios por persona y mensaje: hora, estado y fechas                                                                                                                                             |
+| `automation_rules`         | Regla de automatización: espacio, nombre, descripción, disparador y configuración JSON, acciones JSON, estado, creador y fechas                                                                        |
+| `automation_runs`          | Ejecución de una regla: disparador, resumen, estado, error, pasos JSON, inicio y fin                                                                                                                   |
+| `automation_audit`         | Registro append-only de acciones de automatizaciones: regla, actor, tipo, resumen y fecha                                                                                                              |
+| `notification_preferences` | Preferencias por persona y espacio: modo (`all`/`mentions`/`none`), horario de silencio (`quiet_enabled`, `quiet_start`, `quiet_end`, `timezone`) y fecha de actualización                             |
+| `notification_keywords`    | Palabras clave propias por persona y espacio, normalizadas y con límite de 30                                                                                                                          |
+| `notification_overrides`   | Ajuste por canal o tema de foro (`all`/`mentions`/`muted`) con prioridad tema > canal > modo general                                                                                                   |
+| `notifications`            | Avisos generados por persona: tipo (`mention`/`thread`/`keyword`/`channel`/`dm`), canal, mensaje, hilo, tema, autor, extracto, palabra clave, `seq`, `created_at` y `read_at`                          |
+| `saved_messages`           | Marcadores privados por persona: mensaje, espacio, etiqueta (`tag`), nota corta (`note`) y fechas de creación/actualización                                                                            |
+| `search_fts`               | Tabla virtual FTS5 (`unicode61 remove_diacritics 2`) con `kind`, `entity_id`, `workspace_id`, `channel_id`, `author_id`, `created_at`, `updated_at` sin indexar y `title`/`body` indexados             |
 
 Decisiones importantes:
 
@@ -133,6 +137,7 @@ Decisiones importantes:
 
 - La migración v7 añade `search_fts`, las vistas `search_message_documents`, `search_topic_documents`, `search_note_documents`, `search_list_documents` y `search_person_documents`, sus triggers de sincronización y el backfill de datos existentes; también amplía `saved_messages` con `tag`, `note` y `updated_at`. Los mensajes raíz de foro se indexan como `topic` y sus respuestas como `message`. La búsqueda usa tokens con prefijo unidos por `AND`, ranking `bm25` y consulta de permisos por pertenencia actual al canal; los guardados se filtran siempre por `user_id` y por pertenencia actual al canal del mensaje.
 - La migración v8 añade `automation_rules`, `automation_runs` y `automation_audit` con índices por espacio, regla y fecha. El motor propaga una cadena de reglas (`chain`) al publicar mensajes, crear temas o añadir filas para no volver a disparar una regla ya ejecutada; las ejecuciones omitidas por bucle o por límite quedan registradas. El planificador de reglas programadas corre en el proceso del servidor con reloj e intervalo inyectables para pruebas.
+- La migración v9 añade `users.dnd_until`, `notification_preferences`, `notification_keywords`, `notification_overrides` y `notifications` con índices por espacio, persona, canal y fecha. El `NotificationEngine` decide el tipo de aviso con prioridad mención > respuesta a hilo > palabra clave > canal/DM: los overrides de tema y canal pueden dejar pasar todo, solo menciones o silenciar (silenciado solo permite palabras clave); el modo `none` global solo deja pasar overrides explícitos y las palabras clave; los DM cuentan como aviso directo en `all`/`mentions`. El horario de silencio y No molestar se evalúan en servidor con reloj inyectable (`notificationNow`) para fijar `system` en `notification.created`, y el cliente vuelve a comprobar `systemNotificationsAllowed` antes de mostrar un aviso del sistema. Los avisos se guardan siempre en la bandeja aunque el sistema esté silenciado.
 
 ## 4. Autenticación y sesiones
 
@@ -147,64 +152,72 @@ No hay verificación de correo ni recuperación de contraseña. Los agentes no u
 
 ## 5. API HTTP
 
-| Método   | Ruta                                                | Uso                                                                         |
-| -------- | --------------------------------------------------- | --------------------------------------------------------------------------- |
-| `POST`   | `/api/auth/register`                                | Crear cuenta, con o sin invitación                                          |
-| `POST`   | `/api/auth/login`                                   | Iniciar sesión                                                              |
-| `POST`   | `/api/auth/logout`                                  | Cerrar sesión                                                               |
-| `GET`    | `/api/me`                                           | Usuario y espacios                                                          |
-| `PATCH`  | `/api/me`                                           | Perfil y estado                                                             |
-| `POST`   | `/api/workspaces`                                   | Crear espacio                                                               |
-| `GET`    | `/api/workspaces/:id/bootstrap`                     | Canales, DMs, personas y presencia                                          |
-| `GET`    | `/api/invites/:code`                                | Información pública de la invitación                                        |
-| `POST`   | `/api/invites/:code/accept`                         | Unirse al espacio                                                           |
-| `POST`   | `/api/workspaces/:id/channels`                      | Crear canal                                                                 |
-| `POST`   | `/api/channels/:id/join`                            | Unirse a un canal público                                                   |
-| `POST`   | `/api/channels/:id/members`                         | Añadir miembro                                                              |
-| `DELETE` | `/api/channels/:id/members/:userId`                 | Quitar miembro o salir                                                      |
-| `POST`   | `/api/workspaces/:id/dms`                           | Abrir DM 1:1                                                                |
-| `POST`   | `/api/channels/:id/messages`                        | Enviar mensaje o respuesta                                                  |
-| `GET`    | `/api/channels/:id/messages`                        | Historial (`limit`, `beforeSeq`, `aroundSeq`)                               |
-| `POST`   | `/api/channels/:id/read`                            | Marcar leído hasta `seq`                                                    |
-| `GET`    | `/api/messages/:id`                                 | Detalle de mensaje para enlaces permanentes y tarjetas                      |
-| `GET`    | `/api/messages/:id/thread`                          | Mensaje raíz y respuestas                                                   |
-| `POST`   | `/api/messages/:id/save`                            | Guardar, editar o quitar marcador (`saved`, `tag`, `note`)                  |
-| `PATCH`  | `/api/messages/:id`                                 | Editar mensaje propio                                                       |
-| `DELETE` | `/api/messages/:id`                                 | Borrar mensaje                                                              |
-| `POST`   | `/api/messages/:id/reactions`                       | Alternar reacción                                                           |
-| `POST`   | `/api/workspaces/:id/files`                         | Subir archivo                                                               |
-| `GET`    | `/api/files/:id/content`                            | Descargar o ver archivo                                                     |
-| `GET`    | `/api/workspaces/:id/search`                        | Búsqueda global FTS5 (`q`, `type`, `channelId`, `authorId`, `from`, `to`)   |
-| `GET`    | `/api/workspaces/:id/saved`                         | Guardados privados (`q`, `tag`) con etiquetas disponibles                   |
-| `POST`   | `/api/workspaces/:id/agents`                        | Crear agente y devolver su token (admin)                                    |
-| `GET`    | `/api/workspaces/:id/agents`                        | Listar agentes con presencia                                                |
-| `GET`    | `/api/workspaces/:id/agents/activity`               | Agentes, aprobaciones pendientes y auditoría                                |
-| `PATCH`  | `/api/workspaces/:id/agents/:agentId`               | Editar perfil, canales, `testMode`, `limits` o `approvalRules` (admin)      |
-| `POST`   | `/api/workspaces/:id/agents/:agentId/token`         | Rotar token del agente (admin)                                              |
-| `GET`    | `/api/channels/:id/approvals`                       | Aprobaciones pendientes del canal                                           |
-| `POST`   | `/api/approvals/:id/decide`                         | Decidir una aprobación (miembro del canal)                                  |
-| `POST`   | `/api/agent-turns/:id/cancel`                       | Cancelar un turno en curso                                                  |
-| `GET`    | `/api/channels/:id/forum/topics`                    | Listar temas (`q`, `tag`, `state`, `authorId`, `sort`)                      |
-| `POST`   | `/api/channels/:id/forum/topics`                    | Crear tema y mensaje raíz                                                   |
-| `GET`    | `/api/channels/:id/forum/audit`                     | Auditoría del foro (moderadores)                                            |
-| `PATCH`  | `/api/channels/:id/forum`                           | Cambiar permiso de publicación (moderadores)                                |
-| `GET`    | `/api/forum/topics/by-message/:messageId`           | Localizar el tema de un mensaje                                             |
-| `GET`    | `/api/forum/topics/:id`                             | Detalle: tema, mensaje inicial, respuestas y permisos                       |
-| `PATCH`  | `/api/forum/topics/:id`                             | Editar título y etiquetas                                                   |
-| `DELETE` | `/api/forum/topics/:id`                             | Borrar tema completo                                                        |
-| `PATCH`  | `/api/forum/topics/:id/state`                       | Abrir, resolver o cerrar el tema                                            |
-| `POST`   | `/api/forum/topics/:id/replies/:messageId/accept`   | Aceptar o quitar solución                                                   |
-| `POST`   | `/api/forum/topics/:id/replies/:messageId/pin`      | Fijar o quitar respuesta fijada                                             |
-| `POST`   | `/api/forum/topics/:id/subscription`                | Suscribirse o silenciar el tema                                             |
-| `POST`   | `/api/forum/topics/:id/move`                        | Mover el tema a otro foro                                                   |
-| `GET`    | `/api/workspaces/:id/automations`                   | Resumen de reglas, ejecuciones, auditoría y límites (filtrado por permisos) |
-| `POST`   | `/api/workspaces/:id/automations`                   | Crear regla (admin)                                                         |
-| `POST`   | `/api/workspaces/:id/automations/preview`           | Simular regla sin ejecutar acciones (admin)                                 |
-| `GET`    | `/api/workspaces/:id/automations/:ruleId/runs`      | Historial de ejecuciones de una regla                                       |
-| `PATCH`  | `/api/workspaces/:id/automations/:ruleId`           | Editar regla (admin)                                                        |
-| `POST`   | `/api/workspaces/:id/automations/:ruleId/toggle`    | Activar o pausar regla (admin)                                              |
-| `POST`   | `/api/workspaces/:id/automations/:ruleId/duplicate` | Duplicar regla pausada (admin)                                              |
-| `DELETE` | `/api/workspaces/:id/automations/:ruleId`           | Borrar regla e historial (admin)                                            |
+| Método   | Ruta                                                     | Uso                                                                         |
+| -------- | -------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `POST`   | `/api/auth/register`                                     | Crear cuenta, con o sin invitación                                          |
+| `POST`   | `/api/auth/login`                                        | Iniciar sesión                                                              |
+| `POST`   | `/api/auth/logout`                                       | Cerrar sesión                                                               |
+| `GET`    | `/api/me`                                                | Usuario y espacios                                                          |
+| `PATCH`  | `/api/me`                                                | Perfil y estado                                                             |
+| `POST`   | `/api/workspaces`                                        | Crear espacio                                                               |
+| `GET`    | `/api/workspaces/:id/bootstrap`                          | Canales, DMs, personas y presencia                                          |
+| `GET`    | `/api/invites/:code`                                     | Información pública de la invitación                                        |
+| `POST`   | `/api/invites/:code/accept`                              | Unirse al espacio                                                           |
+| `POST`   | `/api/workspaces/:id/channels`                           | Crear canal                                                                 |
+| `POST`   | `/api/channels/:id/join`                                 | Unirse a un canal público                                                   |
+| `POST`   | `/api/channels/:id/members`                              | Añadir miembro                                                              |
+| `DELETE` | `/api/channels/:id/members/:userId`                      | Quitar miembro o salir                                                      |
+| `POST`   | `/api/workspaces/:id/dms`                                | Abrir DM 1:1                                                                |
+| `POST`   | `/api/channels/:id/messages`                             | Enviar mensaje o respuesta                                                  |
+| `GET`    | `/api/channels/:id/messages`                             | Historial (`limit`, `beforeSeq`, `aroundSeq`)                               |
+| `POST`   | `/api/channels/:id/read`                                 | Marcar leído hasta `seq`                                                    |
+| `GET`    | `/api/messages/:id`                                      | Detalle de mensaje para enlaces permanentes y tarjetas                      |
+| `GET`    | `/api/messages/:id/thread`                               | Mensaje raíz y respuestas                                                   |
+| `POST`   | `/api/messages/:id/save`                                 | Guardar, editar o quitar marcador (`saved`, `tag`, `note`)                  |
+| `PATCH`  | `/api/messages/:id`                                      | Editar mensaje propio                                                       |
+| `DELETE` | `/api/messages/:id`                                      | Borrar mensaje                                                              |
+| `POST`   | `/api/messages/:id/reactions`                            | Alternar reacción                                                           |
+| `POST`   | `/api/workspaces/:id/files`                              | Subir archivo                                                               |
+| `GET`    | `/api/files/:id/content`                                 | Descargar o ver archivo                                                     |
+| `GET`    | `/api/workspaces/:id/search`                             | Búsqueda global FTS5 (`q`, `type`, `channelId`, `authorId`, `from`, `to`)   |
+| `GET`    | `/api/workspaces/:id/saved`                              | Guardados privados (`q`, `tag`) con etiquetas disponibles                   |
+| `POST`   | `/api/workspaces/:id/agents`                             | Crear agente y devolver su token (admin)                                    |
+| `GET`    | `/api/workspaces/:id/agents`                             | Listar agentes con presencia                                                |
+| `GET`    | `/api/workspaces/:id/agents/activity`                    | Agentes, aprobaciones pendientes y auditoría                                |
+| `PATCH`  | `/api/workspaces/:id/agents/:agentId`                    | Editar perfil, canales, `testMode`, `limits` o `approvalRules` (admin)      |
+| `POST`   | `/api/workspaces/:id/agents/:agentId/token`              | Rotar token del agente (admin)                                              |
+| `GET`    | `/api/channels/:id/approvals`                            | Aprobaciones pendientes del canal                                           |
+| `POST`   | `/api/approvals/:id/decide`                              | Decidir una aprobación (miembro del canal)                                  |
+| `POST`   | `/api/agent-turns/:id/cancel`                            | Cancelar un turno en curso                                                  |
+| `GET`    | `/api/channels/:id/forum/topics`                         | Listar temas (`q`, `tag`, `state`, `authorId`, `sort`)                      |
+| `POST`   | `/api/channels/:id/forum/topics`                         | Crear tema y mensaje raíz                                                   |
+| `GET`    | `/api/channels/:id/forum/audit`                          | Auditoría del foro (moderadores)                                            |
+| `PATCH`  | `/api/channels/:id/forum`                                | Cambiar permiso de publicación (moderadores)                                |
+| `GET`    | `/api/forum/topics/by-message/:messageId`                | Localizar el tema de un mensaje                                             |
+| `GET`    | `/api/forum/topics/:id`                                  | Detalle: tema, mensaje inicial, respuestas y permisos                       |
+| `PATCH`  | `/api/forum/topics/:id`                                  | Editar título y etiquetas                                                   |
+| `DELETE` | `/api/forum/topics/:id`                                  | Borrar tema completo                                                        |
+| `PATCH`  | `/api/forum/topics/:id/state`                            | Abrir, resolver o cerrar el tema                                            |
+| `POST`   | `/api/forum/topics/:id/replies/:messageId/accept`        | Aceptar o quitar solución                                                   |
+| `POST`   | `/api/forum/topics/:id/replies/:messageId/pin`           | Fijar o quitar respuesta fijada                                             |
+| `POST`   | `/api/forum/topics/:id/subscription`                     | Suscribirse o silenciar el tema                                             |
+| `POST`   | `/api/forum/topics/:id/move`                             | Mover el tema a otro foro                                                   |
+| `GET`    | `/api/workspaces/:id/automations`                        | Resumen de reglas, ejecuciones, auditoría y límites (filtrado por permisos) |
+| `POST`   | `/api/workspaces/:id/automations`                        | Crear regla (admin)                                                         |
+| `POST`   | `/api/workspaces/:id/automations/preview`                | Simular regla sin ejecutar acciones (admin)                                 |
+| `GET`    | `/api/workspaces/:id/automations/:ruleId/runs`           | Historial de ejecuciones de una regla                                       |
+| `PATCH`  | `/api/workspaces/:id/automations/:ruleId`                | Editar regla (admin)                                                        |
+| `POST`   | `/api/workspaces/:id/automations/:ruleId/toggle`         | Activar o pausar regla (admin)                                              |
+| `POST`   | `/api/workspaces/:id/automations/:ruleId/duplicate`      | Duplicar regla pausada (admin)                                              |
+| `DELETE` | `/api/workspaces/:id/automations/:ruleId`                | Borrar regla e historial (admin)                                            |
+| `GET`    | `/api/workspaces/:id/notifications`                      | Preferencias, palabras clave, overrides y bandeja con contadores            |
+| `GET`    | `/api/workspaces/:id/notifications/summary`              | Resumen único de avisos no leídos desde `since` (`total`, tipos y canales)  |
+| `PATCH`  | `/api/workspaces/:id/notifications/preferences`          | Modo global y horario de silencio con zona horaria                          |
+| `PUT`    | `/api/workspaces/:id/notifications/keywords`             | Reemplazar palabras clave propias                                           |
+| `PUT`    | `/api/workspaces/:id/notifications/overrides`            | Ajustar un canal o tema de foro (`all`/`mentions`/`muted`/`null`)           |
+| `POST`   | `/api/workspaces/:id/notifications/read-all`             | Marcar todas las notificaciones como leídas                                 |
+| `POST`   | `/api/workspaces/:id/notifications/:notificationId/read` | Marcar o desmarcar un aviso como leído                                      |
+| `PATCH`  | `/api/me/dnd`                                            | Activar o desactivar No molestar (`enabled`, `minutes` opcional o `null`)   |
 
 Los errores tienen la forma `{ "error": "...", "code": "..." }`. Los códigos HTTP habituales son 400, 401, 403, 404, 409, 413, 429 y 500.
 
@@ -233,6 +246,8 @@ Eventos del servidor:
 - `agent.approval`: aprobación nueva o resuelta.
 - `automations.refresh`: cambió una regla o su historial.
 - `automation.notification`: una regla avisó a una persona.
+- `notification.created`: aviso nuevo para una persona, con `system` calculado en servidor (`false` si No molestar u horario de silencio están activos).
+- `notifications.refresh`: cambió la bandeja o las preferencias de notificaciones.
 
 El cliente aplica eventos al canal activo y refresca el bootstrap cuando cambia la estructura. Si se reconecta, vuelve a pedir bootstrap y mensajes.
 
@@ -303,7 +318,7 @@ La caché permite cambiar de canal sin volver a pedir todo. Al abrir un canal se
 
 En canales de tipo foro, `App.tsx` renderiza `ForumView` (carga perezosa) con estado propio: lista de temas, filtros, orden, búsqueda, tema abierto, respuesta citada, edición/movimiento y modal de ajustes con auditoría. La vista se refresca cuando llega `forum.refresh` o un evento `message.*` del foro activo; los turnos de agente del canal se pasan completos para poder mostrar streaming dentro de cada tema. La búsqueda, la actividad y los guardados abren el tema correspondiente con `forumTopicForMessage`.
 
-Los paneles de **búsqueda global**, **guardados**, **marcador**, **nota**, **listas** y **programados** se cargan con `React.lazy` y se abren desde la cabecera del canal, la paleta, el tema de foro o la barra lateral. `App.tsx` mantiene el estado del panel, la ruta SPA (`/m/:id`, `/notes/:id`, `/lists/:id`, `/forum/topics/:id`), el enrutado de clics en enlaces internos y el atajo `Ctrl/Cmd+Shift+F`. `SearchPanel` consulta la API con filtros y navega resultados con teclado; `SavedPanel` y `BookmarkModal` gestionan etiqueta, nota y privacidad. `ChatView` recibe `unreadMarkerSeq`, `unreadCount` y `onLoadUnread`, muestra la barra de salto y el separador «Nuevo», y guarda en `localStorage` un ancla `{messageId, offset}` por persona, espacio y canal. `lib/realtime-bus.ts` comparte el WebSocket entre `App` y `NotePanel` para unir/abandonar notas, enviar operaciones y presencia y recibir `note.*`. `NotePanel` pinta cursores remotos con un espejo del textarea y muestra quién mira o escribe; `ListsPanel` abre el editor en un modal ancho con filtro/orden en servidor; `ScheduledPanel` tiene pestañas de mensajes y recordatorios; `RemindModal` crea recordatorios rápidos o con fecha concreta.
+Los paneles de **búsqueda global**, **guardados**, **marcador**, **nota**, **listas** y **programados** se cargan con `React.lazy` y se abren desde la cabecera del canal, la paleta, el tema de foro o la barra lateral. `App.tsx` mantiene el estado del panel, la ruta SPA (`/m/:id`, `/notes/:id`, `/lists/:id`, `/forum/topics/:id`), el enrutado de clics en enlaces internos y el atajo `Ctrl/Cmd+Shift+F`. La bandeja (`NotificationInbox`) y las preferencias (`NotificationsPanel`) también son perezosas y se abren desde la barra lateral, la paleta o el pie del perfil; los avisos se actualizan con `notification.created` y `notifications.refresh`, se agrupan por canal consecutivo en `lib/notifications.ts` y la última marca de lectura por persona y espacio vive en `localStorage` (`nexo.notifications.lastSeen.<userId>.<wsId>`). En reconexión o vuelta tras más de un minuto, `checkMissedSummary` pide un único resumen y muestra un solo toast (y como máximo una notificación del sistema si está permitido); el clic de un aviso abre el canal, hace scroll al mensaje y lo resalta. En escritorio Tauri, `showDesktopNotification` registra `onAction` del plugin de notificaciones y guarda el manejador por `nexoNotificationId` para abrir el mensaje concreto al pulsar. `SearchPanel` consulta la API con filtros y navega resultados con teclado; `SavedPanel` y `BookmarkModal` gestionan etiqueta, nota y privacidad. `ChatView` recibe `unreadMarkerSeq`, `unreadCount` y `onLoadUnread`, muestra la barra de salto y el separador «Nuevo», y guarda en `localStorage` un ancla `{messageId, offset}` por persona, espacio y canal. `lib/realtime-bus.ts` comparte el WebSocket entre `App` y `NotePanel` para unir/abandonar notas, enviar operaciones y presencia y recibir `note.*`. `NotePanel` pinta cursores remotos con un espejo del textarea y muestra quién mira o escribe; `ListsPanel` abre el editor en un modal ancho con filtro/orden en servidor; `ScheduledPanel` tiene pestañas de mensajes y recordatorios; `RemindModal` crea recordatorios rápidos o con fecha concreta.
 
 Las **llamadas** viven en `CallManager` (memoria del proceso, sin tabla nueva) y se señalan por el mismo WebSocket `/ws` con oferta/respuesta SDP y candidatos ICE entre participantes. El cliente abre `CallRoom` con `React.lazy` solo al entrar o volver a una llamada; mantiene una conexión `RTCPeerConnection` por persona con tres transceptores fijos (audio, cámara y pantalla) y `replaceTrack` para activar o quitar pistas sin renegociar. El recién llegado inicia las ofertas a quienes ya estaban; el resto espera la oferta. `App.tsx` guarda las llamadas activas en `callsByChannel`, derivada de `GET /api/calls` y de `call.state`, y pinta el aviso en el canal, el botón de la cabecera y los estados «En llamada» de barra lateral, personas y mensajes. `CallRoom` usa `lib/realtime-bus.ts` para `call.joined/state/signal/error`; el tono de entrada, el indicador de quién habla (análisis de volumen con WebAudio) y la pantalla compartida destacada son locales al navegador. Al quedarse la llamada sin participantes, el servidor publica un mensaje normal con duración y nombres usando `createMessage` y emite `call.state` con `null`. El detalle de protocolo, límites, coturn y pruebas está en [CALLS.md](CALLS.md).
 
@@ -336,7 +351,7 @@ Riesgos pendientes: sin CSRF token explícito (se apoya en `SameSite=Lax` y JSON
 - Búsqueda global con FTS5, vistas y triggers de sincronización, tokens con prefijo, ranking `bm25` y hasta 10 resultados por tipo; se mide `tookMs`. Medido con 10.000 mensajes: p50 3,85 ms y p95 4,14 ms en local.
 - Fuentes locales, sin peticiones a terceros.
 - CSS propio, sin framework de componentes.
-- Paneles nuevos (`SearchPanel`, `SavedPanel`, `BookmarkModal`, `NotePanel`, `ListsPanel`, `ScheduledPanel`, `RemindModal`) y sala de llamadas (`CallRoom` con su CSS) con carga perezosa; `discovery.css` se carga solo con búsqueda/guardados/marcador. Presupuesto del bundle revisado a 170/34/204 KB gzip con justificación en `docs/PLAN.md`.
+- Paneles nuevos (`SearchPanel`, `SavedPanel`, `BookmarkModal`, `NotePanel`, `ListsPanel`, `ScheduledPanel`, `RemindModal`, `AutomationsPanel`, `AutomationEditor`, `NotificationInbox`, `NotificationsPanel`) y sala de llamadas (`CallRoom` con su CSS) con carga perezosa; `discovery.css`, `automations.css` y `notifications.css` se cargan solo con sus paneles. Presupuesto del bundle revisado a 191/39/230 KB gzip con justificación en `docs/PLAN.md`.
 
 ## 11. Camino de escala
 
@@ -367,6 +382,7 @@ La API y los eventos deben versionarse antes de separar servicios.
 - `apps/server/test/search-perf.test.ts`: base temporal con 10.000 mensajes, índice FTS5 y 20 consultas HTTP; falla si el p95 de búsqueda supera 300 ms.
 - `apps/server/test/scheduled.test.ts`: programados (entrega, cancelación, fallo), recordatorios (entrega y cancelación) y eventos en directo.
 - `apps/server/test/automations.test.ts`: CRUD, permisos, vista previa, historial y auditoría; disparadores por mensaje (palabra, persona y etiqueta), foro, lista y horario; acciones de mensaje, aviso, mención a agente, tema y fila; anti-bucle y límite por minuto; aislamiento de canales privados; agente en modo de prueba, con aprobación y con límite alcanzado.
+- `apps/server/test/notifications.test.ts`: helpers puros (tildes/mayúsculas, tipos de aviso, horario con zona y No molestar); modos, overrides por canal y tema, palabras clave y lectura; hilos, foro y tema; silencio, No molestar, resumen y permisos.
 - `apps/server/test/support.ts`: utilidades de integración con servidor real y clientes WebSocket.
 - `packages/acp/test/*`: peer, cliente y agente en memoria, framing, puente WS↔stdio con un agente fixture, token rechazado y caída del agente.
 - `apps/demo-agent/test/*`: intenciones, extracción de notas y resumen del agente demo.
@@ -378,6 +394,7 @@ La API y los eventos deben versionarse antes de separar servicios.
 - `apps/web/src/lib/schedule.test.ts`: fechas locales, opciones rápidas y etiquetas de estado.
 - `apps/web/src/lib/app-links.test.ts`: parseo de rutas y query de enlaces internos, incluido `/m/:id`.
 - `apps/web/src/lib/search.test.ts`: tipos y etiquetas de búsqueda, rangos hoy/esta semana/rango personalizado y agrupación de resultados.
+- `apps/web/src/lib/notifications.test.ts`: agrupación de avisos consecutivos del mismo canal, filtros, gating del sistema con No molestar y horario de silencio, y textos de resumen.
 - `apps/web/src/lib/calls.test.ts`: temporizador, diferencia de participantes (entradas, salidas y avisos), tope, aviso de otra llamada y mensajes de error de micrófono/cámara/pantalla.
 - `pnpm typecheck`: tipos en todo el monorepo.
 - `pnpm build`: compilación de shared, acp, demo-agent, servidor y cliente.

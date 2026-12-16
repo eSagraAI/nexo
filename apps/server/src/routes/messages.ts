@@ -74,7 +74,7 @@ const saveSchema = z.object({
 })
 
 export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void {
-  const { db, hub, agents, automations } = deps
+  const { db, hub, agents, automations, notifications } = deps
 
   app.post('/api/channels/:id/messages', async (request, reply) => {
     const user = requireUser(request, db)
@@ -95,6 +95,7 @@ export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void
         embed: input.embed,
       },
       automations,
+      notifications,
     )
     reply.code(201)
     return message

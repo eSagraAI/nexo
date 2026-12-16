@@ -13,6 +13,8 @@ export const AUTOMATION_MAX_CHAIN_DEPTH = 5
 export const AUTOMATION_MAX_ACTIONS = 8
 export const AUTOMATION_NAME_MAX_LENGTH = 80
 export const AUTOMATION_DESCRIPTION_MAX_LENGTH = 300
+export const NOTIFICATION_KEYWORDS_MAX = 30
+export const NOTIFICATION_KEYWORD_MAX_LENGTH = 60
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '🙌'] as const
 
@@ -57,6 +59,7 @@ export interface User {
   statusText: string
   avatarColor: string
   isAgent: boolean
+  dndUntil: string | null
   createdAt: string
 }
 
@@ -68,6 +71,7 @@ export interface UserSummary {
   statusText: string
   avatarColor: string
   isAgent: boolean
+  dndUntil: string | null
 }
 
 export interface WorkspaceSummary {
@@ -609,6 +613,87 @@ export interface ActivityResponse {
     threads: number
     unread: number
   }
+}
+
+export type NotificationKind = 'mention' | 'thread' | 'keyword' | 'channel' | 'dm'
+export type NotificationMode = 'all' | 'mentions' | 'none'
+export type NotificationOverrideMode = 'all' | 'mentions' | 'muted'
+export type NotificationScopeType = 'channel' | 'topic'
+
+export interface NotificationPreferences {
+  mode: NotificationMode
+  quietEnabled: boolean
+  quietStart: string
+  quietEnd: string
+  timezone: string
+  dndUntil: string | null
+  dndActive: boolean
+  quietActive: boolean
+}
+
+export interface NotificationOverride {
+  scopeType: NotificationScopeType
+  scopeId: string
+  mode: NotificationOverrideMode
+}
+
+export interface NotificationItem {
+  id: string
+  kind: NotificationKind
+  channel: ActivityChannel | null
+  message: Message | null
+  messageId: string | null
+  parentId: string | null
+  seq: number | null
+  authorName: string
+  snippet: string
+  keyword: string | null
+  createdAt: string
+  read: boolean
+}
+
+export interface NotificationCounts {
+  all: number
+  mentions: number
+  threads: number
+  other: number
+  unread: number
+}
+
+export interface NotificationsOverviewResponse {
+  preferences: NotificationPreferences
+  keywords: string[]
+  overrides: NotificationOverride[]
+  notifications: NotificationItem[]
+  counts: NotificationCounts
+  serverTime: string
+}
+
+export interface NotificationSummaryChannel {
+  channelId: string | null
+  channelName: string
+  count: number
+  unread: number
+  latestSnippet: string
+  latestAt: string
+}
+
+export interface NotificationSummaryResponse {
+  since: string
+  total: number
+  unread: number
+  kinds: {
+    mentions: number
+    threads: number
+    other: number
+  }
+  channels: NotificationSummaryChannel[]
+  systemAllowed: boolean
+}
+
+export interface DndResponse {
+  user: User
+  dndUntil: string | null
 }
 
 export interface SavedMessage {
@@ -1165,6 +1250,8 @@ export type ServerRealtimeEvent =
       channelId: string | null
     }
   | { type: 'reminder.due'; reminder: Reminder }
+  | { type: 'notification.created'; notification: NotificationItem; system: boolean }
+  | { type: 'notifications.refresh' }
   | { type: 'lists.refresh'; channelId: string }
   | { type: 'call.state'; channelId: string; call: CallSnapshot | null }
   | { type: 'call.joined'; call: CallSnapshot }

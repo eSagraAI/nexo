@@ -5,7 +5,8 @@ import type {
   WorkspaceMember,
   WorkspaceRole,
 } from '@nexo/shared'
-import { Bot, MessageCircle, PhoneCall, UserPlus, X } from 'lucide-react'
+import { Bot, MessageCircle, Moon, PhoneCall, UserPlus, X } from 'lucide-react'
+import { isDndActive } from '../lib/notifications'
 import { Avatar } from './Avatar'
 
 const ROLE_LABELS: Record<WorkspaceRole, string> = {
@@ -67,6 +68,12 @@ function MemberRow({ member, me, online, channelRole, inCall = false, onOpenDm }
             <span className="member-chip is-call">
               <PhoneCall size={10} aria-hidden="true" />
               En llamada
+            </span>
+          )}
+          {!member.isAgent && isDndActive(member.dndUntil) && (
+            <span className="member-chip is-dnd" title="No molestar">
+              <Moon size={10} aria-hidden="true" />
+              No molestar
             </span>
           )}
           {channelRole && <span className="member-chip">En el canal</span>}

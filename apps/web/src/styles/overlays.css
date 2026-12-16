@@ -772,6 +772,24 @@
   overflow-wrap: anywhere;
 }
 
+.toast-action {
+  flex: none;
+  height: 25px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--brand) 28%, transparent);
+  border-radius: 8px;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  font-size: 11px;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.toast-action:hover {
+  background: color-mix(in srgb, var(--brand-soft) 70%, var(--brand) 18%);
+}
+
 .toast-close {
   display: inline-flex;
   align-items: center;

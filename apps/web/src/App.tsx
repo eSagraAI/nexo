@@ -9,6 +9,9 @@ import type {
   InviteInfo,
   MeResponse,
   Message,
+  NotificationItem,
+  NotificationPreferences,
+  NotificationsOverviewResponse,
   ReactionGroup,
   SavedMessage,
   SearchResult,
@@ -51,8 +54,13 @@ import {
   initDesktopBridge,
   showDesktopNotification,
 } from './lib/desktop'
-import { messagesMentionUser } from './lib/format'
 import { isForumChannel } from './lib/forum'
+import {
+  missedSummaryText,
+  notificationSystemBody,
+  notificationSystemTitle,
+  systemNotificationsAllowed,
+} from './lib/notifications'
 import { recordPerf } from './lib/perf'
 import { emitRealtimeEvent } from './lib/realtime-bus'
 import { formatScheduleDate } from './lib/schedule'
@@ -71,6 +79,8 @@ const RemindModal = lazy(() => import('./components/RemindModal'))
 const CallRoom = lazy(() => import('./components/CallRoom'))
 const SearchPanel = lazy(() => import('./components/SearchPanel'))
 const BookmarkModal = lazy(() => import('./components/BookmarkModal'))
+const NotificationInbox = lazy(() => import('./components/NotificationInbox'))
+const NotificationsPanel = lazy(() => import('./components/NotificationsPanel'))
 
 type Theme = 'light' | 'dark'
 type Density = 'comfortable' | 'compact'
@@ -83,6 +93,8 @@ type PanelState =
   | { type: 'pinned' }
   | { type: 'agents' }
   | { type: 'automations' }
+  | { type: 'inbox' }
+  | { type: 'notification-settings' }
   | {
       type: 'note'
       noteId?: string
@@ -154,6 +166,7 @@ function summaryOf(user: User): UserSummary {
     statusText: user.statusText,
     avatarColor: user.avatarColor,
     isAgent: user.isAgent,
+    dndUntil: user.dndUntil,
   }
 }
 
@@ -341,6 +354,9 @@ export function App() {
     unread: 0,
   })
   const [activityVersion, setActivityVersion] = useState(0)
+  const [notificationUnread, setNotificationUnread] = useState(0)
+  const [notificationPrefs, setNotificationPrefs] = useState<NotificationPreferences | null>(null)
+  const [notificationsVersion, setNotificationsVersion] = useState(0)
   const [agentTurns, setAgentTurns] = useState<Record<string, AgentStreamState>>({})
   const [approvals, setApprovals] = useState<Record<string, AgentApproval>>({})
   const [agentsVersion, setAgentsVersion] = useState(0)
@@ -375,6 +391,10 @@ export function App() {
   const threadRequestRef = useRef(0)
   const toastIdRef = useRef(0)
   const activityTimerRef = useRef<number | null>(null)
+  const notificationPrefsRef = useRef<NotificationPreferences | null>(null)
+  const hadHelloRef = useRef(false)
+  const summaryBusyRef = useRef(false)
+  const openInboxRef = useRef<() => void>(() => undefined)
   const forumNonceRef = useRef(0)
   const initialLoadRecordedRef = useRef(false)
   const jumpToMessageRef = useRef<
@@ -393,6 +413,7 @@ export function App() {
   channelCacheRef.current = channelCache
   favoritesKeyRef.current = favoritesKey
   notifyEnabledRef.current = notifyEnabled
+  notificationPrefsRef.current = notificationPrefs
   callSessionRef.current = callSession
   callsByChannelRef.current = callsByChannel
   const inCallIds = useMemo(() => {
@@ -404,15 +425,31 @@ export function App() {
   }, [callsByChannel])
   const favoriteIds = useMemo(() => new Set(favorites), [favorites])
 
-  const toast = useCallback((message: string, tone: ToastItem['tone'] = 'info') => {
-    toastIdRef.current += 1
-    const id = toastIdRef.current
-    setToasts((current) => [...current.slice(-3), { id, message, tone }])
-    window.setTimeout(
-      () => setToasts((current) => current.filter((item) => item.id !== id)),
-      tone === 'error' ? 5000 : 3200,
-    )
-  }, [])
+  const toast = useCallback(
+    (
+      message: string,
+      tone: ToastItem['tone'] = 'info',
+      options?: { actionLabel?: string; onAction?: () => void; duration?: number },
+    ) => {
+      toastIdRef.current += 1
+      const id = toastIdRef.current
+      setToasts((current) => [
+        ...current.slice(-3),
+        {
+          id,
+          message,
+          tone,
+          actionLabel: options?.actionLabel,
+          onAction: options?.onAction,
+        },
+      ])
+      window.setTimeout(
+        () => setToasts((current) => current.filter((item) => item.id !== id)),
+        options?.duration ?? (tone === 'error' ? 5000 : 3200),
+      )
+    },
+    [],
+  )
 
   const dismissToast = useCallback((id: number) => {
     setToasts((current) => current.filter((item) => item.id !== id))
@@ -859,6 +896,113 @@ export function App() {
     }, 500)
   }, [refreshActivity])
 
+  const markNotificationSeen = useCallback(
+    (workspaceId: string | null, viewerId: string | null, at = Date.now()) => {
+      if (!workspaceId || !viewerId) return
+      try {
+        localStorage.setItem(`nexo.notifications.lastSeen.${viewerId}.${workspaceId}`, String(at))
+      } catch {
+        // Sin acceso al almacenamiento local.
+      }
+    },
+    [],
+  )
+
+  const refreshNotificationState = useCallback(async () => {
+    const workspaceId = activeWorkspaceRef.current
+    if (!workspaceId) return
+    try {
+      const data = await api.notificationsOverview(workspaceId)
+      if (activeWorkspaceRef.current !== workspaceId) return
+      setNotificationUnread(data.counts.unread)
+      setNotificationPrefs(data.preferences)
+      notificationPrefsRef.current = data.preferences
+    } catch {
+      // El panel y los eventos en directo vuelven a intentarlo.
+    }
+  }, [])
+
+  const handleNotificationOverview = useCallback((overview: NotificationsOverviewResponse) => {
+    setNotificationUnread(overview.counts.unread)
+    setNotificationPrefs(overview.preferences)
+    notificationPrefsRef.current = overview.preferences
+  }, [])
+
+  const handleNotificationUnread = useCallback((unread: number) => {
+    setNotificationUnread(unread)
+  }, [])
+
+  const handleDndChanged = useCallback((updated: User, dndUntil: string | null) => {
+    const patch = <T extends { id: string; dndUntil?: string | null }>(item: T): T =>
+      item.id === updated.id ? { ...item, ...updated, dndUntil } : item
+    setMe((previous) => (previous ? { ...previous, ...updated, dndUntil } : previous))
+    setBoot((previous) =>
+      previous
+        ? {
+            ...previous,
+            members: previous.members.map((member) => patch(member)),
+            dms: previous.dms.map((dm) =>
+              dm.dmUser?.id === updated.id
+                ? { ...dm, dmUser: { ...dm.dmUser, ...updated, dndUntil } }
+                : dm,
+            ),
+          }
+        : previous,
+    )
+    setNotificationPrefs((previous) =>
+      previous ? { ...previous, dndUntil, dndActive: Boolean(dndUntil) } : previous,
+    )
+  }, [])
+
+  const checkMissedSummary = useCallback(
+    async (workspaceId: string, reconnect: boolean) => {
+      const viewer = meRef.current
+      if (!viewer || summaryBusyRef.current) return
+      const key = `nexo.notifications.lastSeen.${viewer.id}.${workspaceId}`
+      let stored = 0
+      try {
+        stored = Number(localStorage.getItem(key) ?? '0') || 0
+      } catch {
+        stored = 0
+      }
+      const now = Date.now()
+      if (!stored || (!reconnect && now - stored < 60_000)) {
+        markNotificationSeen(workspaceId, viewer.id, now)
+        return
+      }
+      summaryBusyRef.current = true
+      try {
+        const summary = await api.notificationsSummary(workspaceId, new Date(stored).toISOString())
+        if (activeWorkspaceRef.current === workspaceId && summary.total > 0) {
+          const text = missedSummaryText(summary)
+          toast(text, 'info', {
+            actionLabel: 'Ver notificaciones',
+            onAction: () => openInboxRef.current(),
+            duration: 9000,
+          })
+          if (
+            notifyEnabledRef.current &&
+            summary.systemAllowed &&
+            systemNotificationsAllowed(notificationPrefsRef.current, new Date())
+          ) {
+            void showDesktopNotification({
+              title: 'Novedades mientras no estabas',
+              body: text,
+              tag: `nexo-summary-${workspaceId}`,
+              onClick: () => openInboxRef.current(),
+            })
+          }
+        }
+      } catch {
+        // Si falla el resumen, no interrumpimos la vuelta a la aplicación.
+      } finally {
+        summaryBusyRef.current = false
+        markNotificationSeen(workspaceId, viewer.id, Date.now())
+      }
+    },
+    [markNotificationSeen, toast],
+  )
+
   // Aprobaciones pendientes del canal activo (para refrescar tras recargar la página).
   const loadChannelApprovals = useCallback(async (channelId: string) => {
     try {
@@ -1123,43 +1267,6 @@ export function App() {
     }
   }, [openAppLink])
 
-  const notifyIncoming = useCallback(
-    (message: Message) => {
-      if (!notifyEnabledRef.current) return
-      const currentBoot = bootRef.current
-      const viewer = meRef.current
-      if (!currentBoot || !viewer || message.author.id === viewer.id || message.parentId) return
-      const channel = [...currentBoot.channels, ...currentBoot.dms].find(
-        (item) => item.id === message.channelId,
-      )
-      if (!channel) return
-      const focusedActive =
-        activeChannelRef.current === message.channelId &&
-        document.visibilityState === 'visible' &&
-        document.hasFocus()
-      if (focusedActive) return
-      const mentioned = messagesMentionUser(message.content, viewer.name)
-      const title =
-        channel.kind === 'dm'
-          ? message.author.name
-          : mentioned
-            ? `${message.author.name} te mencionó en #${channel.name}`
-            : `#${channel.name} · ${message.author.name}`
-      const body =
-        message.content.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140) ||
-        (message.attachments.length > 0 ? 'Archivo adjunto' : 'Nuevo mensaje')
-      void showDesktopNotification({
-        title,
-        body,
-        tag: `nexo-${message.channelId}`,
-        onClick: () => {
-          void activateChannel(message.channelId, bootRef.current)
-        },
-      })
-    },
-    [activateChannel],
-  )
-
   const applyCallsSnapshot = useCallback((calls: CallSnapshot[]) => {
     setCallsByChannel(Object.fromEntries(calls.map((call) => [call.channelId, call])))
   }, [])
@@ -1186,6 +1293,10 @@ export function App() {
       switch (event.type) {
         case 'hello': {
           setOnlineIds(new Set(event.onlineUserIds))
+          const wsId = activeWorkspaceRef.current
+          const reconnect = hadHelloRef.current
+          hadHelloRef.current = true
+          if (wsId) void checkMissedSummary(wsId, reconnect)
           const channelId = activeChannelRef.current
           if (channelId && bootRef.current) {
             void activateChannel(channelId, bootRef.current, {
@@ -1243,9 +1354,56 @@ export function App() {
           setAutomationsVersion((version) => version + 1)
           break
         }
+        case 'notification.created': {
+          const item = event.notification
+          if (!item.read) setNotificationUnread((count) => count + 1)
+          setNotificationsVersion((version) => version + 1)
+          markNotificationSeen(activeWorkspaceRef.current, meRef.current?.id ?? null)
+          const focusedActive =
+            Boolean(item.channel && activeChannelRef.current === item.channel.id) &&
+            document.visibilityState === 'visible' &&
+            document.hasFocus()
+          if (
+            notifyEnabledRef.current &&
+            event.system &&
+            !focusedActive &&
+            systemNotificationsAllowed(notificationPrefsRef.current, new Date())
+          ) {
+            void showDesktopNotification({
+              title: notificationSystemTitle(item),
+              body: notificationSystemBody(item),
+              tag: `nexo-notification-${item.id}`,
+              onClick: () => {
+                const workspaceId = activeWorkspaceRef.current
+                if (workspaceId) {
+                  void api.markNotificationRead(workspaceId, item.id, true).catch(() => undefined)
+                }
+                if (item.channel && item.messageId && item.seq !== null) {
+                  void jumpToMessageRef.current(
+                    item.channel.id,
+                    item.messageId,
+                    item.parentId,
+                    item.seq,
+                  )
+                } else if (item.channel) {
+                  void activateChannel(item.channel.id, bootRef.current)
+                }
+              },
+            })
+          }
+          break
+        }
+        case 'notifications.refresh': {
+          setNotificationsVersion((version) => version + 1)
+          void refreshNotificationState()
+          break
+        }
         case 'automation.notification': {
           toast(`Automatización «${event.ruleName}»: ${event.text}`, 'info')
-          if (notifyEnabledRef.current) {
+          if (
+            notifyEnabledRef.current &&
+            systemNotificationsAllowed(notificationPrefsRef.current, new Date())
+          ) {
             void showDesktopNotification({
               title: `Automatización «${event.ruleName}»`,
               body: event.text.replace(/\s+/g, ' ').trim().slice(0, 140),
@@ -1551,7 +1709,7 @@ export function App() {
               return { ...previous, [message.channelId]: nextChannel }
             })
           }
-          if (isNew && !self) notifyIncoming(message)
+          markNotificationSeen(activeWorkspaceRef.current, meRef.current?.id ?? null)
           scheduleActivityRefresh()
           break
         }
@@ -1564,8 +1722,10 @@ export function App() {
       applyReactionsLocal,
       applySavedLocal,
       applyUpdatedMessage,
+      checkMissedSummary,
       commitThread,
-      notifyIncoming,
+      markNotificationSeen,
+      refreshNotificationState,
       scheduleActivityRefresh,
       scheduleRefresh,
       toast,
@@ -1606,6 +1766,7 @@ export function App() {
         setActiveWorkspaceId(wsId)
         setForumOpenTopic(null)
         void refreshActivity()
+        void refreshNotificationState()
         try {
           localStorage.setItem('nexo.workspace', wsId)
         } catch {
@@ -1654,7 +1815,7 @@ export function App() {
         )
       }
     },
-    [activateChannel, refreshActivity, refreshMe, toast],
+    [activateChannel, refreshActivity, refreshMe, refreshNotificationState, toast],
   )
 
   const openWorkspace = useCallback(
@@ -1683,6 +1844,8 @@ export function App() {
         setActiveWorkspaceId(workspaceId)
         setBoot(data)
         void refreshActivity()
+        void refreshNotificationState()
+        void checkMissedSummary(workspaceId, false)
         try {
           localStorage.setItem('nexo.workspace', workspaceId)
         } catch {
@@ -1720,7 +1883,15 @@ export function App() {
         setBootLoading(false)
       }
     },
-    [activateChannel, commitThread, openAppLink, refreshActivity, toast],
+    [
+      activateChannel,
+      checkMissedSummary,
+      commitThread,
+      openAppLink,
+      refreshActivity,
+      refreshNotificationState,
+      toast,
+    ],
   )
 
   const refreshAll = useCallback(async () => {
@@ -1827,6 +1998,12 @@ export function App() {
     setHighlightMessageId(null)
     setUnreadMarker(null)
     setActivityCounts({ mentions: 0, threads: 0, unread: 0 })
+    setNotificationUnread(0)
+    setNotificationPrefs(null)
+    notificationPrefsRef.current = null
+    setNotificationsVersion(0)
+    hadHelloRef.current = false
+    summaryBusyRef.current = false
     setForumOpenTopic(null)
     setAgentTurns({})
     setApprovals({})
@@ -1869,6 +2046,11 @@ export function App() {
     setUnreadMarker(null)
     setSearchSeed(null)
     setActivityCounts({ mentions: 0, threads: 0, unread: 0 })
+    setNotificationUnread(0)
+    setNotificationPrefs(null)
+    notificationPrefsRef.current = null
+    hadHelloRef.current = false
+    summaryBusyRef.current = false
     setForumOpenTopic(null)
     setAgentTurns({})
     setApprovals({})
@@ -2047,6 +2229,29 @@ export function App() {
     setSidebarOpen(false)
     setAutomationsVersion((version) => version + 1)
   }, [commitThread])
+
+  const openInbox = useCallback(() => {
+    threadRequestRef.current += 1
+    commitThread(null)
+    const next: PanelState = { type: 'inbox' }
+    panelRef.current = next
+    setPanel(next)
+    setSidebarOpen(false)
+    setNotificationsVersion((version) => version + 1)
+    void refreshNotificationState()
+  }, [commitThread, refreshNotificationState])
+  openInboxRef.current = openInbox
+
+  const openNotificationSettings = useCallback(() => {
+    threadRequestRef.current += 1
+    commitThread(null)
+    const next: PanelState = { type: 'notification-settings' }
+    panelRef.current = next
+    setPanel(next)
+    setSidebarOpen(false)
+    setNotificationsVersion((version) => version + 1)
+    void refreshNotificationState()
+  }, [commitThread, refreshNotificationState])
 
   const openNote = useCallback(
     (options: {
@@ -2720,6 +2925,21 @@ export function App() {
     [jumpToMessage],
   )
 
+  const openNotificationItem = useCallback(
+    (item: NotificationItem) => {
+      if (item.channel && item.messageId && item.seq !== null) {
+        void jumpToMessage(item.channel.id, item.messageId, item.parentId, item.seq)
+        return
+      }
+      if (item.channel) {
+        void activateChannel(item.channel.id, bootRef.current)
+        return
+      }
+      toast('El mensaje de este aviso ya no está disponible.', 'info')
+    },
+    [activateChannel, jumpToMessage, toast],
+  )
+
   const handleChannelCreated = useCallback(
     async (channel: ChannelSummary) => {
       setModal(null)
@@ -2936,6 +3156,8 @@ export function App() {
       onCreateWorkspace: () => setModal({ type: 'create-workspace' }),
       onOpenMembers: openMembers,
       onOpenActivity: openActivity,
+      onOpenInbox: openInbox,
+      onOpenNotificationSettings: openNotificationSettings,
       onOpenSaved: openSaved,
       onOpenAgents: openAgents,
       onOpenAutomations: openAutomations,
@@ -2952,7 +3174,9 @@ export function App() {
       openActivity,
       openAgents,
       openAutomations,
+      openInbox,
       openMembers,
+      openNotificationSettings,
       openSaved,
       openSearchPanel,
       toggleDensity,
@@ -2979,6 +3203,8 @@ export function App() {
       onCreateWorkspace: () => setModal({ type: 'create-workspace' }),
       onOpenMembers: openMembers,
       onOpenActivity: openActivity,
+      onOpenInbox: openInbox,
+      onOpenNotificationSettings: openNotificationSettings,
       onOpenSaved: openSaved,
       onOpenAgents: openAgents,
       onOpenAutomations: openAutomations,
@@ -2999,7 +3225,9 @@ export function App() {
       openActivity,
       openAgents,
       openAutomations,
+      openInbox,
       openMembers,
+      openNotificationSettings,
       openPinned,
       openSaved,
       openSearchPanel,
@@ -3095,6 +3323,9 @@ export function App() {
           onOpenScheduled={openScheduled}
           onOpenAgents={handlers.onOpenAgents}
           onOpenAutomations={openAutomations}
+          onOpenInbox={openInbox}
+          onOpenNotificationSettings={openNotificationSettings}
+          notificationUnread={notificationUnread}
           onCreateAgent={handlers.onCreateAgent}
           canManageAgents={canManageAgents}
           onOpenShortcuts={handlers.onOpenShortcuts}
@@ -3308,6 +3539,36 @@ export function App() {
                   refreshKey={activityVersion}
                   onClose={closePanel}
                   onOpenItem={openActivityItem}
+                />
+              </Suspense>
+            )}
+
+            {panel?.type === 'inbox' && (
+              <Suspense fallback={<PanelFallback label="Abriendo notificaciones" />}>
+                <NotificationInbox
+                  boot={boot}
+                  me={me}
+                  refreshKey={notificationsVersion}
+                  onClose={closePanel}
+                  onOpenItem={openNotificationItem}
+                  onOpenSettings={openNotificationSettings}
+                  onToast={toast}
+                  onChanged={handleNotificationUnread}
+                />
+              </Suspense>
+            )}
+
+            {panel?.type === 'notification-settings' && (
+              <Suspense fallback={<PanelFallback label="Abriendo preferencias" />}>
+                <NotificationsPanel
+                  boot={boot}
+                  me={me}
+                  refreshKey={notificationsVersion}
+                  onClose={closePanel}
+                  onOpenInbox={openInbox}
+                  onToast={toast}
+                  onChanged={handleNotificationOverview}
+                  onDndChanged={handleDndChanged}
                 />
               </Suspense>
             )}

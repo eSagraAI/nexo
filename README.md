@@ -29,7 +29,7 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 - Tema claro/oscuro, densidad cómoda/compacta, paleta de comandos que ejecuta acciones reales (canales, bandeja, guardados, fijados, búsqueda, tema, densidad, notificaciones) y atajos de teclado con ayuda visible (`?`). El tema sigue al sistema si no eliges uno.
 - Rediseño de interfaz con identidad propia: barra lateral con secciones plegables (Favoritos, Canales, Mensajes directos, Personas), cabecera con miembros y búsqueda, mensajes agrupados por autor, separadores de día fijos, acciones flotantes, menú contextual con clic derecho, estados vacíos y esqueletos de carga.
 - Compositor con barra de formato, autocompletado de menciones con `@` y atajos (`Ctrl/Cmd+B`, `I`, `E`).
-- Notificaciones del escritorio: nativas en la app de Windows y con la API del navegador si concedes permiso.
+- Notificaciones propias tipo Slack: preferencias por persona (todo, solo menciones y respuestas a mis hilos, nada), ajustes por canal y por tema de foro, palabras clave sin distinguir tildes ni mayúsculas, centro de notificaciones con filtros y leído/no leído, No molestar con duración opcional y estado visible junto al nombre, horario de silencio con zona horaria, agrupación de avisos consecutivos del mismo canal y resumen único al volver sin conexión. Las notificaciones del sistema (navegador o app de Windows) respetan No molestar y el horario de silencio y, al pulsarlas, abren el mensaje concreto. Sin push ni correo externo.
 - App de escritorio para Windows con Tauri 2: ventana propia, icono, menú, bandeja del sistema, instancia única y notificaciones nativas.
 - Agentes ACP como miembros: se crean desde la interfaz, tienen usuario, avatar, perfil y chip «Agente», se unen a canales o DM con permisos por canal, reciben el historial reciente y responden en streaming con «escribiendo…» y el texto creciendo.
 - Puente ACP por WebSocket (`/acp`) en el servidor y paquete `@nexo/acp` para conectar agentes locales por stdio desde otro proceso u otra máquina, con adaptadores listos para Claude Code, Codex y un agente de demostración local gratuito.
@@ -127,7 +127,7 @@ Comprueba en una terminal nueva que responden `cargo --version` y `rustc --versi
 - Cerrar la ventana con la X la oculta en la **bandeja del sistema**. Un clic en el icono de la bandeja la vuelve a mostrar; el menú de la bandeja tiene **Abrir Nexo**, **Ocultar Nexo** y **Salir**. `Ctrl+Q` o **Nexo → Salir de Nexo** cierran del todo.
 - Menú nativo: **Nexo** (recargar, salir), **Editar** (deshacer, rehacer, cortar, copiar, pegar, seleccionar todo), **Ir** (paleta, actividad, guardados, búsqueda en el canal), **Ver** (recargar, pantalla completa, tema, modo compacto) y **Ayuda** (atajos, acerca de).
 - Los atajos del menú se suman a los de la web (`Ctrl+K` paleta, `Ctrl+Shift+F` búsqueda, `?` atajos y el resto en la ayuda de la app).
-- Las notificaciones nativas usan el permiso del sistema. Actívalas en el menú de tu avatar o en la paleta (`Ctrl+K` → «notificaciones»). Solo se avisa de mensajes nuevos ajenos cuando el canal no está enfocado.
+- Las notificaciones nativas usan el permiso del sistema. Actívalas en el menú de tu avatar o en la paleta (`Ctrl+K` → «notificaciones»). Respetan **No molestar** y el horario de silencio, y al pulsarlas abren el canal y el mensaje concretos; en Windows el clic se comunica mientras el aviso sigue en pantalla.
 - El tema sigue al de Windows si no has elegido uno en la app.
 - Si abres la app dos veces, se enfoca la ventana existente.
 - La app necesita el servidor de Nexo. Por defecto apunta a `http://127.0.0.1:4000`; puedes cambiarlo con la variable de entorno `NEXO_URL` (por ejemplo `http://192.168.1.20:4000`). Si usas un origen distinto de `127.0.0.1` o `localhost`, añádelo a `remote.urls` en `apps/desktop/src-tauri/capabilities/default.json` y vuelve a compilar.
@@ -246,6 +246,31 @@ Prueba manual documentada (16 de diciembre de 2026, dos cuentas reales en navega
 
 Capturas revisadas en escritorio (1280×720) y móvil (390×720): [no leídos](docs/screenshots/no-leidos-escritorio.png), [búsqueda global](docs/screenshots/busqueda-escritorio.png), [guardados](docs/screenshots/guardados-escritorio.png), [tarjeta de mensaje enlazado](docs/screenshots/enlace-tarjeta-escritorio.png), [enlace permanente con hilo](docs/screenshots/enlace-mensaje-escritorio.png), [búsqueda móvil](docs/screenshots/busqueda-movil.png) y [guardados móvil](docs/screenshots/guardados-movil.png).
 
+## Notificaciones
+
+Abre **Notificaciones** en la barra lateral o desde la paleta (`Ctrl/Cmd + K` → «Abrir centro de notificaciones»). El botón de ajustes de la bandeja abre el panel **Notificaciones** (también en la paleta, «Preferencias de notificaciones»).
+
+- **Preferencias:** modo general «Todo lo de los canales que sigo», «Solo menciones y respuestas a mis hilos» (por defecto) o «Nada». Cada canal y cada tema de foro admite un ajuste propio: según el general, todo, solo menciones o silenciado. La prioridad es tema > canal > modo general; en un canal silenciado solo pasan las palabras clave.
+- **Palabras clave:** hasta 30 palabras o frases por persona. Siempre avisan aunque el canal esté silenciado y no distinguen tildes ni mayúsculas; respetan límites de palabra.
+- **Centro de notificaciones:** bandeja con contadores de no leídos, leído/no leído por aviso, filtros de **Todo**, **Menciones**, **Hilos** y **Lo demás**, salto al mensaje con resaltado y **Marcar todo como leído**. Se cierra con `Esc` y se maneja con teclado.
+- **No molestar y horario de silencio:** No molestar se activa a mano 30 min, 1 h, 4 h, 8 h o sin límite, y el estado aparece junto al nombre en la barra lateral, en personas y en mensajes. El horario de silencio admite desde/hasta y zona horaria (incluida la del navegador). Ambos bloquean las notificaciones del sistema en servidor y cliente, pero nunca los mensajes ni la bandeja.
+- **Resumen y agrupación:** al volver tras más de un minuto sin conexión o reconectar, se muestra un único aviso con lo perdido (total, tipos y canales) y acción para abrir la bandeja, sin una notificación por mensaje. Los avisos consecutivos del mismo canal se agrupan en una tarjeta expandible.
+- **Sistema:** las notificaciones del navegador y de la app Tauri se muestran solo si el permiso está concedido, el canal no está enfocado y visible, y No molestar/silencio lo permiten. Al pulsarlas marcan el aviso como leído y abren el canal y el mensaje concretos; en Windows el clic se informa mientras el toast está en pantalla.
+- **Límites actuales:** sin push ni correo externo por decisión del proyecto; el resumen usa la última marca de `localStorage` de cada navegador; en Windows, una vez que el aviso pasa al Centro de actividades el plugin de notificaciones ya no informa del clic.
+
+Pruebas automáticas del hito:
+
+```bash
+pnpm --filter @nexo/server test -- notifications.test.ts
+pnpm --filter @nexo/web test -- notifications.test.ts
+```
+
+`notifications.test.ts` del servidor cubre helpers puros (tildes/mayúsculas, prioridad de tipos, horario con zona y No molestar), modos y overrides por canal y tema, palabras clave, lectura, hilos y foro, silencio, resumen y permisos. El del cliente cubre agrupación, filtros, gating del sistema y textos de resumen. `NotificationInbox` y `NotificationsPanel` se cargan con `React.lazy` y su CSS solo se descarga al abrir cada panel.
+
+Prueba manual documentada (16 de diciembre de 2026, dos cuentas reales en perfiles aislados y sondeo WebSocket en vivo): Alice silenció `#general`, añadió la palabra clave `revisión` y Bob escribió «Necesito una REVISION urgente del informe»: el aviso de palabra clave llegó en directo aunque el canal estaba silenciado. Dos mensajes más del mismo canal se agruparon como «3 avisos seguidos en #general»; expandir el grupo, abrir un aviso (marcado como leído y salto al mensaje) y **Marcar todo como leído** dejaron el contador a cero. Bob mencionó a `@Alice` y respondió en un hilo de Alice: aparecieron los avisos de mención e hilo y los filtros pasaron a 1/1/6. Con **No molestar** activo 30 min, Bob vio el chip «No molestar» junto al nombre de Alice y el evento `notification.created` llegó con `system: false`; con un horario de silencio activo (12:00–15:00 UTC) también llegó `system: false`, y al desactivarlo `system: true`. Tras simular 10 minutos sin conexión (última marca antigua) y recargar, apareció un único toast «Mientras no estabas: 3 avisos · 3 en «general».» con el botón «Ver notificaciones».
+
+Capturas revisadas en escritorio (1280×720) y móvil (390×720): [bandeja](docs/screenshots/notificaciones-escritorio.png), [preferencias y No molestar](docs/screenshots/notificaciones-preferencias-escritorio.png), [palabras clave y canales](docs/screenshots/notificaciones-palabras-clave-escritorio.png), [bandeja móvil](docs/screenshots/notificaciones-movil.png) y [preferencias móvil](docs/screenshots/notificaciones-preferencias-movil.png).
+
 ## Automatizaciones
 
 Abre **Automatizaciones** en la barra lateral o desde la paleta (`Ctrl/Cmd + K`). Solo `owner` y `admin` crean, editan, duplican, activan, pausan y borran reglas; el resto de miembros puede consultar las reglas y el historial de los canales a los que pertenece, sin botones de edición.
@@ -360,9 +385,9 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 
 | Medida                                      | Resultado                           | Presupuesto |
 | ------------------------------------------- | ----------------------------------- | ----------- |
-| Bundle JS (gzip)                            | 178,47 KB (sin comprimir 601,03 KB) | 181 KB      |
-| Bundle CSS (gzip)                           | 35,39 KB (sin comprimir 179,22 KB)  | 36 KB       |
-| JS + CSS (gzip)                             | 213,86 KB                           | 217 KB      |
+| Bundle JS (gzip)                            | 188,49 KB (sin comprimir 631,75 KB) | 191 KB      |
+| Bundle CSS (gzip)                           | 37,66 KB (sin comprimir 189,91 KB)  | 39 KB       |
+| JS + CSS (gzip)                             | 226,15 KB                           | 230 KB      |
 | Acuse del servidor al enviar (p95, n=40)    | 1,46 ms                             | < 200 ms    |
 | Carga de mensajes del canal (p95, n=20)     | 4,18 ms                             | < 150 ms    |
 | Búsqueda global FTS5 (p95, n=10)            | 6,78 ms                             | < 300 ms    |
@@ -381,7 +406,7 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 | Programar mensaje (p95, n=10)               | 1,58 ms                             | < 200 ms    |
 | Crear recordatorio (p95, n=10)              | 1,01 ms                             | < 200 ms    |
 
-El presupuesto del bundle se revisó en el hito de automatizaciones de 170/34/204 KB a 181/36/217 KB gzip. El panel y el editor se cargan con `React.lazy`: `AutomationsPanel` (4,73 KB gzip de JS y 2,33 KB de CSS) y `AutomationEditor` (5,35 KB gzip de JS), solo al abrir el panel o el editor. El trozo principal queda en 124,38 KB gzip (+0,67 KB respecto al hito anterior). El total incluye los trozos perezosos; el margen nuevo es de ~2,5 KB JS, ~0,6 KB CSS y ~3,1 KB total. La justificación completa está en [docs/PLAN.md](docs/PLAN.md).
+El presupuesto del bundle se revisó en el hito de notificaciones de 181/36/217 KB a 191/39/230 KB gzip. La bandeja y las preferencias se cargan con `React.lazy`: `NotificationInbox` (2,82 KB gzip de JS) y `NotificationsPanel` (4,07 KB gzip de JS y 2,13 KB de CSS `notifications-*.css`), solo al abrir cada panel. El trozo principal queda en 127,05 KB gzip (+2,67 KB respecto al hito anterior). El total incluye los trozos perezosos; el margen nuevo es de ~2,51 KB JS, ~1,34 KB CSS y ~3,85 KB total. La justificación completa está en [docs/PLAN.md](docs/PLAN.md).
 
 Medidas de interfaz en Chromium local con `window.__nexoPerf.summary()` (escritorio 1360×860, build de producción y pocos mensajes):
 

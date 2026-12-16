@@ -5,6 +5,7 @@ import type { CallManager } from './calls.js'
 import type { AppConfig } from './config.js'
 import type { Db } from './db.js'
 import { HttpError } from './errors.js'
+import type { NotificationEngine } from './notifications.js'
 import type { RealtimeHub } from './realtime.js'
 import { getUserBySessionToken, SESSION_COOKIE } from './security.js'
 import type { UserRow } from './store.js'
@@ -16,6 +17,7 @@ export interface AppDeps {
   agents: AgentManager
   calls: CallManager
   automations: AutomationEngine
+  notifications: NotificationEngine
 }
 
 interface SafeParser<T> {

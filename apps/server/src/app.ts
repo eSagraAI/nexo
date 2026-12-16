@@ -14,6 +14,7 @@ import { type AppConfig, loadConfig } from './config.js'
 import { openDatabase } from './db.js'
 import { HttpError } from './errors.js'
 import { NoteCollab } from './notes-collab.js'
+import { NotificationEngine } from './notifications.js'
 import { RealtimeHub, registerRealtimeRoute } from './realtime.js'
 import { registerAgentRoutes } from './routes/agents.js'
 import { registerAuthRoutes } from './routes/auth.js'
@@ -25,6 +26,7 @@ import { registerForumRoutes } from './routes/forum.js'
 import { registerListRoutes } from './routes/lists.js'
 import { registerMessageRoutes } from './routes/messages.js'
 import { registerNoteRoutes } from './routes/notes.js'
+import { registerNotificationRoutes } from './routes/notifications.js'
 import { registerScheduledRoutes } from './routes/scheduled.js'
 import { registerSearchRoutes } from './routes/search.js'
 import { registerWorkspaceRoutes } from './routes/workspaces.js'
@@ -37,6 +39,7 @@ export interface BuildAppOptions {
   schedulerIntervalMs?: number
   automationIntervalMs?: number
   automationNow?: () => Date
+  notificationNow?: () => Date
 }
 
 const CONTENT_SECURITY_POLICY = [
@@ -83,10 +86,14 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       error: (message) => app.log.error(message),
     },
   })
-  const automations = new AutomationEngine(db, hub, agents, { now: options.automationNow })
+  const notifications = new NotificationEngine(db, hub, { now: options.notificationNow })
+  const automations = new AutomationEngine(db, hub, agents, {
+    now: options.automationNow,
+    notifications,
+  })
   const collab = new NoteCollab(db, hub)
   const calls = new CallManager(db, hub, agents)
-  const deps = { db, config, hub, agents, calls, automations }
+  const deps = { db, config, hub, agents, calls, automations, notifications }
 
   app.addHook('onSend', async (request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff')
@@ -115,6 +122,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerNoteRoutes(app, deps)
   registerListRoutes(app, deps)
   registerScheduledRoutes(app, deps)
+  registerNotificationRoutes(app, deps)
   registerRealtimeRoute(app, db, hub, {
     attach: (socket, userId) => {
       collab.attachSocket(socket, userId)
@@ -134,6 +142,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     agents,
     options.schedulerIntervalMs ?? 1000,
     automations,
+    notifications,
   )
   const stopAutomationScheduler = startAutomationScheduler(
     automations,

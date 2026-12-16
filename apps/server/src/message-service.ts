@@ -6,6 +6,7 @@ import { type Db, get, run, tx } from './db.js'
 import { parseEmbedInput } from './embeds.js'
 import { HttpError } from './errors.js'
 import { canPostInForum, type ForumTopicRow, getTopicRowByMessageId } from './forums.js'
+import type { NotificationEngine } from './notifications.js'
 import type { RealtimeHub } from './realtime.js'
 import {
   type ChannelRow,
@@ -40,6 +41,7 @@ export function createMessage(
   agents: AgentManager,
   input: CreateMessageInput,
   automations?: AutomationEngine,
+  notifications?: NotificationEngine,
 ): CreateMessageResult {
   const { channelId, user } = input
   const channel = requireChannelMember(db, channelId, user.id)
@@ -203,6 +205,13 @@ export function createMessage(
   const message = serializeMessage(db, row, user.id)
   hub.emitToChannel(channelId, { type: 'message.created', message })
   if (forumTopic) hub.emitToChannel(channelId, { type: 'forum.refresh', channelId })
+  if (notifications) {
+    try {
+      notifications.onMessageCreated({ channel, message: row, authorId: user.id })
+    } catch {
+      // Una notificación no debe bloquear el envío del mensaje.
+    }
+  }
   try {
     agents.onHumanMessage({ channel, message })
   } catch {

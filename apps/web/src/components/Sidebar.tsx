@@ -1,6 +1,7 @@
 import type { BootstrapResponse, ChannelSummary, User, WorkspaceRole } from '@nexo/shared'
 import {
   Bell,
+  BellRing,
   Bookmark,
   Bot,
   CalendarClock,
@@ -27,6 +28,7 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '../lib/format'
+import { isDndActive } from '../lib/notifications'
 import { Avatar } from './Avatar'
 
 const ROLE_LABELS: Record<WorkspaceRole, string> = {
@@ -107,6 +109,9 @@ interface SidebarProps {
   onOpenScheduled: () => void
   onOpenAgents: () => void
   onOpenAutomations: () => void
+  onOpenInbox: () => void
+  onOpenNotificationSettings: () => void
+  notificationUnread: number
   onCreateAgent: () => void
   canManageAgents: boolean
   onOpenShortcuts: () => void
@@ -143,6 +148,9 @@ export function Sidebar({
   onOpenScheduled,
   onOpenAgents,
   onOpenAutomations,
+  onOpenInbox,
+  onOpenNotificationSettings,
+  notificationUnread,
   onCreateAgent,
   canManageAgents,
   onOpenShortcuts,
@@ -392,6 +400,22 @@ export function Sidebar({
             <span>Actividad</span>
             {activityTotal > 0 && (
               <span className="side-badge">{activityTotal > 99 ? '99+' : activityTotal}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            className={cn('sidebar-quick-btn', notificationUnread > 0 && 'has-mentions')}
+            onClick={() => {
+              onOpenInbox()
+              onCloseMobile()
+            }}
+          >
+            <BellRing size={15} aria-hidden="true" />
+            <span>Notificaciones</span>
+            {notificationUnread > 0 && (
+              <span className="side-badge">
+                {notificationUnread > 99 ? '99+' : notificationUnread}
+              </span>
             )}
           </button>
           <button
@@ -648,6 +672,12 @@ export function Sidebar({
                           {member.name}
                           {isSelf && <em>tú</em>}
                           {member.isAgent && <em className="people-bot">Agente</em>}
+                          {isDndActive(member.dndUntil) && (
+                            <span className="dnd-chip" title="No molestar">
+                              <Moon size={9} aria-hidden="true" />
+                              No molestar
+                            </span>
+                          )}
                           {inCallIds.has(member.id) && (
                             <em className="people-call">
                               <PhoneCall size={10} aria-hidden="true" />
@@ -706,6 +736,12 @@ export function Sidebar({
               <span className="me-name">
                 {me.name}
                 {inCallIds.has(me.id) && <span className="me-call-flag">En llamada</span>}
+                {isDndActive(me.dndUntil) && (
+                  <span className="dnd-chip" title="No molestar">
+                    <Moon size={9} aria-hidden="true" />
+                    No molestar
+                  </span>
+                )}
               </span>
               <span className="me-status">{statusLine || me.title || 'En línea'}</span>
             </span>
@@ -756,6 +792,17 @@ export function Sidebar({
                 >
                   <span className="menu-check">{notificationsEnabled ? '✓' : ''}</span>
                   Notificaciones del escritorio
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onOpenNotificationSettings()
+                  }}
+                >
+                  <BellRing size={16} aria-hidden="true" />
+                  Preferencias de notificaciones
                 </button>
                 <button
                   type="button"

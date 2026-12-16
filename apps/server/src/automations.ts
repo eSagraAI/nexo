@@ -27,6 +27,7 @@ import { HttpError } from './errors.js'
 import { canPostInForum, createForumTopic, type ForumTopicRow, normalizeTags } from './forums.js'
 import { addRow, getListDetail, getListRow, type ListDbRow } from './lists.js'
 import { createMessage } from './message-service.js'
+import type { NotificationEngine } from './notifications.js'
 import type { RealtimeHub } from './realtime.js'
 import {
   type ChannelRow,
@@ -149,6 +150,7 @@ interface TriggerEvent {
 
 export interface AutomationEngineOptions {
   now?: () => Date
+  notifications?: NotificationEngine
 }
 
 function parseJson<T>(raw: string | null | undefined, fallback: T): T {
@@ -353,6 +355,7 @@ export class AutomationEngine {
   private readonly hub: RealtimeHub
   private readonly agents: AgentManager
   private readonly now: () => Date
+  private readonly notifications: NotificationEngine | undefined
 
   constructor(
     db: Db,
@@ -364,6 +367,7 @@ export class AutomationEngine {
     this.hub = hub
     this.agents = agents
     this.now = options.now ?? (() => new Date())
+    this.notifications = options.notifications
   }
 
   // --- Reglas ---------------------------------------------------------------
@@ -1026,6 +1030,7 @@ export class AutomationEngine {
           automation,
         },
         this,
+        this.notifications,
       )
       return {
         actionId: action.id,
@@ -1083,6 +1088,7 @@ export class AutomationEngine {
           automation,
         },
         this,
+        this.notifications,
       )
       try {
         this.agents.onHumanMessage({ channel, message: result.message })
@@ -1123,6 +1129,7 @@ export class AutomationEngine {
           automation,
         },
         this,
+        this.notifications,
       )
       this.hub.emitToUsers([target.id], {
         type: 'automation.notification',
@@ -1169,6 +1176,7 @@ export class AutomationEngine {
           automation,
         },
         this,
+        this.notifications,
       )
       return {
         actionId: action.id,
