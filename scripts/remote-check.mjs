@@ -93,6 +93,10 @@ function parseOrigin(raw) {
   return parsePublicUrl(raw)
 }
 
+function isIceServerUrl(value) {
+  return /^(?:stun|stuns|turn|turns):[^\s,]+$/i.test(value.trim())
+}
+
 function checkBinary(command, args) {
   const result = spawnSync(command, args, { encoding: 'utf8', timeout: 3000 })
   if (result.error) return null
@@ -218,13 +222,15 @@ if (invalidOrigins.length === 0) {
 
 // 6. Llamadas.
 const iceTokens = splitList(env.NEXO_ICE_EXTRA_CANDIDATES)
-const invalidIce = iceTokens.filter((token) => !normalizeIp(token))
+const invalidIce = iceTokens.filter((token) => !normalizeIp(token) && !isIceServerUrl(token))
 if (invalidIce.length > 0) {
   error(
-    `NEXO_ICE_EXTRA_CANDIDATES tiene IPs no válidas: ${invalidIce.join(', ')}. Usa IPs separadas por comas, por ejemplo 100.101.102.103.`,
+    `NEXO_ICE_EXTRA_CANDIDATES tiene entradas no válidas: ${invalidIce.join(', ')}. Usa IPs o URLs ICE (stun:, turn:, turns:) separadas por comas, por ejemplo 100.101.102.103 o stun:stun.example.com:3478.`,
   )
 } else if (iceTokens.length > 0) {
-  ok(`Candidatos ICE extra: ${iceTokens.map((token) => normalizeIp(token)).join(', ')}.`)
+  ok(
+    `Candidatos ICE extra: ${iceTokens.map((token) => normalizeIp(token) ?? token.trim()).join(', ')}.`,
+  )
 }
 
 const turnRaw = (env.NEXO_TURN_URL ?? '').trim()
@@ -243,7 +249,7 @@ if (turnRaw) {
       )
     }
   }
-} else if (iceTokens.length === 0 && invalidIce.length === 0) {
+} else if (!iceTokens.some((token) => /^turns?:/i.test(token.trim())) && invalidIce.length === 0) {
   warn(
     'Llamadas entre redes distintas: Cloudflare Tunnel solo transporta la web y la señalización, no el vídeo ni el audio WebRTC. Para llamadas usa Tailscale (IP 100.x) o coturn (NEXO_TURN_URL). Ver docs/REMOTE.md.',
   )

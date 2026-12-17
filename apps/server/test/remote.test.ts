@@ -483,7 +483,7 @@ describe('llamadas con Tailscale y candidatos ICE extra', () => {
   it('expone NEXO_ICE_EXTRA_CANDIDATES y añade un candidato con la IP 100.x del emisor', async () => {
     const app = await makeApp({
       trustedProxies: ['loopback'],
-      iceExtraCandidates: ['100.101.102.103', '100.101.102.104'],
+      iceExtraCandidates: ['100.101.102.103', '100.101.102.104', 'stun:stun.example.com:3478'],
     })
     const alice = await register(app, 'Alice', 'alice@example.com')
     const inviteCode = (await bootstrap(app, alice)).workspace.inviteCode
@@ -493,7 +493,11 @@ describe('llamadas con Tailscale y candidatos ICE extra', () => {
     const configResponse = await api(app, alice, 'GET', '/api/calls/config')
     expect(configResponse.statusCode).toBe(200)
     const callConfig = configResponse.json() as CallsConfigResponse
-    expect(callConfig.extraIceCandidates).toEqual(['100.101.102.103', '100.101.102.104'])
+    expect(callConfig.extraIceCandidates).toEqual([
+      '100.101.102.103',
+      '100.101.102.104',
+      'stun:stun.example.com:3478',
+    ])
 
     const address = await app.listen({ host: '127.0.0.1', port: 0 })
     const wsUrl = `${address.replace('http', 'ws')}/ws`

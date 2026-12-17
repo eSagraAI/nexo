@@ -1,6 +1,62 @@
-import type { CallParticipant, CallSnapshot } from '@nexo/shared'
+import {
+  type CallParticipant,
+  type CallSnapshot,
+  type CallsConfigResponse,
+  isIceServerUrl,
+} from '@nexo/shared'
 
 export type MediaResource = 'microphone' | 'camera' | 'screen'
+
+export interface CallIceConfig {
+  iceServers: RTCIceServer[]
+  /** Solo las IPs/hosts extra que se anuncian como candidatos host alternativos. */
+  extraHosts: string[]
+}
+
+/**
+ * Construye la configuración ICE que se pasa a RTCPeerConnection: los servidores
+ * de `/api/calls/config` más las URLs ICE incluidas en `NEXO_ICE_EXTRA_CANDIDATES`.
+ * Las IPs de esa lista se separan para anunciarlas como candidatos host extra.
+ */
+export function buildCallIceConfig(
+  config: Pick<CallsConfigResponse, 'iceServers' | 'extraIceCandidates'>,
+): CallIceConfig {
+  const iceServers: RTCIceServer[] = []
+  const seenUrls = new Set<string>()
+  for (const server of config.iceServers ?? []) {
+    const urls = (Array.isArray(server.urls) ? server.urls : [server.urls]).filter(Boolean)
+    if (urls.length === 0) continue
+    const { username, credential } = server
+    iceServers.push({
+      urls,
+      ...(username ? { username } : {}),
+      ...(credential ? { credential } : {}),
+    })
+    for (const url of urls) seenUrls.add(url)
+  }
+  const extraHosts: string[] = []
+  for (const raw of config.extraIceCandidates ?? []) {
+    const value = raw.trim()
+    if (!value) continue
+    if (isIceServerUrl(value)) {
+      if (seenUrls.has(value)) continue
+      iceServers.push({ urls: [value] })
+      seenUrls.add(value)
+    } else {
+      extraHosts.push(value)
+    }
+  }
+  return { iceServers, extraHosts }
+}
+
+/** Crea la RTCPeerConnection con la configuración ICE ya resuelta. */
+export function openPeerConnection(
+  iceConfig: CallIceConfig,
+  create: (configuration: RTCConfiguration) => RTCPeerConnection = (configuration) =>
+    new RTCPeerConnection(configuration),
+): RTCPeerConnection {
+  return create({ iceServers: iceConfig.iceServers })
+}
 
 export function formatCallTimer(durationMs: number): string {
   const totalSeconds = Math.max(0, Math.floor(durationMs / 1000))

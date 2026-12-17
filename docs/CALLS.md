@@ -50,7 +50,7 @@ Servidor → cliente:
 REST autenticado:
 
 - `GET /api/calls` devuelve las llamadas activas de canales o DM a los que pertenece el usuario, con `maxParticipants`.
-- `GET /api/calls/config` devuelve `maxParticipants`, `iceServers` construidos desde `NEXO_TURN_URL`, `NEXO_TURN_USERNAME` y `NEXO_TURN_CREDENTIAL`, y `extraIceCandidates` con las IPs de `NEXO_ICE_EXTRA_CANDIDATES` (por ejemplo IPs `100.x` de Tailscale).
+- `GET /api/calls/config` devuelve `maxParticipants`, `iceServers` construidos desde `NEXO_TURN_URL`, `NEXO_TURN_USERNAME` y `NEXO_TURN_CREDENTIAL`, y `extraIceCandidates` con las IPs o URLs ICE de `NEXO_ICE_EXTRA_CANDIDATES` (por ejemplo IPs `100.x` de Tailscale o `stun:…`/`turns:…`). El cliente añade las URLs ICE extra a `iceServers` del `RTCPeerConnection` y usa las IPs como candidatos `host` alternativos.
 - Si el WebSocket de un participante entra desde una IP de Tailscale (`100.64.0.0/10` o `fd7a:115c:a1e0::/48`), el servidor añade a cada candidato ICE `host` que reenvía una copia con esa IP `100.x` y el mismo puerto; así los demás navegadores reciben una ruta alcanzable por la tailnet aunque el primero haya ocultado su IP local con mDNS.
 
 El servidor aplica estas comprobaciones:
@@ -82,7 +82,7 @@ La guía completa de acceso remoto (instalación, variables y comprobaciones de 
 
 - Todos los participantes instalan Tailscale y entran en la misma tailnet. Nexo escucha en `127.0.0.1:4000` y se publica con `tailscale serve --bg 4000`; `NEXO_TRUSTED_PROXIES=127.0.0.1,::1` permite leer la IP real del visitante.
 - **Automático:** si el WebSocket del participante entra desde su IP `100.x` (directamente o vía `tailscale serve`), el servidor añade el candidato `host` alternativo con esa IP. No hay que configurar nada más en las llamadas.
-- **Opcional (`NEXO_ICE_EXTRA_CANDIDATES=100.101.102.103`):** si el servidor no ve la IP `100.x` (por ejemplo, porque entras por Funnel o Cloudflare Tunnel), esta lista hace que cada cliente anuncie candidatos `host` extra con esas IPs y el mismo puerto. Es una ayuda experimental: los navegadores pueden ocultar interfaces y mDNS varía; suele bastar con que un lado anuncie una IP alcanzable para que ICE descubra el otro con un candidato peer-reflexive.
+- **Opcional (`NEXO_ICE_EXTRA_CANDIDATES=100.101.102.103`):** si el servidor no ve la IP `100.x` (por ejemplo, porque entras por Funnel o Cloudflare Tunnel), esta lista hace que cada cliente anuncie candidatos `host` extra con esas IPs y el mismo puerto. También acepta URLs ICE (`stun:stun.example.com:3478`, `turns:turn.example.com:5349`), que el cliente pasa en `iceServers` al crear el `RTCPeerConnection`. Las IPs son una ayuda experimental: los navegadores pueden ocultar interfaces y mDNS varía; suele bastar con que un lado anuncie una IP alcanzable para que ICE descubra el otro con un candidato peer-reflexive.
 - El cliente sigue anunciando su candidato original; Firefox/Chrome ocultan las IP locales tras nombres `.local` (mDNS), por lo que el candidato `100.x` es el que da una dirección IP real alcanzable dentro de la tailnet. No requiere abrir puertos en el router ni un TURN para redes sencillas.
 
 ### Combinar Tailscale y coturn
@@ -116,7 +116,7 @@ NEXO_TURN_CREDENTIAL=secreto-local
 
 - **Solo tailnet:** la web y los medios van por Tailscale (`tailscale serve`); coturn en `100.x` es el relay fiable. El candidato automático `100.x` sigue activo como atajo directo.
 - **Con Cloudflare Tunnel o `tailscale funnel`:** la web y la señalización salen por el túnel HTTPS, pero los medios deben ir por una ruta alcanzable por todos. Los participantes de la tailnet pueden usar el coturn de la IP `100.x`; quienes estén fuera de la tailnet necesitan un coturn con IP pública (ver abajo) o no tendrán una ruta de medios hacia la tailnet. No uses el túnel como relay de vídeo: no transporta WebRTC.
-- **coturn público:** si alguien no está en la tailnet, levanta coturn en una máquina con IP pública alcanzable, con `external-ip=IP_PUBLICA/IP_LOCAL`, `relay-ip=IP_LOCAL`, puertos `3478/udp`, `3478/tcp` y rango de relay abiertos, y configura `NEXO_TURN_URL=turn:IP_PUBLICA:3478?transport=udp,...`. Si los usuarios de la tailnet no alcanzan esa IP pública, añade también el coturn `100.x`. Documentación de la combinación: [docs/REMOTE.md](REMOTE.md#combinar-cloudflare-tunnel-o-funnel-con-coturn).
+- **coturn público:** si alguien no está en la tailnet, levanta coturn en una máquina con IP pública alcanzable, con `external-ip=IP_PUBLICA/IP_LOCAL`, `relay-ip=IP_LOCAL`, puertos `3478/udp`, `3478/tcp` y rango de relay abiertos, y configura `NEXO_TURN_URL=turn:IP_PUBLICA:3478?transport=udp,...`. Si los usuarios de la tailnet no alcanzan esa IP pública, añade también el coturn `100.x`. Documentación de la combinación: [docs/REMOTE.md](REMOTE.md#3-combinar-cloudflare-tunnel-o-funnel-con-coturn).
 
 ## Coturn local o público para NAT estricta
 
@@ -184,7 +184,8 @@ pnpm --filter @nexo/web test -- calls.test.ts
 
 - `apps/server/test/calls.test.ts`: unirse, estado inicial, actualización de silencio/cámara/pantalla, oferta/respuesta/candidato reenviados, señal inválida y destinatario inexistente, salida y mensaje final con duración y todos los participantes (incluidos quienes salieron antes), tope de 6 con `call_full` y liberación de plaza, aviso `already_in_call`, permisos de canal privado y foro, limpieza al cerrar socket, lista `/api/calls`, cabecera `Permissions-Policy` y configuración ICE de coturn y `extraIceCandidates` desde entorno. También hay pruebas unitarias de `formatCallDuration` y `buildCallSummaryContent`.
 - `apps/server/test/remote.test.ts`: añade un candidato ICE con la IP `100.x` del emisor cuando su WebSocket entra desde Tailscale y expone `NEXO_ICE_EXTRA_CANDIDATES` en `/api/calls/config`.
-- `apps/web/src/lib/calls.test.ts`: temporizador, diferencia de participantes para avisos (sin avisar de uno mismo ni de los que ya estaban, salidas y reentradas), aviso de otra llamada, tope, textos de error de micrófono/cámara/pantalla, reemplazo de candidatos host con IPs extra y detección de conexión insegura.
+- `apps/web/src/lib/calls.test.ts`: temporizador, diferencia de participantes para avisos (sin avisar de uno mismo ni de los que ya estaban, salidas y reentradas), aviso de otra llamada, tope, textos de error de micrófono/cámara/pantalla, reemplazo de candidatos host con IPs extra, URLs ICE extra en `iceServers` del `RTCPeerConnection` y detección de conexión insegura.
+- `apps/web/src/components/CallRoom.test.ts`: renderiza el componente real `CallRoom` y comprueba que el aviso de conexión no segura aparece en `http://` fuera de localhost (con el texto de que cámara y micrófono pueden no estar disponibles) y no aparece en `https://` ni en `http://localhost`/`127.0.0.1`.
 
 ## Prueba manual documentada
 
@@ -214,14 +215,14 @@ Capturas revisadas en escritorio (1280×720) y móvil (390×720):
 
 ## Variables de entorno
 
-| Variable                    | Por defecto | Uso                                                                                                                           |
-| --------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `NEXO_TURN_URL`             | vacío       | Una o varias URLs de TURN separadas por comas (`turn:…`, `turns:…`).                                                          |
-| `NEXO_TURN_USERNAME`        | vacío       | Usuario de coturn.                                                                                                            |
-| `NEXO_TURN_CREDENTIAL`      | vacío       | Contraseña de coturn.                                                                                                         |
-| `NEXO_ICE_EXTRA_CANDIDATES` | vacío       | IPs separadas por comas (por ejemplo `100.x` de Tailscale) que los clientes anuncian como candidatos ICE `host` alternativos. |
-| `NEXO_TRUSTED_PROXIES`      | vacío       | IPs/CIDR de proxies de confianza (para leer la IP real `100.x` del visitante detrás de `tailscale serve`).                    |
-| `NEXO_PUBLIC_URL`           | vacío       | URL pública HTTPS para invitaciones y enlaces permanentes (ver [docs/REMOTE.md](REMOTE.md)).                                  |
+| Variable                    | Por defecto | Uso                                                                                                                                                                                                 |
+| --------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXO_TURN_URL`             | vacío       | Una o varias URLs de TURN separadas por comas (`turn:…`, `turns:…`).                                                                                                                                |
+| `NEXO_TURN_USERNAME`        | vacío       | Usuario de coturn.                                                                                                                                                                                  |
+| `NEXO_TURN_CREDENTIAL`      | vacío       | Contraseña de coturn.                                                                                                                                                                               |
+| `NEXO_ICE_EXTRA_CANDIDATES` | vacío       | IPs o URLs ICE separadas por comas (por ejemplo `100.x` de Tailscale o `stun:…`/`turns:…`); las IPs se anuncian como candidatos `host` y las URLs se añaden a `iceServers` del `RTCPeerConnection`. |
+| `NEXO_TRUSTED_PROXIES`      | vacío       | IPs/CIDR de proxies de confianza (para leer la IP real `100.x` del visitante detrás de `tailscale serve`).                                                                                          |
+| `NEXO_PUBLIC_URL`           | vacío       | URL pública HTTPS para invitaciones y enlaces permanentes (ver [docs/REMOTE.md](REMOTE.md)).                                                                                                        |
 
 ## Limitaciones actuales y siguientes pasos
 

@@ -24,10 +24,13 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import {
+  buildCallIceConfig,
+  type CallIceConfig,
   describeMediaError,
   diffCallParticipants,
   formatCallTimer,
   isInsecureCallOrigin,
+  openPeerConnection,
 } from '../lib/calls'
 import { cn } from '../lib/format'
 import { subscribeRealtime } from '../lib/realtime-bus'
@@ -44,6 +47,8 @@ interface CallRoomProps {
   onMinimize: () => void
   onRestore: () => void
   onClose: () => void
+  /** Origen actual; en la app es window.location. Se inyecta en pruebas de render. */
+  location?: { protocol: string; hostname: string }
 }
 
 type CallStatus = 'joining' | 'joined' | 'ended' | 'error'
@@ -144,6 +149,7 @@ export default function CallRoom({
   onMinimize,
   onRestore,
   onClose,
+  location,
 }: CallRoomProps) {
   const [status, setStatus] = useState<CallStatus>('joining')
   const [snapshot, setSnapshot] = useState<CallSnapshot | null>(null)
@@ -184,8 +190,7 @@ export default function CallRoom({
     let attemptedJoin = true
     let joined = false
     let leftExplicitly = false
-    let iceServers: RTCIceServer[] = []
-    let iceExtraCandidates: string[] = []
+    let iceConfig: CallIceConfig = { iceServers: [], extraHosts: [] }
     let micStream: MediaStream | null = null
     let camStream: MediaStream | null = null
     let screenStream: MediaStream | null = null
@@ -400,7 +405,7 @@ export default function CallRoom({
     }
 
     const newPeerConnection = (remoteId: string): PeerState => {
-      const pc = new RTCPeerConnection({ iceServers })
+      const pc = openPeerConnection(iceConfig)
       const peer: PeerState = { pc, iceQueue: [], remoteReady: false }
       const queued = pendingCandidates.get(remoteId)
       if (queued) {
@@ -421,7 +426,7 @@ export default function CallRoom({
         })
         // Anuncia también las IPs extra configuradas (por ejemplo Tailscale 100.x)
         // conservando el puerto del candidato host original.
-        for (const extra of extraIceCandidatesForHost(candidate.candidate, iceExtraCandidates)) {
+        for (const extra of extraIceCandidatesForHost(candidate.candidate, iceConfig.extraHosts)) {
           sendSignal(remoteId, {
             kind: 'candidate',
             candidate: { candidate: extra, ...base },
@@ -888,17 +893,9 @@ export default function CallRoom({
     const loadConfig = async () => {
       try {
         const config = await api.callConfig()
-        iceExtraCandidates = config.extraIceCandidates ?? []
-        iceServers = config.iceServers.map((server) => {
-          const { username, credential } = server
-          return {
-            urls: server.urls,
-            ...(username ? { username } : {}),
-            ...(credential ? { credential } : {}),
-          }
-        })
+        iceConfig = buildCallIceConfig(config)
       } catch {
-        iceServers = []
+        iceConfig = { iceServers: [], extraHosts: [] }
       }
     }
 
@@ -966,7 +963,7 @@ export default function CallRoom({
   const liveCount = participants.length
   const maxParticipants = snapshot?.maxParticipants ?? 6
   const title = channelKind === 'dm' ? `Llamada con ${channelName}` : `Llamada en #${channelName}`
-  const insecureConnection = isInsecureCallOrigin(window.location)
+  const insecureConnection = isInsecureCallOrigin(location ?? window.location)
 
   const callEngine = (action: keyof EngineControls) => {
     const engine = engineRef.current

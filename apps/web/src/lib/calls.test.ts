@@ -1,17 +1,20 @@
 import {
   type CallParticipant,
   type CallSnapshot,
+  type CallsConfigResponse,
   extraIceCandidatesForHost,
   replaceIceCandidateHost,
 } from '@nexo/shared'
 import { describe, expect, it } from 'vitest'
 import {
+  buildCallIceConfig,
   describeMediaError,
   diffCallParticipants,
   findOtherCallForUser,
   formatCallTimer,
   isCallFull,
   isInsecureCallOrigin,
+  openPeerConnection,
 } from './calls'
 
 function participant(userId: string, name = userId): CallParticipant {
@@ -119,6 +122,47 @@ describe('llamadas: utilidades de cliente', () => {
         '100.101.102.30',
       ]),
     ).toEqual([])
+  })
+
+  it('pasa las URLs extra a iceServers del RTCPeerConnection y separa las IPs para candidatos host', () => {
+    const config: CallsConfigResponse = {
+      maxParticipants: 6,
+      iceServers: [
+        {
+          urls: ['turn:turn.example.com:3478?transport=udp'],
+          username: 'nexo',
+          credential: 'secreto',
+        },
+      ],
+      extraIceCandidates: [
+        'stun:stun.extra.example:3478',
+        'turns:turn.extra.example:5349',
+        'turn:turn.example.com:3478?transport=udp',
+        '100.101.102.30',
+      ],
+    }
+    const iceConfig = buildCallIceConfig(config)
+    expect(iceConfig.extraHosts).toEqual(['100.101.102.30'])
+
+    const configurations: RTCConfiguration[] = []
+    const fakeConnection = {} as RTCPeerConnection
+    const connection = openPeerConnection(iceConfig, (configuration) => {
+      configurations.push(configuration)
+      return fakeConnection
+    })
+    expect(connection).toBe(fakeConnection)
+    expect(configurations).toHaveLength(1)
+    expect(configurations[0]).toEqual({
+      iceServers: [
+        {
+          urls: ['turn:turn.example.com:3478?transport=udp'],
+          username: 'nexo',
+          credential: 'secreto',
+        },
+        { urls: ['stun:stun.extra.example:3478'] },
+        { urls: ['turns:turn.extra.example:5349'] },
+      ],
+    })
   })
 
   it('detecta conexión insegura solo en HTTP fuera de localhost', () => {

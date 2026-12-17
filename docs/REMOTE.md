@@ -15,7 +15,7 @@ La web, la API, las invitaciones y los WebSocket funcionan igual que en local a 
 - **URL pública (`NEXO_PUBLIC_URL`)**: genera enlaces absolutos correctos para invitaciones, mensajes, notas y temas aunque el servidor reciba la petición por `http://127.0.0.1:4000`. La web recibe el valor en `GET /api/config`; `GET /api/invites/:codigo` devuelve además `inviteUrl`. Sin `NEXO_PUBLIC_URL`, los enlaces usan el origen del navegador.
 - **CORS (`NEXO_CORS_ORIGINS`)**: lista de orígenes cruzados permitidos. El mismo origen de la web, `NEXO_PUBLIC_URL` y los orígenes locales siguen funcionando sin configurar nada. Los preflight desde orígenes no permitidos reciben 403 y las respuestas no llevan `Access-Control-Allow-Origin`.
 - **WebSocket `/ws`**: el navegador usa `wss://` automáticamente cuando la página es HTTPS. Si un navegador envía un `Origin` no permitido (ni mismo origen, ni `NEXO_PUBLIC_URL`, ni `NEXO_CORS_ORIGINS`), el servidor cierra el socket con código `4403`.
-- **Candidatos ICE extra y Tailscale**: `GET /api/calls/config` devuelve `extraIceCandidates` con las IPs de `NEXO_ICE_EXTRA_CANDIDATES`. Además, si el WebSocket de un participante entra desde una IP `100.x` de Tailscale, el servidor añade a sus candidatos `host` una copia con esa IP. Lo detallamos más abajo.
+- **Candidatos ICE extra y Tailscale**: `GET /api/calls/config` devuelve `extraIceCandidates` con las IPs o URLs ICE de `NEXO_ICE_EXTRA_CANDIDATES`. Las IPs se anuncian como candidatos `host` alternativos y las URLs (`stun:`, `turns:`, etc.) se añaden a `iceServers` del `RTCPeerConnection`. Además, si el WebSocket de un participante entra desde una IP `100.x` de Tailscale, el servidor añade a sus candidatos `host` una copia con esa IP. Lo detallamos más abajo.
 
 ## Configuración mínima
 
@@ -246,7 +246,7 @@ Cuando los participantes tienen Tailscale, los navegadores pueden intercambiar m
   NEXO_ICE_EXTRA_CANDIDATES=100.101.102.103
   ```
 
-  `GET /api/calls/config` las devuelve en `extraIceCandidates` y el navegador de cada participante envía, a partir de cada candidato `host` local, un candidato extra con esa IP y el mismo puerto. Es un ajuste opcional y experimental: los navegadores no están obligados a exponer la interfaz de Tailscale y mDNS varía entre Chrome, Firefox y Safari. En una llamada suele bastar con que un lado anuncie una IP alcanzable para que ICE descubra el otro mediante un candidato peer-reflexive.
+  `GET /api/calls/config` las devuelve en `extraIceCandidates` y el navegador de cada participante envía, a partir de cada candidato `host` local, un candidato extra con esa IP y el mismo puerto. La misma variable admite URLs ICE (`stun:stun.example.com:3478`, `turns:turn.example.com:5349`): el cliente las añade a `iceServers` al crear el `RTCPeerConnection` (las credenciales de TURN van en `NEXO_TURN_USERNAME`/`NEXO_TURN_CREDENTIAL`). Las IPs son un ajuste opcional y experimental: los navegadores no están obligados a exponer la interfaz de Tailscale y mDNS varía entre Chrome, Firefox y Safari. En una llamada suele bastar con que un lado anuncie una IP alcanzable para que ICE descubra el otro mediante un candidato peer-reflexive.
 
 Esta vía funciona mejor con **todos** los participantes en la tailnet. No abre UDP en el router: Tailscale lo encapsula y lo cifra.
 
@@ -304,18 +304,18 @@ La solución es abrir Nexo por HTTPS con cualquiera de los túneles de esta guí
 
 ## Variables de entorno
 
-| Variable                    | Por defecto | Uso                                                                                                                                  |
-| --------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `HOST`                      | `127.0.0.1` | Interfaz donde escucha el servidor. Detrás de un proxy local, déjalo en loopback.                                                    |
-| `PORT`                      | `4000`      | Puerto local.                                                                                                                        |
-| `NEXO_TRUSTED_PROXIES`      | vacío       | IPs/CIDR de proxies cuyas cabeceras reenviadas se aceptan. Vacío = se ignoran siempre. Acepta `loopback` como alias.                 |
-| `NEXO_PUBLIC_URL`           | vacío       | Origen público `https://…` para enlaces de invitación y permanentes. Sin ruta ni query.                                              |
-| `NEXO_CORS_ORIGINS`         | vacío       | Orígenes cruzados permitidos, separados por comas. El mismo origen y `NEXO_PUBLIC_URL` siempre están permitidos.                     |
-| `COOKIE_SECURE`             | `auto`      | `auto`: cookie `Secure` cuando `request.protocol` es `https` (X-Forwarded-Proto confiable o TLS directo). `true`/`false` lo fuerzan. |
-| `NEXO_ICE_EXTRA_CANDIDATES` | vacío       | IPs extra (por ejemplo `100.x.y.z` de Tailscale) que los clientes anuncian como candidatos ICE `host` alternativos.                  |
-| `NEXO_TURN_URL`             | vacío       | URLs de coturn separadas por comas (`turn:…`, `turns:…`).                                                                            |
-| `NEXO_TURN_USERNAME`        | vacío       | Usuario de coturn.                                                                                                                   |
-| `NEXO_TURN_CREDENTIAL`      | vacío       | Contraseña de coturn.                                                                                                                |
+| Variable                    | Por defecto | Uso                                                                                                                                                                                                             |
+| --------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HOST`                      | `127.0.0.1` | Interfaz donde escucha el servidor. Detrás de un proxy local, déjalo en loopback.                                                                                                                               |
+| `PORT`                      | `4000`      | Puerto local.                                                                                                                                                                                                   |
+| `NEXO_TRUSTED_PROXIES`      | vacío       | IPs/CIDR de proxies cuyas cabeceras reenviadas se aceptan. Vacío = se ignoran siempre. Acepta `loopback` como alias.                                                                                            |
+| `NEXO_PUBLIC_URL`           | vacío       | Origen público `https://…` para enlaces de invitación y permanentes. Sin ruta ni query.                                                                                                                         |
+| `NEXO_CORS_ORIGINS`         | vacío       | Orígenes cruzados permitidos, separados por comas. El mismo origen y `NEXO_PUBLIC_URL` siempre están permitidos.                                                                                                |
+| `COOKIE_SECURE`             | `auto`      | `auto`: cookie `Secure` cuando `request.protocol` es `https` (X-Forwarded-Proto confiable o TLS directo). `true`/`false` lo fuerzan.                                                                            |
+| `NEXO_ICE_EXTRA_CANDIDATES` | vacío       | IPs (por ejemplo `100.x.y.z` de Tailscale) o URLs ICE (`stun:`, `turn:`, `turns:`) separadas por comas. Las IPs se anuncian como candidatos `host` y las URLs se añaden a `iceServers` del `RTCPeerConnection`. |
+| `NEXO_TURN_URL`             | vacío       | URLs de coturn separadas por comas (`turn:…`, `turns:…`).                                                                                                                                                       |
+| `NEXO_TURN_USERNAME`        | vacío       | Usuario de coturn.                                                                                                                                                                                              |
+| `NEXO_TURN_CREDENTIAL`      | vacío       | Contraseña de coturn.                                                                                                                                                                                           |
 
 ## Comprobaciones y solución de problemas
 

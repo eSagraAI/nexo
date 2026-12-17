@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { isIceServerUrl } from '@nexo/shared'
 import {
   type CookieSecureSetting,
   normalizeIp,
@@ -82,8 +83,8 @@ function parseOrigins(raw: string | undefined): string[] {
 function parseIceCandidates(raw: string | undefined): string[] {
   const candidates: string[] = []
   for (const value of splitList(raw)) {
-    const ip = normalizeIp(value)
-    if (ip && !candidates.includes(ip)) candidates.push(ip)
+    const candidate = normalizeIp(value) ?? (isIceServerUrl(value) ? value.trim() : null)
+    if (candidate && !candidates.includes(candidate)) candidates.push(candidate)
   }
   return candidates
 }

@@ -1254,8 +1254,13 @@ export interface CallsResponse {
 export interface CallsConfigResponse {
   maxParticipants: number
   iceServers: Array<{ urls: string[]; username?: string; credential?: string }>
-  /** IPs extra (por ejemplo Tailscale 100.x) para anunciar como candidatos host alternativos. */
+  /** IPs extra (por ejemplo Tailscale 100.x) o URLs ICE (stun:, turn:, turns:) extra. */
   extraIceCandidates: string[]
+}
+
+/** URL de servidor ICE aceptada en NEXO_ICE_EXTRA_CANDIDATES (stun, stuns, turn o turns). */
+export function isIceServerUrl(value: string): boolean {
+  return /^(?:stun|stuns|turn|turns):[^\s,]+$/i.test(value.trim())
 }
 
 /**
