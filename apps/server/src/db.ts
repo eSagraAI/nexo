@@ -747,6 +747,92 @@ const migrations: Migration[] = [
         ON notifications(workspace_id, user_id, read_at);
     `,
   },
+  {
+    version: 10,
+    sql: `
+      ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT '';
+      ALTER TABLE users ADD COLUMN avatar_key TEXT;
+      ALTER TABLE users ADD COLUMN avatar_mime TEXT;
+      ALTER TABLE users ADD COLUMN avatar_updated_at TEXT;
+      ALTER TABLE users ADD COLUMN status_expires_at TEXT;
+
+      ALTER TABLE workspaces ADD COLUMN color TEXT NOT NULL DEFAULT '#2f8f7a';
+      ALTER TABLE workspaces ADD COLUMN allow_member_channel_creation INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE workspaces ADD COLUMN icon_key TEXT;
+      ALTER TABLE workspaces ADD COLUMN icon_mime TEXT;
+      ALTER TABLE workspaces ADD COLUMN icon_updated_at TEXT;
+      ALTER TABLE workspaces ADD COLUMN updated_at TEXT NOT NULL DEFAULT '';
+      UPDATE workspaces SET updated_at = created_at WHERE updated_at = '';
+
+      ALTER TABLE workspace_members ADD COLUMN suspended_at TEXT;
+      ALTER TABLE workspace_members ADD COLUMN suspended_by TEXT;
+
+      ALTER TABLE channels ADD COLUMN archived_at TEXT;
+      ALTER TABLE channels ADD COLUMN archived_by TEXT;
+
+      CREATE TABLE workspace_invites (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        code TEXT NOT NULL UNIQUE,
+        label TEXT NOT NULL DEFAULT '',
+        created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+        expires_at TEXT,
+        max_uses INTEGER,
+        uses INTEGER NOT NULL DEFAULT 0,
+        revoked_at TEXT,
+        revoked_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL,
+        last_used_at TEXT
+      );
+      CREATE INDEX idx_workspace_invites_workspace
+        ON workspace_invites(workspace_id, created_at DESC);
+
+      CREATE TABLE workspace_audit (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+        actor_name TEXT NOT NULL DEFAULT '',
+        type TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        data TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_workspace_audit_workspace
+        ON workspace_audit(workspace_id, created_at DESC);
+
+      CREATE TABLE channel_favorites (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, channel_id)
+      );
+      CREATE INDEX idx_channel_favorites_owner
+        ON channel_favorites(workspace_id, user_id, position);
+
+      CREATE TABLE custom_emojis (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        normalized TEXT NOT NULL,
+        mime TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        file_key TEXT NOT NULL,
+        created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE (workspace_id, normalized)
+      );
+      CREATE INDEX idx_custom_emojis_workspace
+        ON custom_emojis(workspace_id, normalized);
+
+      INSERT INTO workspace_invites
+        (id, workspace_id, code, label, created_by, expires_at, max_uses, uses, revoked_at, revoked_by, created_at, last_used_at)
+      SELECT lower(hex(randomblob(16))), id, invite_code, 'Enlace general', created_by,
+             NULL, NULL, 0, NULL, NULL, created_at, NULL
+      FROM workspaces;
+    `,
+  },
 ]
 
 export function openDatabase(dbPath: string): Db {

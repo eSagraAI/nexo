@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode, useMemo } from 'react'
+import { useCustomEmojiMap } from './emoji-context'
 import { normalizeText } from './format'
 import { splitCodeBlocks, tokenizeInline } from './rich'
 
@@ -12,6 +13,7 @@ export function RichText({ content, mentionNames = [] }: RichTextProps) {
     () => new Set(mentionNames.map((name) => normalizeText(name))),
     [mentionNames],
   )
+  const customEmojis = useCustomEmojiMap()
 
   const nodes: ReactNode[] = []
   splitCodeBlocks(content).forEach((segment, segmentIndex) => {
@@ -60,6 +62,25 @@ export function RichText({ content, mentionNames = [] }: RichTextProps) {
                 </span>
               ) : (
                 <Fragment key={key}>{token.value}</Fragment>
+              ),
+            )
+            break
+          }
+          case 'emoji': {
+            const custom = customEmojis.get(token.value)
+            nodes.push(
+              custom ? (
+                <img
+                  className="custom-emoji"
+                  key={key}
+                  src={custom.url}
+                  alt={`:${token.value}:`}
+                  title={`:${token.value}:`}
+                  loading="lazy"
+                  draggable={false}
+                />
+              ) : (
+                <Fragment key={key}>{`:${token.value}:`}</Fragment>
               ),
             )
             break

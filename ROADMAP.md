@@ -56,7 +56,8 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Enlaces permanentes a mensajes concretos (`/m/:id`) con salto al canal y al día, resaltado, apertura de hilo y tarjeta con autor, canal y texto.
 - [x] Envío programado y recordatorios con panel propio y cancelación.
 - [ ] Borradores.
-- [ ] Emojis personalizados, comandos de barra y grupos de usuarios.
+- [x] Emojis personalizados del espacio (hito de administración y personalización).
+- [ ] Comandos de barra y grupos de usuarios.
 - [ ] Editor enriquecido con barra completa y vista previa.
 
 ## Hito — Foros (dentro de la fase 2)
@@ -127,6 +128,21 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Panel y bandeja con `React.lazy`, estilos propios, revisión en escritorio y móvil, presupuesto del bundle revisado a 191/39/230 KB gzip con justificación.
 - [x] Pruebas automáticas de reglas, jerarquía, palabras clave, silencio, No molestar, agrupación, filtros y gating del sistema; prueba manual con dos cuentas reales y sondeo WebSocket en vivo.
 - [ ] Push móvil/escritorio, correo y sonido configurable (fuera del alcance de este hito).
+
+## Hito — Administración y personalización del espacio (fases 1 y 2)
+
+**Estado: completado.**
+
+- [x] Panel **Administrar espacio** con carga perezosa y CSS propio, seis pestañas accesibles con teclado (Ajustes, Miembros, Invitaciones, Canales, Emojis y Auditoría) y disponible para `owner`/`admin`.
+- [x] Ajustes del espacio: nombre, icono (1 MB, raster por bytes mágicos), descripción, color y política de creación de canales; cada cambio queda en `workspace_audit`.
+- [x] Invitaciones gestionadas: etiqueta, caducidad (incluidas horas personalizadas), máximo de usos, estados activa/agotada/caducada/revocada, copiar enlace y revocar; el código antiguo se conserva como invitación por defecto.
+- [x] Miembros: roles dueño/administrador/miembro, cambio de rol y transferencia de propiedad solo por el dueño, suspensión, reactivación, expulsión, presencia y estado. El expulsado o suspendido pierde el acceso al momento mediante `workspace.access_revoked` y el cliente pasa al estado sin espacios o al siguiente espacio.
+- [x] Canales: creación pública/privada según la política del espacio, archivar y desarchivar con modo solo lectura en chat y foros, sección **Archivados** y favoritos ordenables por persona guardados en el servidor (`favorites.updated`).
+- [x] Perfil y estado: nombre visible, cargo, biografía corta, avatar (2 MB) y estado con emoji, texto y caducidad opcional; visible junto al nombre en barra lateral, Personas y mensajes, con ocultación automática al caducar.
+- [x] Emojis personalizados: subida por administradores con validación real de formato (PNG/JPEG/GIF/WebP, 128 KB, hasta 100), búsqueda en el selector, uso en reacciones y `:nombre:`, copiar código y borrado seguro con limpieza de reacciones y archivo.
+- [x] Interfaz: `WorkspaceAdminPanel` y `ProfileModal` con `React.lazy` y CSS propio, trampa de foco en modales, revisión en escritorio y móvil, presupuesto del bundle revisado a 205/42/247 KB gzip con justificación en `docs/PLAN.md`.
+- [x] Pruebas automáticas de permisos, ajustes y auditoría, invitaciones, membresía con corte de acceso en directo, canales privados, archivado, favoritos, perfil/estado y emojis; prueba manual con dos cuentas reales y capturas; README, matriz de paridad y arquitectura actualizados.
+- [ ] Roles granulares personalizados, invitaciones por correo, emojis animados o alias por emoji y auditoría de mensajes/sesiones (fuera del alcance de este hito).
 
 ## Hito — Automatizaciones (fases 5 y 6)
 

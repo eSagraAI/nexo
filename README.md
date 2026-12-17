@@ -9,9 +9,9 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 ## Lo que ya funciona
 
 - Cuentas con correo y contraseña, sesiones con cookie `HttpOnly` y cierre de sesión.
-- Espacios de trabajo con roles `owner`, `admin` y `member`, aislamiento entre espacios y pruebas de API.
-- Invitaciones por enlace o código; al registrarte con una invitación entras al espacio que te invita.
-- Canales públicos y privados, creación, unión a canales públicos, salida y gestión de miembros.
+- Espacios administrables: el dueño o un administrador cambia nombre, icono, descripción, color y política de creación de canales desde un panel con pestañas (Ajustes, Miembros, Invitaciones, Canales, Emojis y Auditoría); todo queda registrado en `workspace_audit`. Roles `owner`, `admin` y `member`, cambio de rol, transferencia de propiedad, suspensión y expulsión; un miembro suspendido o expulsado pierde el acceso al momento. Aislamiento entre espacios probado.
+- Invitaciones gestionadas por enlace o código con etiqueta, caducidad, máximo de usos, estados (activa, agotada, caducada, revocada) y revocación al instante; el código antiguo del espacio se conserva como invitación por defecto. Al registrarte con una invitación entras al espacio que te invita.
+- Canales públicos y privados, creación (según la política del espacio), unión a canales públicos, salida, gestión de miembros, archivar y desarchivar (solo lectura mientras están archivados) y canales favoritos ordenables por persona guardados en el servidor.
 - Canales de tipo **foro**: lista de temas con título, autor, etiquetas, número de respuestas, última actividad y estado (abierto, resuelto, cerrado), con filtros por etiqueta, estado y autor, orden por actividad o recientes y buscador dentro del foro.
 - Dentro de un tema: mensaje inicial y respuestas con las funciones del chat (edición, reacciones, menciones, adjuntos y menciones a agentes), cita de respuestas, solución aceptada, respuesta fijada, suscripción o silencio del tema, moderación (cerrar, reabrir, mover a otro foro y borrar con confirmación) y auditoría del foro.
 - Mensajes directos 1:1.
@@ -25,7 +25,7 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 - Búsqueda global con FTS5 (`Ctrl/Cmd+Shift+F`) en mensajes, temas de foro, notas, listas y personas, con filtros por tipo, canal, persona y fecha (hoy, esta semana, rango), resultados agrupados, coincidencias resaltadas, navegación con teclado y permisos por canal.
 - Enlaces permanentes a mensajes (`/m/:id`): se copian desde el menú del mensaje; al abrirlos Nexo salta al canal y al día, resalta el mensaje y abre el hilo si es una respuesta. Al pegarlos en el chat se muestra una tarjeta con autor, canal y texto.
 - Menciones con resaltado, contador de no leídos, barra «Ir al primer mensaje no leído», separador «Nuevo» y memoria de la posición de lectura por canal.
-- Presencia en línea, indicador de escritura y actualización de perfiles.
+- Presencia en línea, indicador de escritura y perfiles editables: cada persona cambia su nombre visible, cargo, biografía corta (160 caracteres), foto o avatar (PNG/JPG/GIF/WebP, 2 MB) y estado (emoji + texto de hasta 60 caracteres con caducidad opcional). El estado se ve junto al nombre en la barra lateral, en Personas y en los mensajes, y desaparece solo al caducar con un reloj compartido.
 - Tema claro/oscuro, densidad cómoda/compacta, paleta de comandos que ejecuta acciones reales (canales, bandeja, guardados, fijados, búsqueda, tema, densidad, notificaciones) y atajos de teclado con ayuda visible (`?`). El tema sigue al sistema si no eliges uno.
 - Rediseño de interfaz con identidad propia: barra lateral con secciones plegables (Favoritos, Canales, Mensajes directos, Personas), cabecera con miembros y búsqueda, mensajes agrupados por autor, separadores de día fijos, acciones flotantes, menú contextual con clic derecho, estados vacíos y esqueletos de carga.
 - Compositor con barra de formato, autocompletado de menciones con `@` y atajos (`Ctrl/Cmd+B`, `I`, `E`).
@@ -41,13 +41,14 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 - Automatizaciones por espacio: panel **Automatizaciones** con reglas que se activan, pausan, editan, duplican y borran; disparadores por mensaje (palabra, persona y etiqueta), tema o respuesta de foro, fila añadida o cambiada de lista y hora fija o diaria; acciones encadenadas para enviar mensajes, crear filas, abrir temas, avisar a personas y mencionar agentes con contexto; vista previa antes de activar, historial con resultado y error, límite de 10 ejecuciones por minuto, anti-bucle en cadena, permisos de administrador y auditoría.
 - Enlaces internos con tarjeta: al pegar `/notes/:id`, `/lists/:id`, `/forum/topics/:id` o `/m/:id` en el chat se muestra una tarjeta con título y contexto (en mensajes, autor, canal y texto); también se puede insertar una nota o lista como vista previa.
 - Llamadas de voz y vídeo en canales de chat y DM, estilo Huddles: WebRTC directo en malla para hasta 6 personas con señalización propia por WebSocket, cámara y pantalla compartida (destacada en escritorio y en panel desplegable en móvil), indicador de quién habla, silencio, minimizar, aviso en el canal al empezar, tono y aviso al entrar alguien, confirmación si ya estás en otra llamada, estado «En llamada» junto al nombre y mensaje final con duración y participantes. Sin servicios de pago; coturn es opcional y se documenta en [docs/CALLS.md](docs/CALLS.md).
+- Emojis personalizados del espacio: los administradores suben imágenes propias (PNG/JPG/GIF/WebP validadas por bytes mágicos, 128 KB, hasta 100 por espacio) con nombre normalizado, las buscan en el selector, las usan en reacciones y en el texto con `:nombre:` y las borran de forma segura (se eliminan sus reacciones y su archivo del servidor).
 - Interfaz adaptable: en móvil la conversación ocupa el ancho, la navegación es un cajón lateral y los paneles se abren a pantalla completa.
-- Listas largas con pintado diferido (`content-visibility`), paneles pesados con carga perezosa y componentes de mensaje memoizados.
+- Listas largas con pintado diferido (`content-visibility`), paneles pesados con carga perezosa (`WorkspaceAdminPanel`, `ProfileModal` y su CSS propio incluidos), trampa de foco en modales, pestañas de administración navegables con flechas/Inicio/Fin y componentes de mensaje memoizados.
 - Diseño propio con Manrope y Newsreader, sin recursos de Slack.
 
 ## Lo que todavía no está
 
-Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: grabación, transcripción y moderación de llamadas, Clips, workflows avanzados con cola persistente y reintentos, SDK y MCP para agentes, SSO/SCIM, auditoría general (los foros, los agentes y las automatizaciones ya tienen la suya) y retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. Las llamadas funcionan en malla WebRTC para grupos pequeños (máximo 6 participantes, sin SFU LiveKit todavía) y las activas viven en memoria de un solo proceso. Canvas y Listas ya tienen una primera versión propia; faltan vistas guardadas y edición colaborativa con Yjs/TipTap si la carga lo pide. El merge de notas es por bloque de texto, sin CRDT; las imágenes son enlaces URL; los programados, recordatorios y automatizaciones usan un planificador en un solo proceso. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
+Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: grabación, transcripción y moderación de llamadas, Clips, workflows avanzados con cola persistente y reintentos, SDK y MCP para agentes, SSO/SCIM, retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. La auditoría del espacio (`workspace_audit`) ya cubre ajustes, invitaciones, miembros, canales y emojis, y foros, agentes y automatizaciones tienen la suya propia; falta ampliarla a mensajes y sesiones. Las llamadas funcionan en malla WebRTC para grupos pequeños (máximo 6 participantes, sin SFU LiveKit todavía) y las activas viven en memoria de un solo proceso. Canvas y Listas ya tienen una primera versión propia; faltan vistas guardadas y edición colaborativa con Yjs/TipTap si la carga lo pide. El merge de notas es por bloque de texto, sin CRDT; las imágenes son enlaces URL; los programados, recordatorios y automatizaciones usan un planificador en un solo proceso. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
 
 ## Empezar
 
@@ -246,6 +247,37 @@ Prueba manual documentada (16 de diciembre de 2026, dos cuentas reales en navega
 
 Capturas revisadas en escritorio (1280×720) y móvil (390×720): [no leídos](docs/screenshots/no-leidos-escritorio.png), [búsqueda global](docs/screenshots/busqueda-escritorio.png), [guardados](docs/screenshots/guardados-escritorio.png), [tarjeta de mensaje enlazado](docs/screenshots/enlace-tarjeta-escritorio.png), [enlace permanente con hilo](docs/screenshots/enlace-mensaje-escritorio.png), [búsqueda móvil](docs/screenshots/busqueda-movil.png) y [guardados móvil](docs/screenshots/guardados-movil.png).
 
+## Administración, perfil y emojis
+
+Abre **Administrar espacio** en la barra lateral (o en la paleta con `Ctrl/Cmd + K`). Solo `owner` y `admin` ven el acceso y el servidor exige ese rol en cada operación; un miembro que abre **Invitar** sigue usando el modal de invitación normal. El panel se carga con `React.lazy` y tiene seis pestañas que se recorren con `←`, `→`, `Inicio` y `Fin`; `Esc` cierra y el foco queda atrapado dentro del modal.
+
+- **Ajustes:** nombre, descripción, color (`#RRGGBB`), icono (PNG/JPG/GIF/WebP, máximo 1 MB, con quitar icono) y política **Cualquier miembro puede crear canales** o solo administradores. Cada cambio queda en la auditoría con su resumen.
+- **Miembros:** lista con avatar, rol, presencia en línea, estado y suspensión. Solo el propietario cambia roles (incluida la transferencia de propiedad); el propietario no puede ser suspendido ni expulsado y un administrador no puede moderar a otro administrador ni al propietario; nadie se suspende, expulsa ni cambia su propio rol. Al suspender o expulsar, la persona recibe `workspace.access_revoked` al momento, se limpia su espacio activo, ve un aviso y pasa al estado **No tienes acceso a ningún espacio** si no le queda ninguno; la API le responde 404. Al reactivar, recupera el acceso al recargar o volver a entrar.
+- **Invitaciones:** etiqueta opcional, caducidad (sin caducidad, 1 h, 24 h, 7 días, 30 días o horas personalizadas hasta 8760), máximo de usos (1–10000) y estados activa/agotada/caducada/revocada. Copiar enlace y revocar al instante; un enlace revocado o agotado devuelve 404.
+- **Canales:** lista de canales y foros públicos y privados con su política actual; archivar y desarchivar con confirmación. Mientras está archivado, el canal queda en solo lectura (sin compositor, reacciones ni respuestas; el servidor rechaza mensajes con 400) y aparece en la sección **Archivados** de la barra lateral.
+- **Emojis:** subir con nombre (2–32 letras minúsculas, números, `_`, `+` o `-`; los espacios pasan a `_`), vista previa, búsqueda por nombre, copiar `:nombre:` y borrar con confirmación. Límites: 128 KB por archivo, 100 por espacio, solo PNG/JPEG/GIF/WebP por bytes mágicos (sin SVG). Se usan en reacciones y al escribir `:nombre:` en mensajes; al borrar uno se quitan las reacciones asociadas, se borra el archivo y se avisa al espacio.
+- **Auditoría:** últimas acciones administrativas con resumen, tipo, actor y fecha; solo lectura y con botón de recarga.
+
+**Perfil y estado:** en el menú de tu avatar elige **Editar perfil y estado**. Puedes cambiar nombre visible, cargo, biografía corta, foto (2 MB, con quitar foto) y estado con emoji, texto y caducidad (sin caducidad, 1 h, 4 h, 24 h, una semana o fecha personalizada futura). El estado activo aparece en la barra lateral, en Personas, en la cabecera de mensajes y en tu tarjeta de perfil, y se oculta automáticamente al caducar sin recargar.
+
+**Canales favoritos:** pulsa la estrella de un canal (no de un DM) para añadirlo a **Favoritos**. Cuando hay más de uno, las flechas ↑/↓ de cada fila cambian el orden; el orden se guarda en el servidor por persona y espacio y se mantiene al recargar o cambiar de dispositivo.
+
+Pruebas automáticas del hito:
+
+```bash
+pnpm --filter @nexo/server test -- workspace-admin.test.ts
+pnpm --filter @nexo/web test -- status.test.ts favorites.test.ts rich.test.ts
+pnpm build && pnpm bundle:check
+```
+
+`workspace-admin.test.ts` cubre permisos de administración, ajustes e icono con auditoría, invitaciones con caducidad/usos/revocación, roles, suspensión y expulsión con corte de acceso por WebSocket, canales privados y públicos, política de creación, archivado en chat y foro, favoritos ordenables, perfil/avatar/estado con caducidad y emojis personalizados con borrado seguro. Las pruebas del cliente cubren estados caducados, orden de favoritos y tokens `:emoji:` sin confundir horas.
+
+Límites actuales: las invitaciones son enlaces/códigos (sin envío de correo), los tonos de avatar y de espacio son colores propios o imágenes raster (sin SVG), el estado no se comparte fuera del espacio y el corte por suspensión o expulsión es inmediato en servidor y por WebSocket, pero al reactivar una cuenta suspendida hace falta recargar o volver a iniciar sesión.
+
+Prueba manual documentada (17 de diciembre de 2026, dos cuentas reales —Alice y Bob— en sesiones aisladas): Alice cambió nombre, descripción, color, icono y política de canales y todo apareció en la auditoría; creó una invitación de 1 uso con caducidad de 24 h, Bob se registró con ella y quedó **Agotada**; revocó otra invitación y su enlace devolvió 404; Bob editó nombre, avatar, biografía y estado «🌴 De vacaciones» (24 h), visible en barra lateral, Personas y mensajes; subió `:sonrisa:`, lo usó en un mensaje y en una reacción, lo buscó en el selector y al borrarlo desaparecieron la reacción, el archivo (404) y el token volvió a texto; Alice creó un canal privado (`#secreto`) y Bob recibió 404/403 al intentar verlo o unirse (solo apareció en descubrimiento el público `#proyectos`); Bob ordenó sus favoritos y el orden sobrevivió a una recarga; Alice archivó `#proyectos`, Bob vio el aviso de solo lectura sin compositor y el envío devolvió 400, y al desarchivar volvió el compositor; Alice suspendió a Bob y su sesión se limpió en directo con aviso y estado sin espacios (bootstrap 404), lo reactivó, lo hizo administrador (sin poder cambiar roles ni moderar al propietario), volvió a miembro y lo expulsó (sesión y modal cerrados en directo, mensajes y bootstrap 404); Bob volvió con una invitación nueva como miembro y no vio **Crear canal** ni **Administrar espacio** (403 en la API). También se comprobaron `←` en pestañas, el foco atrapado con `Tab` y el cierre con `Esc`.
+
+Capturas revisadas en escritorio (1280×720) y móvil (390×720): [miembros](docs/screenshots/admin-miembros-escritorio.png), [emojis](docs/screenshots/admin-emojis-escritorio.png), [auditoría](docs/screenshots/admin-auditoria-escritorio.png), [chat con estado y emoji](docs/screenshots/chat-estado-emojis-escritorio.png), [administración móvil](docs/screenshots/admin-movil.png) y [perfil móvil](docs/screenshots/perfil-movil.png).
+
 ## Notificaciones
 
 Abre **Notificaciones** en la barra lateral o desde la paleta (`Ctrl/Cmd + K` → «Abrir centro de notificaciones»). El botón de ajustes de la bandeja abre el panel **Notificaciones** (también en la paleta, «Preferencias de notificaciones»).
@@ -381,13 +413,13 @@ docs/            Plan, paridad, arquitectura, agentes y decisiones
 - **Objetivos locales** (`scripts/perf-check.mjs`): arranca el servidor compilado con una base SQLite temporal, ejecuta un flujo real y falla si el p95 supera el objetivo indicado.
 - **Objetivos de agentes** (`scripts/agent-check.mjs`): arranca el servidor compilado con una base temporal, lanza el puente ACP real con el agente de demostración y falla si el p95 de streaming, aprobación o cancelación supera su objetivo, o si falla la auditoría.
 
-Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local, base temporal). Cada ejecución varía unas décimas de milisegundo:
+Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local, base temporal; bundle actualizado el 17 de diciembre). Cada ejecución varía unas décimas de milisegundo:
 
 | Medida                                      | Resultado                           | Presupuesto |
 | ------------------------------------------- | ----------------------------------- | ----------- |
-| Bundle JS (gzip)                            | 188,49 KB (sin comprimir 631,75 KB) | 191 KB      |
-| Bundle CSS (gzip)                           | 37,66 KB (sin comprimir 189,91 KB)  | 39 KB       |
-| JS + CSS (gzip)                             | 226,15 KB                           | 230 KB      |
+| Bundle JS (gzip)                            | 202,28 KB (sin comprimir 679,19 KB) | 205 KB      |
+| Bundle CSS (gzip)                           | 41,07 KB (sin comprimir 204,81 KB)  | 42 KB       |
+| JS + CSS (gzip)                             | 243,35 KB                           | 247 KB      |
 | Acuse del servidor al enviar (p95, n=40)    | 1,46 ms                             | < 200 ms    |
 | Carga de mensajes del canal (p95, n=20)     | 4,18 ms                             | < 150 ms    |
 | Búsqueda global FTS5 (p95, n=10)            | 6,78 ms                             | < 300 ms    |
@@ -406,7 +438,7 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 | Programar mensaje (p95, n=10)               | 1,58 ms                             | < 200 ms    |
 | Crear recordatorio (p95, n=10)              | 1,01 ms                             | < 200 ms    |
 
-El presupuesto del bundle se revisó en el hito de notificaciones de 181/36/217 KB a 191/39/230 KB gzip. La bandeja y las preferencias se cargan con `React.lazy`: `NotificationInbox` (2,82 KB gzip de JS) y `NotificationsPanel` (4,07 KB gzip de JS y 2,13 KB de CSS `notifications-*.css`), solo al abrir cada panel. El trozo principal queda en 127,05 KB gzip (+2,67 KB respecto al hito anterior). El total incluye los trozos perezosos; el margen nuevo es de ~2,51 KB JS, ~1,34 KB CSS y ~3,85 KB total. La justificación completa está en [docs/PLAN.md](docs/PLAN.md).
+El presupuesto del bundle se revisó en el hito de administración y personalización de 191/39/230 KB a 205/42/247 KB gzip. El panel de administración y el de perfil se cargan con `React.lazy` y CSS propio: `WorkspaceAdminPanel` (7,80 KB gzip de JS y 2,05 KB de CSS `admin-*.css`) y `ProfileModal` (2,92 KB gzip de JS y 0,38 KB de CSS `profile-*.css`), solo al abrir cada uno. El trozo principal queda en 130,19 KB gzip (+3,14 KB respecto al hito anterior), con la lógica de favoritos en servidor, estados, `:emoji:` en texto enriquecido, archivado y corte de acceso. El total incluye los trozos perezosos; el margen nuevo es de ~2,72 KB JS, ~0,93 KB CSS y ~3,65 KB total. La justificación completa está en [docs/PLAN.md](docs/PLAN.md).
 
 Medidas de interfaz en Chromium local con `window.__nexoPerf.summary()` (escritorio 1360×860, build de producción y pocos mensajes):
 

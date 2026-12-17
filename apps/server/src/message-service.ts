@@ -45,6 +45,9 @@ export function createMessage(
 ): CreateMessageResult {
   const { channelId, user } = input
   const channel = requireChannelMember(db, channelId, user.id)
+  if (channel.archived_at) {
+    throw new HttpError(400, 'Este canal está archivado. Desarchívalo para escribir.')
+  }
   const content = (input.content ?? '').trim()
   const fileIds = [...new Set(input.fileIds ?? [])]
   if (content.length > MESSAGE_MAX_LENGTH) {

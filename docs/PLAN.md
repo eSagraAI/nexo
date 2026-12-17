@@ -70,6 +70,11 @@ En la etapa actual todo vive en un proceso Node.js con SQLite. La separación se
 - `automation_rules`: reglas por espacio con nombre, descripción, disparador y configuración JSON, acciones JSON, estado y creador.
 - `automation_runs`: historial de ejecuciones con disparador, resumen, estado, error, pasos JSON y fechas.
 - `automation_audit`: registro append-only de acciones de automatizaciones.
+- `workspace_invites`: enlaces de invitación con etiqueta, caducidad, máximo de usos, usos, estado y revocación; el `invite_code` antiguo queda como invitación por defecto.
+- `workspace_members.suspended_at`: suspensión temporal; la pertenencia suspendida no cuenta para acceso, listas ni eventos.
+- `channel_favorites`: canales favoritos y su orden por persona y espacio.
+- `custom_emojis`: emojis del espacio con nombre normalizado, clave de archivo y MIME; las reacciones guardan `:nombre:`.
+- `workspace_audit`: registro de ajustes, invitaciones, miembros, canales y emojis del espacio.
 
 La secuencia es por canal. Los mensajes raíz y las respuestas comparten secuencia; el cliente ordena y agrupa por `parent_id`.
 
@@ -82,6 +87,10 @@ La secuencia es por canal. Los mensajes raíz y las respuestas comparten secuenc
 - Las invitaciones se aceptan con sesión; el registro con invitación crea la cuenta y une al espacio en una transacción.
 - Los archivos se sirven solo a miembros del canal o a quien los subió antes de adjuntarlos.
 - Solo `owner` y `admin` crean, editan, duplican, activan, pausan y borran automatizaciones; el resto de miembros ve solo las reglas, ejecuciones y auditoría de canales a los que pertenece.
+- Solo `owner` y `admin` administran el espacio (ajustes, icono, invitaciones, emojis, archivar canales) y consultan la auditoría; solo `owner` cambia roles y transfiere la propiedad; los administradores pueden suspender o expulsar miembros, pero no al propietario ni a otros administradores; nadie se suspende, expulsa ni cambia su propio rol.
+- La política `allow_member_channel_creation` decide si cualquier miembro crea canales o solo los administradores. Los canales archivados son de solo lectura (mensajes, reacciones, temas y unión) hasta desarchivarlos.
+- Un miembro suspendido o expulsado pierde el acceso al momento: deja de aparecer en bootstrap, canales y búsqueda, y recibe `workspace.access_revoked` en directo.
+- Los emojis personalizados solo los suben y borran administradores; se validan por bytes mágicos (PNG/JPEG/GIF/WebP, sin SVG), con límite de 128 KB y 100 por espacio. Al borrar uno se eliminan sus reacciones, su archivo y se avisa al espacio.
 
 ## 9. Tiempo real
 
@@ -92,6 +101,7 @@ La secuencia es por canal. Los mensajes raíz y las respuestas comparten secuenc
 - Al reconectar, el cliente vuelve a pedir bootstrap y mensajes.
 - Las automatizaciones emiten `automations.refresh` al cambiar reglas o ejecuciones y `automation.notification` al avisar a una persona.
 - Las notificaciones emiten `notification.created` (con el aviso y `system`, calculado en servidor según No molestar y horario de silencio) y `notifications.refresh`; el cliente agrupa los avisos consecutivos del mismo canal y pide un resumen único al volver o reconectar.
+- La administración emite `workspace.access_revoked` (con motivo `removed` o `suspended`) al expulsar o suspender, y `favorites.updated` al cambiar los favoritos de una persona; al recibir el corte, el cliente limpia el espacio activo, muestra un aviso y recarga sus espacios (o el estado vacío si no queda ninguno).
 
 ## 10. Rendimiento
 
@@ -99,8 +109,8 @@ Metas p95 para la 1.0: eco local < 50 ms, acuse < 200 ms, entrega < 300 ms, camb
 
 En esta etapa se mide lo que se puede repetir en local:
 
-- `pnpm bundle:check` falla si el bundle web supera 191 KB de JS gzip, 39 KB de CSS gzip o 230 KB en total. Medido el 16 de diciembre de 2026: 188,49 KB JS (631,75 KB sin comprimir), 37,66 KB CSS (189,91 KB sin comprimir) y 226,15 KB en total (gzip).
-  - **Justificación del cambio (antes 181/36/217 KB):** el hito de notificaciones añade ~9,9 KB de JS y ~2,3 KB de CSS gzip. La bandeja y el panel de preferencias se separan con `React.lazy`: `NotificationInbox` 2,82 KB gzip de JS y `NotificationsPanel` 4,07 KB gzip de JS, más 2,13 KB gzip de CSS (`notifications-*.css`), que solo se cargan al abrir cada panel. El trozo principal queda en 127,05 KB gzip (+2,67 KB respecto al hito anterior). El total incluye los trozos perezosos; el margen nuevo es de ~2,51 KB JS, ~1,34 KB CSS y ~3,85 KB total. La justificación anterior (170/34/204 → 181/36/217 KB por automatizaciones) sigue en el historial de git y en el README.
+- `pnpm bundle:check` falla si el bundle web supera 205 KB de JS gzip, 42 KB de CSS gzip o 247 KB en total. Medido el 17 de diciembre de 2026: 202,28 KB JS (679,19 KB sin comprimir), 41,07 KB CSS (204,81 KB sin comprimir) y 243,35 KB en total (gzip).
+  - **Justificación del cambio (antes 191/39/230 KB):** el hito de administración y personalización añade ~11,2 KB de JS y ~3,4 KB de CSS gzip. Los dos paneles nuevos se cargan con `React.lazy` y CSS propio: `WorkspaceAdminPanel` 7,80 KB gzip de JS + 2,05 KB de CSS y `ProfileModal` 2,92 KB gzip de JS + 0,38 KB de CSS, que solo se descargan al abrir cada panel. El trozo principal queda en 130,19 KB gzip (+3,14 KB): incluye la lógica de favoritos en servidor, estado compartido, `:emoji:` en texto enriquecido, archivado de canales, corte de acceso en directo y estilos imprescindibles de avatar, estado y barra lateral (`workspace.css`). El margen nuevo es de ~2,72 KB JS, ~0,93 KB CSS y ~3,65 KB total. La justificación anterior (notificaciones: 181/36/217 → 191/39/230 KB) sigue en el historial de git y en el README.
 - `pnpm perf` arranca el servidor compilado con una base temporal y mide un flujo real. Medido (p95): acuse 1,46 ms, carga de mensajes 4,18 ms, búsqueda global FTS5 6,78 ms, actividad 2,26 ms, bootstrap 2,05 ms, guardar nota 1,21 ms, cargar nota 0,60 ms, cargar lista 0,72 ms, actualizar fila 2,16 ms, programar mensaje 1,58 ms y crear recordatorio 1,01 ms.
 - `search-perf.test.ts` crea una base temporal con 10.000 mensajes en 8 canales, construye el índice FTS5 mediante triggers y mide 20 consultas HTTP reales: p50 3,85 ms y p95 4,14 ms (el objetivo es p95 < 300 ms). Supera con holgura la meta local de búsqueda en esta escala, aunque sigue siendo una medición de un equipo sin carga concurrente.
 - En el navegador, `window.__nexoPerf.summary()` registra cambio de canal desde caché (p95 14,3–27 ms), acuse de envío (p95 7,3 ms) y carga inicial (20,8–54,4 ms) en mediciones locales con pocos datos.

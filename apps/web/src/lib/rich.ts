@@ -5,6 +5,7 @@ export type InlineToken =
   | { type: 'code'; value: string }
   | { type: 'link'; value: string }
   | { type: 'mention'; value: string }
+  | { type: 'emoji'; value: string }
 
 export interface CodeSegment {
   type: 'text' | 'code'
@@ -20,7 +21,7 @@ export function splitCodeBlocks(content: string): CodeSegment[] {
 }
 
 const INLINE_PATTERN =
-  /(\*\*[^*\n]+\*\*|_[^_\n]+_|`[^`\n]+`|https?:\/\/[^\s<]+|@[\p{L}\p{N}._-]+)/gu
+  /(\*\*[^*\n]+\*\*|_[^_\n]+_|`[^`\n]+`|https?:\/\/[^\s<]+|@[\p{L}\p{N}._-]+|(?<![\p{L}\p{N}_]):[a-z0-9][a-z0-9_+-]{1,31}:(?![\p{L}\p{N}_]))/gu
 
 export function tokenizeInline(line: string): InlineToken[] {
   const tokens: InlineToken[] = []
@@ -39,6 +40,8 @@ export function tokenizeInline(line: string): InlineToken[] {
       tokens.push({ type: 'code', value: raw.slice(1, -1) })
     } else if (raw.startsWith('@')) {
       tokens.push({ type: 'mention', value: raw })
+    } else if (raw.startsWith(':') && raw.endsWith(':')) {
+      tokens.push({ type: 'emoji', value: raw.slice(1, -1) })
     } else {
       tokens.push({ type: 'link', value: raw })
     }

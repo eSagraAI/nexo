@@ -1,5 +1,6 @@
 import type {
   ActivityResponse,
+  AdminOverviewResponse,
   AgentApproval,
   AgentApprovalRule,
   AgentCredentialsResponse,
@@ -24,6 +25,7 @@ import type {
   ChannelMessagesResponse,
   ChannelSummary,
   ChannelType,
+  CustomEmoji,
   DndResponse,
   ForumAuditEntry,
   ForumPostPermission,
@@ -56,6 +58,9 @@ import type {
   SearchResponse,
   ThreadResponse,
   User,
+  WorkspaceInfo,
+  WorkspaceInvite,
+  WorkspaceRole,
   WorkspaceSummary,
 } from '@nexo/shared'
 import { buildForumQuery } from './lib/forum'
@@ -106,6 +111,21 @@ async function parseError(response: Response): Promise<ApiError> {
   return new ApiError(message, response.status, code)
 }
 
+async function uploadForm<T>(path: string, form: FormData): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`/api${path}`, {
+      method: 'POST',
+      credentials: 'include',
+      body: form,
+    })
+  } catch {
+    throw new ApiError('No se pudo subir el archivo. Revisa la conexión local.', 0, 'NETWORK')
+  }
+  if (!response.ok) throw await parseError(response)
+  return (await response.json()) as T
+}
+
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {}
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
@@ -141,12 +161,100 @@ export const api = {
   updateProfile: (input: {
     name?: string
     title?: string
+    bio?: string
     statusEmoji?: string
     statusText?: string
+    statusExpiresAt?: string | null
   }) =>
     request<{ user: User; workspaces: WorkspaceSummary[] }>('/me', {
       method: 'PATCH',
       body: input,
+    }),
+  uploadAvatar: (file: File) => {
+    const form = new FormData()
+    form.append('file', file, file.name)
+    return uploadForm<{ user: User; workspaces: WorkspaceSummary[] }>('/me/avatar', form)
+  },
+  deleteAvatar: () =>
+    request<{ user: User; workspaces: WorkspaceSummary[] }>('/me/avatar', { method: 'DELETE' }),
+
+  adminOverview: (workspaceId: string) =>
+    request<AdminOverviewResponse>(`/workspaces/${workspaceId}/admin`),
+  updateWorkspace: (
+    workspaceId: string,
+    input: {
+      name?: string
+      description?: string
+      color?: string
+      allowMemberChannelCreation?: boolean
+    },
+  ) =>
+    request<{ workspace: WorkspaceInfo }>(`/workspaces/${workspaceId}`, {
+      method: 'PATCH',
+      body: input,
+    }),
+  uploadWorkspaceIcon: (workspaceId: string, file: File) => {
+    const form = new FormData()
+    form.append('file', file, file.name)
+    return uploadForm<{ workspace: WorkspaceInfo }>(`/workspaces/${workspaceId}/icon`, form)
+  },
+  deleteWorkspaceIcon: (workspaceId: string) =>
+    request<{ workspace: WorkspaceInfo }>(`/workspaces/${workspaceId}/icon`, { method: 'DELETE' }),
+  createInvite: (
+    workspaceId: string,
+    input: { label?: string; expiresInHours?: number | null; maxUses?: number | null },
+  ) =>
+    request<{ invite: WorkspaceInvite }>(`/workspaces/${workspaceId}/invites`, {
+      method: 'POST',
+      body: input,
+    }),
+  revokeInvite: (workspaceId: string, inviteId: string) =>
+    request<{ invite: WorkspaceInvite }>(
+      `/workspaces/${workspaceId}/invites/${encodeURIComponent(inviteId)}`,
+      { method: 'DELETE' },
+    ),
+  updateMemberRole: (workspaceId: string, userId: string, role: WorkspaceRole) =>
+    request<{ ok: true; role: WorkspaceRole }>(
+      `/workspaces/${workspaceId}/members/${encodeURIComponent(userId)}`,
+      { method: 'PATCH', body: { role } },
+    ),
+  setMemberSuspended: (workspaceId: string, userId: string, suspended: boolean) =>
+    request<{ ok: true; suspended: boolean }>(
+      `/workspaces/${workspaceId}/members/${encodeURIComponent(userId)}/suspend`,
+      { method: 'POST', body: { suspended } },
+    ),
+  removeMember: (workspaceId: string, userId: string) =>
+    request<{ ok: true }>(`/workspaces/${workspaceId}/members/${encodeURIComponent(userId)}`, {
+      method: 'DELETE',
+    }),
+  createEmoji: (workspaceId: string, name: string, file: File) => {
+    const form = new FormData()
+    form.append('name', name)
+    form.append('file', file, file.name)
+    return uploadForm<{ emoji: CustomEmoji }>(`/workspaces/${workspaceId}/emojis`, form)
+  },
+  deleteEmoji: (workspaceId: string, emojiId: string) =>
+    request<{ ok: true }>(`/workspaces/${workspaceId}/emojis/${encodeURIComponent(emojiId)}`, {
+      method: 'DELETE',
+    }),
+  archiveChannel: (channelId: string) =>
+    request<ChannelSummary>(`/channels/${channelId}/archive`, { method: 'POST' }),
+  unarchiveChannel: (channelId: string) =>
+    request<ChannelSummary>(`/channels/${channelId}/unarchive`, { method: 'POST' }),
+  addFavorite: (workspaceId: string, channelId: string) =>
+    request<{ favorites: string[] }>(
+      `/workspaces/${workspaceId}/favorites/${encodeURIComponent(channelId)}`,
+      { method: 'PUT' },
+    ),
+  removeFavorite: (workspaceId: string, channelId: string) =>
+    request<{ favorites: string[] }>(
+      `/workspaces/${workspaceId}/favorites/${encodeURIComponent(channelId)}`,
+      { method: 'DELETE' },
+    ),
+  reorderFavorites: (workspaceId: string, channelIds: string[]) =>
+    request<{ favorites: string[] }>(`/workspaces/${workspaceId}/favorites`, {
+      method: 'PUT',
+      body: { channelIds },
     }),
 
   inviteInfo: (code: string) => request<InviteInfo>(`/invites/${encodeURIComponent(code)}`),
@@ -559,20 +667,9 @@ export const api = {
       signal,
     })
   },
-  uploadFile: async (workspaceId: string, file: File): Promise<Attachment> => {
+  uploadFile: (workspaceId: string, file: File): Promise<Attachment> => {
     const form = new FormData()
     form.append('file', file, file.name)
-    let response: Response
-    try {
-      response = await fetch(`/api/workspaces/${workspaceId}/files`, {
-        method: 'POST',
-        credentials: 'include',
-        body: form,
-      })
-    } catch {
-      throw new ApiError('No se pudo subir el archivo. Revisa la conexión local.', 0, 'NETWORK')
-    }
-    if (!response.ok) throw await parseError(response)
-    return (await response.json()) as Attachment
+    return uploadForm<Attachment>(`/workspaces/${workspaceId}/files`, form)
   },
 }

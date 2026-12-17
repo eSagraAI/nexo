@@ -165,6 +165,7 @@ export function ThreadPanel({
                 members={boot.members}
                 mentionNames={mentionNames}
                 inThread
+                readOnly={Boolean(channel?.archived)}
                 highlight={highlightMessageId === thread.parent.id}
                 onReact={onReact}
                 onEdit={onEdit}
@@ -208,6 +209,7 @@ export function ThreadPanel({
                     members={boot.members}
                     mentionNames={mentionNames}
                     inThread
+                    readOnly={Boolean(channel?.archived)}
                     highlight={highlightMessageId === reply.id}
                     onReact={onReact}
                     onEdit={onEdit}
@@ -236,7 +238,10 @@ export function ThreadPanel({
         )}
       </div>
 
-      {thread && (
+      {thread && channel?.archived && (
+        <div className="panel-composer archived-note">Canal archivado: solo lectura.</div>
+      )}
+      {thread && !channel?.archived && (
         <div className="panel-composer">
           <Composer
             key={thread.parent.id}

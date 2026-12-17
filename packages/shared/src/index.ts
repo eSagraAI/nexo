@@ -15,6 +15,15 @@ export const AUTOMATION_NAME_MAX_LENGTH = 80
 export const AUTOMATION_DESCRIPTION_MAX_LENGTH = 300
 export const NOTIFICATION_KEYWORDS_MAX = 30
 export const NOTIFICATION_KEYWORD_MAX_LENGTH = 60
+export const USER_BIO_MAX_LENGTH = 160
+export const STATUS_TEXT_MAX_LENGTH = 60
+export const AVATAR_MAX_BYTES = 2 * 1024 * 1024
+export const WORKSPACE_ICON_MAX_BYTES = 1024 * 1024
+export const CUSTOM_EMOJI_MAX_BYTES = 128 * 1024
+export const CUSTOM_EMOJI_MAX_PER_WORKSPACE = 100
+export const CUSTOM_EMOJI_NAME_MAX_LENGTH = 32
+export const INVITE_MAX_USES_LIMIT = 10_000
+export const DEFAULT_WORKSPACE_COLOR = '#2f8f7a'
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '🙌'] as const
 
@@ -55,9 +64,12 @@ export interface User {
   name: string
   email: string
   title: string
+  bio: string
   statusEmoji: string
   statusText: string
+  statusExpiresAt: string | null
   avatarColor: string
+  avatarUrl: string | null
   isAgent: boolean
   dndUntil: string | null
   createdAt: string
@@ -67,9 +79,12 @@ export interface UserSummary {
   id: string
   name: string
   title: string
+  bio: string
   statusEmoji: string
   statusText: string
+  statusExpiresAt: string | null
   avatarColor: string
+  avatarUrl: string | null
   isAgent: boolean
   dndUntil: string | null
 }
@@ -83,6 +98,8 @@ export interface WorkspaceSummary {
   memberCount: number
   unreadCount: number
   hasUnreadMentions: boolean
+  color: string
+  iconUrl: string | null
 }
 
 export interface AgentProfile {
@@ -104,7 +121,11 @@ export interface WorkspaceInfo {
   slug: string
   description: string
   inviteCode: string
+  color: string
+  iconUrl: string | null
+  allowMemberChannelCreation: boolean
   createdAt: string
+  updatedAt: string
 }
 
 export interface ChannelSummary {
@@ -117,6 +138,8 @@ export interface ChannelSummary {
   postPermission: ForumPostPermission
   createdBy: string
   createdAt: string
+  archived: boolean
+  archivedAt: string | null
   isMember: boolean
   memberIds: string[]
   memberCount: number
@@ -498,6 +521,8 @@ export interface BootstrapResponse {
   discover: ChannelSummary[]
   members: WorkspaceMember[]
   onlineUserIds: string[]
+  favorites: string[]
+  emojis: CustomEmoji[]
 }
 
 export interface MeResponse {
@@ -511,6 +536,62 @@ export interface InviteInfo {
   description: string
   memberCount: number
   inviteCode: string
+  expiresAt: string | null
+  maxUses: number | null
+  uses: number
+  label: string
+}
+
+export type InviteStatus = 'active' | 'expired' | 'used_up' | 'revoked'
+
+export interface WorkspaceInvite {
+  id: string
+  workspaceId: string
+  code: string
+  label: string
+  createdBy: string | null
+  createdByName: string
+  expiresAt: string | null
+  maxUses: number | null
+  uses: number
+  revokedAt: string | null
+  revokedByName: string | null
+  createdAt: string
+  lastUsedAt: string | null
+  status: InviteStatus
+}
+
+export interface AdminMember extends WorkspaceMember {
+  suspendedAt: string | null
+  online: boolean
+}
+
+export interface WorkspaceAuditEntry {
+  id: string
+  workspaceId: string
+  actorId: string | null
+  actorName: string
+  type: string
+  summary: string
+  data: Record<string, unknown> | null
+  createdAt: string
+}
+
+export interface CustomEmoji {
+  id: string
+  name: string
+  url: string
+  createdAt: string
+}
+
+export interface AdminOverviewResponse {
+  workspace: WorkspaceInfo
+  members: AdminMember[]
+  invites: WorkspaceInvite[]
+  emojis: CustomEmoji[]
+  channels: ChannelSummary[]
+  audit: WorkspaceAuditEntry[]
+  onlineUserIds: string[]
 }
 
 export type SearchContentType = 'message' | 'topic' | 'note' | 'list' | 'person'
@@ -1200,6 +1281,8 @@ export type ServerRealtimeEvent =
   | { type: 'typing.started'; channelId: string; userId: string }
   | { type: 'typing.stopped'; channelId: string; userId: string }
   | { type: 'workspace.refresh' }
+  | { type: 'workspace.access_revoked'; workspaceId: string; reason: 'removed' | 'suspended' }
+  | { type: 'favorites.updated'; workspaceId: string; favorites: string[] }
   | { type: 'forum.refresh'; channelId: string }
   | { type: 'member.updated'; user: UserSummary }
   | { type: 'agents.refresh' }

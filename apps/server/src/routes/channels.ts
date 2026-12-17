@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { get, run, tx } from '../db.js'
+import { logWorkspaceAudit } from '../audit.js'
+import { all, get, run, tx } from '../db.js'
 import { HttpError } from '../errors.js'
 import { logForumAudit } from '../forums.js'
 import { type AppDeps, param, parseBody, requireUser } from '../http.js'
@@ -11,7 +12,11 @@ import {
   getChannelMemberIds,
   getChannelSummary,
   getMembership,
+  getWorkspaceById,
+  isChannelMember,
+  listFavoriteIds,
   requireChannelMember,
+  requireWorkspaceAdmin,
   requireWorkspaceMember,
 } from '../store.js'
 import { createDirectChannelRecords, normalizeChannelName } from '../workspace-service.js'
@@ -36,13 +41,22 @@ const createDmSchema = z.object({
   userId: z.string().trim().min(1, 'Elige a una persona.'),
 })
 
+const reorderFavoritesSchema = z.object({
+  channelIds: z.array(z.string().trim().min(1).max(80)).max(500),
+})
+
 export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void {
   const { db, hub } = deps
 
   app.post('/api/workspaces/:id/channels', async (request, reply) => {
     const user = requireUser(request, db)
     const workspaceId = param(request, 'id')
-    requireWorkspaceMember(db, workspaceId, user.id)
+    const membership = requireWorkspaceMember(db, workspaceId, user.id)
+    const workspace = getWorkspaceById(db, workspaceId)
+    if (!workspace) throw new HttpError(404, 'Espacio no encontrado.')
+    if (membership.role === 'member' && workspace.allow_member_channel_creation !== 1) {
+      throw new HttpError(403, 'Solo los administradores pueden crear canales en este espacio.')
+    }
     const input = parseBody(createChannelSchema, request.body)
     const name = normalizeChannelName(input.name)
     if (name.length < 2) {
@@ -61,7 +75,7 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
     const postPermission =
       channelType === 'forum' ? (input.postPermission ?? 'everyone') : 'everyone'
     const channelId = randomUUID()
-    const now = new Date().toISOString()
+    const now = deps.now().toISOString()
     tx(db, () => {
       run(
         db,
@@ -83,6 +97,18 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
         `INSERT INTO channel_members (channel_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)`,
         channelId,
         user.id,
+        now,
+      )
+      logWorkspaceAudit(
+        db,
+        {
+          workspaceId,
+          actorId: user.id,
+          actorName: user.name,
+          type: 'channel.created',
+          summary: `Creó el canal ${kind === 'private' ? 'privado' : 'público'} #${name}.`,
+          data: { channelId, kind, channelType },
+        },
         now,
       )
       if (channelType === 'forum') {
@@ -113,6 +139,9 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
       throw new HttpError(403, 'Solo puedes unirte por tu cuenta a canales públicos.')
     }
     requireWorkspaceMember(db, channel.workspace_id, user.id)
+    if (channel.archived_at) {
+      throw new HttpError(400, 'Este canal está archivado. Desarchívalo para unirte.')
+    }
     const existing = get<{ present: number }>(
       db,
       'SELECT 1 AS present FROM channel_members WHERE channel_id = ? AND user_id = ?',
@@ -214,5 +243,167 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
     hub.emitToUsers([user.id, input.userId], { type: 'workspace.refresh' })
     reply.code(201)
     return { channelId: channel.id }
+  })
+
+  app.post('/api/channels/:id/archive', async (request) => {
+    const user = requireUser(request, db)
+    const channelId = param(request, 'id')
+    const channel = getChannelById(db, channelId)
+    if (!channel || channel.kind === 'dm') throw new HttpError(404, 'Canal no encontrado.')
+    requireWorkspaceAdmin(db, channel.workspace_id, user.id)
+    if (!channel.archived_at) {
+      const timestamp = deps.now().toISOString()
+      tx(db, () => {
+        run(
+          db,
+          'UPDATE channels SET archived_at = ?, archived_by = ? WHERE id = ?',
+          timestamp,
+          user.id,
+          channelId,
+        )
+        logWorkspaceAudit(
+          db,
+          {
+            workspaceId: channel.workspace_id,
+            actorId: user.id,
+            actorName: user.name,
+            type: 'channel.archived',
+            summary: `Archivó el canal #${channel.name}.`,
+            data: { channelId },
+          },
+          timestamp,
+        )
+      })
+      hub.emitToWorkspace(channel.workspace_id, { type: 'workspace.refresh' })
+    }
+    return getChannelSummary(db, channelId, user.id)
+  })
+
+  app.post('/api/channels/:id/unarchive', async (request) => {
+    const user = requireUser(request, db)
+    const channelId = param(request, 'id')
+    const channel = getChannelById(db, channelId)
+    if (!channel || channel.kind === 'dm') throw new HttpError(404, 'Canal no encontrado.')
+    requireWorkspaceAdmin(db, channel.workspace_id, user.id)
+    if (channel.archived_at) {
+      const timestamp = deps.now().toISOString()
+      tx(db, () => {
+        run(
+          db,
+          'UPDATE channels SET archived_at = NULL, archived_by = NULL WHERE id = ?',
+          channelId,
+        )
+        logWorkspaceAudit(
+          db,
+          {
+            workspaceId: channel.workspace_id,
+            actorId: user.id,
+            actorName: user.name,
+            type: 'channel.unarchived',
+            summary: `Desarchivó el canal #${channel.name}.`,
+            data: { channelId },
+          },
+          timestamp,
+        )
+      })
+      hub.emitToWorkspace(channel.workspace_id, { type: 'workspace.refresh' })
+    }
+    return getChannelSummary(db, channelId, user.id)
+  })
+
+  // Favoritos por persona, ordenables.
+  app.put('/api/workspaces/:id/favorites/:channelId', async (request) => {
+    const user = requireUser(request, db)
+    const workspaceId = param(request, 'id')
+    const channelId = param(request, 'channelId')
+    requireWorkspaceMember(db, workspaceId, user.id)
+    const channel = getChannelById(db, channelId)
+    if (!channel || channel.workspace_id !== workspaceId || channel.kind === 'dm') {
+      throw new HttpError(404, 'Canal no encontrado.')
+    }
+    if (!isChannelMember(db, channelId, user.id)) {
+      throw new HttpError(403, 'No tienes acceso a ese canal.')
+    }
+    const existing = get<{ present: number }>(
+      db,
+      'SELECT 1 AS present FROM channel_favorites WHERE workspace_id = ? AND user_id = ? AND channel_id = ?',
+      workspaceId,
+      user.id,
+      channelId,
+    )
+    if (!existing) {
+      const nextPosition =
+        (get<{ max: number | null }>(
+          db,
+          'SELECT MAX(position) AS max FROM channel_favorites WHERE workspace_id = ? AND user_id = ?',
+          workspaceId,
+          user.id,
+        )?.max ?? -1) + 1
+      run(
+        db,
+        `INSERT INTO channel_favorites (workspace_id, user_id, channel_id, position, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+        workspaceId,
+        user.id,
+        channelId,
+        nextPosition,
+        deps.now().toISOString(),
+      )
+      const favorites = listFavoriteIds(db, workspaceId, user.id)
+      hub.emitToUsers([user.id], { type: 'favorites.updated', workspaceId, favorites })
+      return { favorites }
+    }
+    return { favorites: listFavoriteIds(db, workspaceId, user.id) }
+  })
+
+  app.delete('/api/workspaces/:id/favorites/:channelId', async (request) => {
+    const user = requireUser(request, db)
+    const workspaceId = param(request, 'id')
+    const channelId = param(request, 'channelId')
+    requireWorkspaceMember(db, workspaceId, user.id)
+    run(
+      db,
+      'DELETE FROM channel_favorites WHERE workspace_id = ? AND user_id = ? AND channel_id = ?',
+      workspaceId,
+      user.id,
+      channelId,
+    )
+    const favorites = listFavoriteIds(db, workspaceId, user.id)
+    hub.emitToUsers([user.id], { type: 'favorites.updated', workspaceId, favorites })
+    return { favorites }
+  })
+
+  app.put('/api/workspaces/:id/favorites', async (request) => {
+    const user = requireUser(request, db)
+    const workspaceId = param(request, 'id')
+    requireWorkspaceMember(db, workspaceId, user.id)
+    const input = parseBody(reorderFavoritesSchema, request.body ?? {})
+    const stored = all<{ channel_id: string }>(
+      db,
+      'SELECT channel_id FROM channel_favorites WHERE workspace_id = ? AND user_id = ?',
+      workspaceId,
+      user.id,
+    ).map((row) => row.channel_id)
+    const storedSet = new Set(stored)
+    const unique = [...new Set(input.channelIds)]
+    if (unique.length !== input.channelIds.length || unique.some((id) => !storedSet.has(id))) {
+      throw new HttpError(400, 'Solo puedes ordenar tus canales favoritos.')
+    }
+    const ordered = [...unique, ...stored.filter((id) => !unique.includes(id))]
+    tx(db, () => {
+      ordered.forEach((id, index) => {
+        run(
+          db,
+          'UPDATE channel_favorites SET position = ? WHERE workspace_id = ? AND user_id = ? AND channel_id = ?',
+          index,
+          workspaceId,
+          user.id,
+          id,
+        )
+      })
+    })
+    const favorites = listFavoriteIds(db, workspaceId, user.id)
+    hub.emitToUsers([user.id], { type: 'favorites.updated', workspaceId, favorites })
+    return { favorites }
   })
 }

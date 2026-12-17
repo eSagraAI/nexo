@@ -33,6 +33,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { type AppLinkType, appLinkUrl } from '../lib/app-links'
+import { useCustomEmojiMap } from '../lib/emoji-context'
 import { cn, formatBytes, messagesMentionUser } from '../lib/format'
 import { isDndActive } from '../lib/notifications'
 import { RichText } from '../lib/rich-text'
@@ -40,6 +41,7 @@ import { formatFullDate, formatRelativeShort, formatTime } from '../lib/time'
 import { Avatar } from './Avatar'
 import { ChatEmbeds } from './ChatEmbeds'
 import { EmojiPicker } from './EmojiPicker'
+import { StatusChip } from './StatusChip'
 
 const INLINE_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 
@@ -53,6 +55,7 @@ interface MessageItemProps {
   hidePin?: boolean
   highlight?: boolean
   inCall?: boolean
+  readOnly?: boolean
   onReact: (messageId: string, emoji: string) => void
   onOpenThread?: (messageId: string) => void
   onEdit: (messageId: string, content: string) => Promise<boolean>
@@ -117,6 +120,7 @@ export const MessageItem = memo(function MessageItem({
   hidePin = false,
   highlight = false,
   inCall = false,
+  readOnly = false,
   onReact,
   onOpenThread,
   onEdit,
@@ -136,6 +140,7 @@ export const MessageItem = memo(function MessageItem({
   const editRef = useRef<HTMLTextAreaElement>(null)
 
   const memberById = useMemo(() => new Map(members.map((member) => [member.id, member])), [members])
+  const customEmojis = useCustomEmojiMap()
   const myRole = memberById.get(me.id)?.role ?? 'member'
   const isOwner = message.author.id === me.id
   const canModerate = myRole === 'owner' || myRole === 'admin'
@@ -168,7 +173,7 @@ export const MessageItem = memo(function MessageItem({
   }
 
   const openContextMenu = (event: ReactMouseEvent<HTMLElement>) => {
-    if (deleted || editing) return
+    if (deleted || editing || readOnly) return
     if (window.getSelection()?.toString()) return
     event.preventDefault()
     const width = 218
@@ -351,6 +356,7 @@ export const MessageItem = memo(function MessageItem({
           <Avatar
             name={message.author.name}
             color={message.author.avatarColor}
+            src={message.author.avatarUrl}
             size={38}
             agent={message.author.isAgent}
           />
@@ -369,6 +375,9 @@ export const MessageItem = memo(function MessageItem({
         {!grouped && (
           <header className="msg-head">
             <strong className="msg-author">{message.author.name}</strong>
+            {!deleted && (
+              <StatusChip user={message.author} variant="inline" className="msg-author-status" />
+            )}
             {inCall && !deleted && (
               <span className="msg-flag is-call" title="En llamada">
                 <PhoneCall size={11} aria-hidden="true" />
@@ -486,36 +495,55 @@ export const MessageItem = memo(function MessageItem({
 
         {!deleted && message.reactions.length > 0 && (
           <div className="reactions">
-            {message.reactions.map((reaction) => (
-              <button
-                key={reaction.emoji}
-                type="button"
-                className={cn('reaction-chip', reaction.reacted && 'is-reacted')}
-                onClick={() => onReact(message.id, reaction.emoji)}
-                aria-pressed={reaction.reacted}
-                title={`${reaction.emoji} ${reactionNames(reaction.userIds)}`}
-              >
-                <span>{reaction.emoji}</span>
-                <span>{reaction.count}</span>
-              </button>
-            ))}
-            <span className="reactions-quick-wrap">
-              <button
-                type="button"
-                className="reaction-add"
-                onClick={() => setEmojiOpen((current) => !current)}
-                aria-label="Añadir reacción"
-                title="Añadir reacción"
-              >
-                <SmilePlus size={14} />
-              </button>
-              {emojiOpen && (
-                <EmojiPicker
-                  onPick={(emoji) => onReact(message.id, emoji)}
-                  onClose={() => setEmojiOpen(false)}
-                />
-              )}
-            </span>
+            {message.reactions.map((reaction) => {
+              const custom =
+                reaction.emoji.startsWith(':') && reaction.emoji.endsWith(':')
+                  ? customEmojis.get(reaction.emoji.slice(1, -1))
+                  : undefined
+              return (
+                <button
+                  key={reaction.emoji}
+                  type="button"
+                  className={cn('reaction-chip', reaction.reacted && 'is-reacted')}
+                  onClick={() => onReact(message.id, reaction.emoji)}
+                  disabled={readOnly}
+                  aria-pressed={reaction.reacted}
+                  title={`${reaction.emoji} ${reactionNames(reaction.userIds)}`}
+                >
+                  {custom ? (
+                    <img
+                      className="custom-emoji reaction-custom"
+                      src={custom.url}
+                      alt={`:${custom.name}:`}
+                      loading="lazy"
+                      draggable={false}
+                    />
+                  ) : (
+                    <span>{reaction.emoji}</span>
+                  )}
+                  <span>{reaction.count}</span>
+                </button>
+              )
+            })}
+            {!readOnly && (
+              <span className="reactions-quick-wrap">
+                <button
+                  type="button"
+                  className="reaction-add"
+                  onClick={() => setEmojiOpen((current) => !current)}
+                  aria-label="Añadir reacción"
+                  title="Añadir reacción"
+                >
+                  <SmilePlus size={14} />
+                </button>
+                {emojiOpen && (
+                  <EmojiPicker
+                    onPick={(emoji) => onReact(message.id, emoji)}
+                    onClose={() => setEmojiOpen(false)}
+                  />
+                )}
+              </span>
+            )}
           </div>
         )}
 
@@ -532,7 +560,7 @@ export const MessageItem = memo(function MessageItem({
         )}
       </div>
 
-      {!deleted && !editing && (
+      {!deleted && !editing && !readOnly && (
         <div className={cn('msg-actions', (emojiOpen || menuOpen) && 'is-pinned')}>
           <button
             type="button"

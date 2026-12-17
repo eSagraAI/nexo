@@ -358,7 +358,7 @@ export function getForumTopic(db: Db, topicId: string, viewerId: string): ForumT
     `SELECT c.* FROM channels c
      JOIN channel_members cm ON cm.channel_id = c.id AND cm.user_id = ?
      WHERE c.workspace_id = ? AND c.channel_type = 'forum' AND c.kind IN ('public', 'private')
-       AND c.id != ?
+       AND c.archived_at IS NULL AND c.id != ?
      ORDER BY lower(c.name)`,
     viewerId,
     row.workspace_id,
@@ -419,6 +419,9 @@ export function createForumTopic(
   notifications?: NotificationEngine,
 ): { detail: ForumTopicDetailResponse; message: Message; topic: ForumTopicRow } {
   if (channel.channel_type !== 'forum') throw new HttpError(400, 'Este canal no es un foro.')
+  if (channel.archived_at) {
+    throw new HttpError(400, 'Este foro está archivado. Desarchívalo para publicar.')
+  }
   if (!canPostInForum(db, channel, authorId)) {
     throw new HttpError(403, 'Solo los moderadores pueden publicar temas en este foro.')
   }

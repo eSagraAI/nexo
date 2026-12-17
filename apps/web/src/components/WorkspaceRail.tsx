@@ -1,27 +1,8 @@
 import type { WorkspaceSummary } from '@nexo/shared'
 import { Moon, Plus, Sun } from 'lucide-react'
-import { cn, getInitials } from '../lib/format'
+import { cn } from '../lib/format'
 import { LogoMark } from './Logo'
-
-const TILE_GRADIENTS = [
-  ['#2f8f7a', '#164c41'],
-  ['#d07a4a', '#7f3f24'],
-  ['#5b7fc7', '#2f4780'],
-  ['#b05d8f', '#6a3154'],
-  ['#b58a2f', '#6c5017'],
-  ['#3f8ea6', '#1e4d5c'],
-  ['#7a6bc9', '#3f357c'],
-  ['#c05a5a', '#6f2b2b'],
-]
-
-function gradientFor(name: string): string {
-  let hash = 0
-  for (let index = 0; index < name.length; index += 1) {
-    hash = (hash * 31 + name.charCodeAt(index)) >>> 0
-  }
-  const pair = TILE_GRADIENTS[hash % TILE_GRADIENTS.length] ?? TILE_GRADIENTS[0]
-  return `linear-gradient(145deg, ${pair?.[0]}, ${pair?.[1]})`
-}
+import { WorkspaceMark } from './WorkspaceMark'
 
 interface WorkspaceRailProps {
   workspaces: WorkspaceSummary[]
@@ -62,9 +43,7 @@ export function WorkspaceRail({
               aria-current={active ? 'page' : undefined}
               title={workspace.name}
             >
-              <span className="rail-ws-tile" style={{ background: gradientFor(workspace.name) }}>
-                {getInitials(workspace.name)}
-              </span>
+              <WorkspaceMark workspace={workspace} size={38} className="rail-ws-tile" />
               {unread > 0 && (
                 <span className="rail-badge" aria-hidden="true">
                   {unread > 99 ? '99+' : unread}

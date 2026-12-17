@@ -48,7 +48,7 @@ const editMessageSchema = z.object({
 })
 
 const reactionSchema = z.object({
-  emoji: z.string().trim().min(1, 'Falta el emoji.').max(16),
+  emoji: z.string().trim().min(1, 'Falta el emoji.').max(40),
 })
 
 const readSchema = z.object({
@@ -286,20 +286,34 @@ export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void
     const user = requireUser(request, db)
     const messageId = param(request, 'id')
     const input = parseBody(reactionSchema, request.body)
-    if (!(EMOJI_CHOICES as readonly string[]).includes(input.emoji)) {
-      throw new HttpError(400, 'Ese emoji no está disponible.')
-    }
     const row = get<MessageRow>(db, 'SELECT * FROM messages WHERE id = ?', messageId)
     if (!row) throw new HttpError(404, 'Mensaje no encontrado.')
-    requireChannelMember(db, row.channel_id, user.id)
+    const channel = requireChannelMember(db, row.channel_id, user.id)
+    if (channel.archived_at) {
+      throw new HttpError(400, 'Este canal está archivado. Desarchívalo para reaccionar.')
+    }
     if (row.deleted_at) throw new HttpError(400, 'No puedes reaccionar a un mensaje eliminado.')
+    let emoji = input.emoji
+    if (emoji.startsWith(':') && emoji.endsWith(':') && emoji.length > 2) {
+      const name = emoji.slice(1, -1).toLowerCase()
+      const custom = get<{ name: string }>(
+        db,
+        'SELECT name FROM custom_emojis WHERE workspace_id = ? AND normalized = ?',
+        row.workspace_id,
+        name,
+      )
+      if (!custom) throw new HttpError(400, 'Ese emoji no está disponible.')
+      emoji = `:${custom.name}:`
+    } else if (!(EMOJI_CHOICES as readonly string[]).includes(emoji)) {
+      throw new HttpError(400, 'Ese emoji no está disponible.')
+    }
 
     const existing = get<{ emoji: string }>(
       db,
       'SELECT emoji FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?',
       messageId,
       user.id,
-      input.emoji,
+      emoji,
     )
     if (existing) {
       run(
@@ -307,7 +321,7 @@ export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void
         'DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?',
         messageId,
         user.id,
-        input.emoji,
+        emoji,
       )
     } else {
       run(
@@ -315,7 +329,7 @@ export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void
         'INSERT INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)',
         messageId,
         user.id,
-        input.emoji,
+        emoji,
         new Date().toISOString(),
       )
     }

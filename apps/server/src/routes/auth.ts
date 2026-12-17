@@ -1,9 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import type { FastifyInstance } from 'fastify'
+import { createReadStream, existsSync, mkdirSync, rmSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { AVATAR_MAX_BYTES, STATUS_TEXT_MAX_LENGTH, USER_BIO_MAX_LENGTH } from '@nexo/shared'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
+import { logWorkspaceAudit } from '../audit.js'
 import { all, get, run, tx } from '../db.js'
 import { HttpError } from '../errors.js'
-import { type AppDeps, parseBody, requireUser } from '../http.js'
+import { type AppDeps, param, parseBody, requireUser } from '../http.js'
+import { detectImageMime } from '../images.js'
 import {
   clearExpiredSessions,
   createSession,
@@ -16,13 +22,17 @@ import {
 } from '../security.js'
 import {
   getUserById,
-  getWorkspaceByInvite,
   listWorkspaceSummaries,
   toUser,
   toUserSummary,
   type UserRow,
 } from '../store.js'
-import { createWorkspaceRecords, joinWorkspaceRecords } from '../workspace-service.js'
+import {
+  consumeInvite,
+  createWorkspaceRecords,
+  joinWorkspaceRecords,
+  resolveInvite,
+} from '../workspace-service.js'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -52,14 +62,88 @@ const profileSchema = z.object({
     .max(60, 'El nombre es demasiado largo.')
     .optional(),
   title: z.string().trim().max(80, 'El cargo es demasiado largo.').optional(),
+  bio: z
+    .string()
+    .trim()
+    .max(USER_BIO_MAX_LENGTH, `La biografía puede tener hasta ${USER_BIO_MAX_LENGTH} caracteres.`)
+    .optional(),
   statusEmoji: z.string().trim().max(8, 'Elige un emoji más corto.').optional(),
-  statusText: z.string().trim().max(60, 'El estado es demasiado largo.').optional(),
+  statusText: z
+    .string()
+    .trim()
+    .max(
+      STATUS_TEXT_MAX_LENGTH,
+      `El estado puede tener hasta ${STATUS_TEXT_MAX_LENGTH} caracteres.`,
+    )
+    .optional(),
+  statusExpiresAt: z.string().trim().max(40).nullable().optional(),
 })
 
 const authRateLimit = { rateLimit: { max: 40, timeWindow: '1 minute' as const } }
 
+function isUploadTooLarge(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const candidate = error as { code?: string; statusCode?: number }
+  return (
+    candidate.code === 'FST_REQ_FILE_TOO_LARGE' ||
+    candidate.code === 'FST_FILES_LIMIT' ||
+    candidate.statusCode === 413
+  )
+}
+
+function safeRemoveAvatar(dir: string, key: string | null): void {
+  if (!key) return
+  const root = path.resolve(dir)
+  const target = path.resolve(root, key)
+  if (!target.startsWith(`${root}${path.sep}`)) return
+  rmSync(target, { force: true })
+}
+
+function parseStatusExpiry(raw: string | null | undefined): string | null {
+  if (raw === null || raw === undefined) return null
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  const parsed = new Date(trimmed)
+  if (Number.isNaN(parsed.getTime())) {
+    throw new HttpError(400, 'La fecha de caducidad del estado no es válida.')
+  }
+  return parsed.toISOString()
+}
+
+async function readAvatarUpload(request: FastifyRequest): Promise<Buffer> {
+  let part: Awaited<ReturnType<FastifyRequest['file']>>
+  try {
+    part = await request.file()
+  } catch (error) {
+    if (isUploadTooLarge(error)) throw new HttpError(413, 'La foto supera el límite de 2 MB.')
+    throw error
+  }
+  if (!part) throw new HttpError(400, 'No se recibió ninguna imagen.')
+  let buffer: Buffer
+  try {
+    buffer = await part.toBuffer()
+  } catch (error) {
+    if (isUploadTooLarge(error)) throw new HttpError(413, 'La foto supera el límite de 2 MB.')
+    throw error
+  }
+  if (buffer.length === 0) throw new HttpError(400, 'El archivo está vacío.')
+  return buffer
+}
+
 export function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): void {
-  const { db, config, hub } = deps
+  const { db, config, hub, now } = deps
+
+  const announceProfile = (updated: UserRow) => {
+    const workspaceRows = all<{ workspace_id: string }>(
+      db,
+      'SELECT workspace_id FROM workspace_members WHERE user_id = ? AND suspended_at IS NULL',
+      updated.id,
+    )
+    const summary = toUserSummary(updated)
+    for (const row of workspaceRows) {
+      hub.emitToWorkspace(row.workspace_id, { type: 'member.updated', user: summary })
+    }
+  }
 
   app.post('/api/auth/register', { config: authRateLimit }, async (request, reply) => {
     const input = parseBody(credentialsSchema, request.body)
@@ -69,13 +153,13 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): void {
     if (existing) throw new HttpError(409, 'Ya existe una cuenta con ese correo.')
 
     const inviteCode = input.inviteCode?.trim().toUpperCase() ?? ''
-    let invitedWorkspace = null
+    let resolvedInvite: ReturnType<typeof resolveInvite>
     if (inviteCode) {
-      invitedWorkspace = getWorkspaceByInvite(db, inviteCode) ?? null
-      if (!invitedWorkspace) throw new HttpError(400, 'La invitación no es válida o ha caducado.')
+      resolvedInvite = resolveInvite(db, inviteCode, now())
+      if (!resolvedInvite) throw new HttpError(400, 'La invitación no es válida o ha caducado.')
     }
 
-    const now = new Date().toISOString()
+    const nowIso = now().toISOString()
     const userId = randomUUID()
     const firstName = (input.name.split(/\s+/)[0] ?? input.name).slice(0, 40)
     const passwordHash = hashPassword(input.password)
@@ -90,10 +174,25 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): void {
         input.name,
         pickAvatarColor(email),
         passwordHash,
-        now,
+        nowIso,
       )
-      if (invitedWorkspace) {
-        joinWorkspaceRecords(db, invitedWorkspace.id, userId)
+      if (resolvedInvite) {
+        if (!consumeInvite(db, resolvedInvite.invite.id, now())) {
+          throw new HttpError(400, 'La invitación no es válida o ha caducado.')
+        }
+        joinWorkspaceRecords(db, resolvedInvite.workspace.id, userId)
+        logWorkspaceAudit(
+          db,
+          {
+            workspaceId: resolvedInvite.workspace.id,
+            actorId: userId,
+            actorName: input.name,
+            type: 'invite.accepted',
+            summary: `${input.name} se unió al espacio con una invitación.`,
+            data: { inviteId: resolvedInvite.invite.id },
+          },
+          nowIso,
+        )
       } else {
         createWorkspaceRecords(
           db,
@@ -109,8 +208,8 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): void {
     reply.setCookie(SESSION_COOKIE, session.token, sessionCookieOptions(config, session.maxAge))
     const userRow = getUserById(db, userId)
     if (!userRow) throw new HttpError(500, 'No se pudo crear la cuenta.')
-    if (invitedWorkspace) {
-      hub.emitToWorkspace(invitedWorkspace.id, { type: 'workspace.refresh' })
+    if (resolvedInvite) {
+      hub.emitToWorkspace(resolvedInvite.workspace.id, { type: 'workspace.refresh' })
     }
     reply.code(201)
     return {
@@ -161,35 +260,131 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): void {
   app.patch('/api/me', async (request) => {
     const user = requireUser(request, db)
     const input = parseBody(profileSchema, request.body)
-    const next = {
-      name: input.name ?? user.name,
-      title: input.title ?? user.title,
-      statusEmoji: input.statusEmoji ?? user.status_emoji,
-      statusText: input.statusText ?? user.status_text,
+    const nextName = input.name ?? user.name
+    const nextTitle = input.title ?? user.title
+    const nextBio = input.bio ?? user.bio
+    const nextStatusEmoji = input.statusEmoji ?? user.status_emoji
+    const nextStatusText = input.statusText ?? user.status_text
+    const statusChanged = input.statusEmoji !== undefined || input.statusText !== undefined
+    let nextExpiry: string | null
+    if (input.statusExpiresAt !== undefined) {
+      nextExpiry = parseStatusExpiry(input.statusExpiresAt)
+    } else if (statusChanged) {
+      nextExpiry = null
+    } else {
+      nextExpiry = user.status_expires_at
     }
+    if (!nextStatusEmoji && !nextStatusText) nextExpiry = null
     run(
       db,
-      'UPDATE users SET name = ?, title = ?, status_emoji = ?, status_text = ? WHERE id = ?',
-      next.name,
-      next.title,
-      next.statusEmoji,
-      next.statusText,
+      `UPDATE users
+       SET name = ?, title = ?, bio = ?, status_emoji = ?, status_text = ?, status_expires_at = ?
+       WHERE id = ?`,
+      nextName,
+      nextTitle,
+      nextBio,
+      nextStatusEmoji,
+      nextStatusText,
+      nextExpiry,
       user.id,
     )
     const updated = getUserById(db, user.id)
     if (!updated) throw new HttpError(500, 'No se pudo actualizar el perfil.')
-    const workspaceRows = all<{ workspace_id: string }>(
-      db,
-      'SELECT workspace_id FROM workspace_members WHERE user_id = ?',
-      user.id,
-    )
-    const summary = toUserSummary(updated)
-    for (const row of workspaceRows) {
-      hub.emitToWorkspace(row.workspace_id, { type: 'member.updated', user: summary })
-    }
+    announceProfile(updated)
     return {
       user: toUser(updated),
       workspaces: listWorkspaceSummaries(db, user.id),
     }
+  })
+
+  app.post('/api/me/avatar', async (request) => {
+    const user = requireUser(request, db)
+    const buffer = await readAvatarUpload(request)
+    if (buffer.length > AVATAR_MAX_BYTES) {
+      throw new HttpError(413, 'La foto supera el límite de 2 MB.')
+    }
+    const mime = detectImageMime(buffer)
+    if (!mime) throw new HttpError(400, 'Usa una imagen PNG, JPG, GIF o WebP.')
+    const dir = path.join(config.uploadsDir, 'avatars')
+    mkdirSync(dir, { recursive: true })
+    const key = randomUUID()
+    await writeFile(path.join(dir, key), buffer, { flag: 'wx' })
+    const timestamp = now().toISOString()
+    try {
+      run(
+        db,
+        'UPDATE users SET avatar_key = ?, avatar_mime = ?, avatar_updated_at = ? WHERE id = ?',
+        key,
+        mime,
+        timestamp,
+        user.id,
+      )
+    } catch (error) {
+      safeRemoveAvatar(dir, key)
+      throw error
+    }
+    safeRemoveAvatar(dir, user.avatar_key)
+    const updated = getUserById(db, user.id)
+    if (!updated) throw new HttpError(500, 'No se pudo actualizar la foto.')
+    announceProfile(updated)
+    return {
+      user: toUser(updated),
+      workspaces: listWorkspaceSummaries(db, user.id),
+    }
+  })
+
+  app.delete('/api/me/avatar', async (request) => {
+    const user = requireUser(request, db)
+    if (user.avatar_key) {
+      const timestamp = now().toISOString()
+      run(
+        db,
+        'UPDATE users SET avatar_key = NULL, avatar_mime = NULL, avatar_updated_at = ? WHERE id = ?',
+        timestamp,
+        user.id,
+      )
+      safeRemoveAvatar(path.join(config.uploadsDir, 'avatars'), user.avatar_key)
+      const updated = getUserById(db, user.id)
+      if (updated) announceProfile(updated)
+    }
+    const fresh = getUserById(db, user.id)
+    if (!fresh) throw new HttpError(500, 'No se pudo actualizar la foto.')
+    return {
+      user: toUser(fresh),
+      workspaces: listWorkspaceSummaries(db, user.id),
+    }
+  })
+
+  app.get('/api/users/:id/avatar', async (request, reply) => {
+    const viewer = requireUser(request, db)
+    const targetId = param(request, 'id')
+    const target = getUserById(db, targetId)
+    if (!target || !target.avatar_key || !target.avatar_mime) {
+      throw new HttpError(404, 'Foto no encontrada.')
+    }
+    if (target.id !== viewer.id) {
+      const shared = get<{ present: number }>(
+        db,
+        `SELECT 1 AS present FROM workspace_members a
+         JOIN workspace_members b ON b.workspace_id = a.workspace_id
+         WHERE a.user_id = ? AND b.user_id = ?
+           AND a.suspended_at IS NULL AND b.suspended_at IS NULL
+         LIMIT 1`,
+        viewer.id,
+        target.id,
+      )
+      if (!shared) throw new HttpError(404, 'Foto no encontrada.')
+    }
+    const dir = path.resolve(config.uploadsDir, 'avatars')
+    const file = path.resolve(dir, target.avatar_key)
+    if (!file.startsWith(`${dir}${path.sep}`) || !existsSync(file)) {
+      throw new HttpError(404, 'Foto no encontrada.')
+    }
+    reply
+      .header('Content-Type', target.avatar_mime)
+      .header('Content-Disposition', 'inline')
+      .header('Cache-Control', 'private, max-age=3600')
+      .header('X-Content-Type-Options', 'nosniff')
+    return reply.send(createReadStream(file))
   })
 }

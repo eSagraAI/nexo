@@ -15,6 +15,7 @@ import {
   Pin,
   Plus,
   Search,
+  Shield,
   Sun,
   UserPlus,
   UserRound,
@@ -30,6 +31,7 @@ export interface PaletteActions {
   onOpenDm: (userId: string) => void
   onCreateChannel: () => void
   onInvite: () => void
+  onOpenAdmin: () => void
   onExplore: () => void
   onProfile: () => void
   onToggleTheme: () => void
@@ -69,6 +71,8 @@ interface CommandPaletteProps {
   density: 'comfortable' | 'compact'
   notificationsEnabled: boolean
   canManageAgents: boolean
+  canManageWorkspace: boolean
+  canCreateChannel: boolean
   actions: PaletteActions
   onClose: () => void
 }
@@ -80,6 +84,8 @@ export function CommandPalette({
   density,
   notificationsEnabled,
   canManageAgents,
+  canManageWorkspace,
+  canCreateChannel,
   actions,
   onClose,
 }: CommandPaletteProps) {
@@ -144,15 +150,32 @@ export function CommandPalette({
       run: actions.onOpenSearch,
     })
     items.push(
-      {
-        id: 'action-create-channel',
-        section: 'Acciones',
-        label: 'Crear un canal',
-        hint: 'Nuevo tema o proyecto',
-        icon: <Plus size={17} />,
-        keywords: 'nuevo canal crear',
-        run: actions.onCreateChannel,
-      },
+      ...(canCreateChannel
+        ? [
+            {
+              id: 'action-create-channel',
+              section: 'Acciones',
+              label: 'Crear un canal',
+              hint: 'Nuevo tema o proyecto',
+              icon: <Plus size={17} />,
+              keywords: 'nuevo canal crear',
+              run: actions.onCreateChannel,
+            },
+          ]
+        : []),
+      ...(canManageWorkspace
+        ? [
+            {
+              id: 'action-admin',
+              section: 'Acciones',
+              label: 'Administrar espacio',
+              hint: 'Ajustes, miembros, invitaciones, canales y emojis',
+              icon: <Shield size={17} />,
+              keywords: 'administrar admin ajustes espacio miembros invitaciones emojis auditoria',
+              run: actions.onOpenAdmin,
+            },
+          ]
+        : []),
       {
         id: 'action-agents',
         section: 'Acciones',
@@ -324,7 +347,17 @@ export function CommandPalette({
       },
     )
     return items
-  }, [boot, me, theme, density, notificationsEnabled, canManageAgents, actions])
+  }, [
+    boot,
+    me,
+    theme,
+    density,
+    notificationsEnabled,
+    canManageAgents,
+    canManageWorkspace,
+    canCreateChannel,
+    actions,
+  ])
 
   const trimmed = query.trim()
   const items = useMemo<PaletteItem[]>(() => {

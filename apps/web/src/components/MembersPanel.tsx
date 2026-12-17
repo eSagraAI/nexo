@@ -8,6 +8,7 @@ import type {
 import { Bot, MessageCircle, Moon, PhoneCall, UserPlus, X } from 'lucide-react'
 import { isDndActive } from '../lib/notifications'
 import { Avatar } from './Avatar'
+import { StatusChip } from './StatusChip'
 
 const ROLE_LABELS: Record<WorkspaceRole, string> = {
   owner: 'Propietario',
@@ -42,14 +43,13 @@ function MemberRow({ member, me, online, channelRole, inCall = false, onOpenDm }
     : ''
   const secondary = member.isAgent
     ? [member.agent?.description, adapter].filter(Boolean).join(' · ') || 'Agente de Nexo'
-    : [member.statusEmoji, member.statusText].filter(Boolean).join(' ') ||
-      member.title ||
-      ROLE_LABELS[member.role]
+    : member.title || ROLE_LABELS[member.role]
   return (
     <div className="member-row">
       <Avatar
         name={member.name}
         color={member.avatarColor}
+        src={member.avatarUrl}
         size={34}
         presence={online ? 'online' : 'offline'}
         agent={member.isAgent}
@@ -57,6 +57,7 @@ function MemberRow({ member, me, online, channelRole, inCall = false, onOpenDm }
       <div className="member-body">
         <div className="member-name-line">
           <strong>{member.name}</strong>
+          {!member.isAgent && <StatusChip user={member} variant="inline" />}
           {isSelf && <em>tú</em>}
           {member.isAgent && (
             <span className="member-chip is-agent">

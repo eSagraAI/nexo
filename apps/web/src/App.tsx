@@ -33,7 +33,6 @@ import {
   ExploreModal,
   InviteModal,
   JoinInviteModal,
-  ProfileModal,
   ShortcutsModal,
 } from './components/AppModals'
 import { AuthScreen } from './components/AuthScreen'
@@ -54,6 +53,7 @@ import {
   initDesktopBridge,
   showDesktopNotification,
 } from './lib/desktop'
+import { EMPTY_EMOJIS, EmojiProvider } from './lib/emoji-context'
 import { isForumChannel } from './lib/forum'
 import {
   missedSummaryText,
@@ -81,6 +81,8 @@ const SearchPanel = lazy(() => import('./components/SearchPanel'))
 const BookmarkModal = lazy(() => import('./components/BookmarkModal'))
 const NotificationInbox = lazy(() => import('./components/NotificationInbox'))
 const NotificationsPanel = lazy(() => import('./components/NotificationsPanel'))
+const ProfileModal = lazy(() => import('./components/ProfileModal'))
+const WorkspaceAdminPanel = lazy(() => import('./components/WorkspaceAdminPanel'))
 
 type Theme = 'light' | 'dark'
 type Density = 'comfortable' | 'compact'
@@ -105,11 +107,14 @@ type PanelState =
   | { type: 'lists'; listId?: string | null }
   | { type: 'scheduled' }
   | null
+type AdminTab = 'general' | 'members' | 'invites' | 'channels' | 'emojis' | 'audit'
+
 type ModalState =
   | { type: 'create-channel' }
   | { type: 'create-workspace' }
   | { type: 'invite' }
   | { type: 'profile' }
+  | { type: 'admin'; tab?: AdminTab }
   | { type: 'explore' }
   | { type: 'add-members' }
   | { type: 'create-agent' }
@@ -162,9 +167,12 @@ function summaryOf(user: User): UserSummary {
     id: user.id,
     name: user.name,
     title: user.title,
+    bio: user.bio,
     statusEmoji: user.statusEmoji,
     statusText: user.statusText,
+    statusExpiresAt: user.statusExpiresAt,
     avatarColor: user.avatarColor,
+    avatarUrl: user.avatarUrl,
     isAgent: user.isAgent,
     dndUntil: user.dndUntil,
   }
@@ -304,16 +312,6 @@ function readNotifyPref(): boolean {
   }
 }
 
-function readFavorites(key: string | null): string[] {
-  if (!key) return []
-  try {
-    const raw = JSON.parse(localStorage.getItem(key) ?? '[]')
-    return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === 'string') : []
-  } catch {
-    return []
-  }
-}
-
 export function App() {
   const [sessionChecked, setSessionChecked] = useState(false)
   const [me, setMe] = useState<User | null>(null)
@@ -373,9 +371,7 @@ export function App() {
   const [callSession, setCallSession] = useState<CallSession | null>(null)
   const [callMinimized, setCallMinimized] = useState(false)
 
-  const favoritesKey =
-    me && activeWorkspaceId ? `nexo.favorites.${me.id}.${activeWorkspaceId}` : null
-  const favoritesKeyRef = useRef<string | null>(null)
+  const favoritesRef = useRef<string[]>([])
   const notifyEnabledRef = useRef(notifyEnabled)
   const activeWorkspaceRef = useRef<string | null>(null)
   const activeChannelRef = useRef<string | null>(null)
@@ -411,7 +407,7 @@ export function App() {
   threadRef.current = thread
   panelRef.current = panel
   channelCacheRef.current = channelCache
-  favoritesKeyRef.current = favoritesKey
+  favoritesRef.current = favorites
   notifyEnabledRef.current = notifyEnabled
   notificationPrefsRef.current = notificationPrefs
   callSessionRef.current = callSession
@@ -476,22 +472,63 @@ export function App() {
     setDensity((current) => (current === 'compact' ? 'comfortable' : 'compact'))
   }, [])
 
-  const toggleFavorite = useCallback((channelId: string) => {
-    setFavorites((current) => {
-      const next = current.includes(channelId)
-        ? current.filter((id) => id !== channelId)
-        : [...current, channelId]
-      const key = favoritesKeyRef.current
-      if (key) {
-        try {
-          localStorage.setItem(key, JSON.stringify(next))
-        } catch {
-          // Sin acceso al almacenamiento local.
+  const toggleFavorite = useCallback(
+    async (channelId: string) => {
+      const workspaceId = activeWorkspaceRef.current
+      const previous = favoritesRef.current
+      const isFavorite = previous.includes(channelId)
+      const optimistic = isFavorite
+        ? previous.filter((id) => id !== channelId)
+        : [...previous, channelId]
+      favoritesRef.current = optimistic
+      setFavorites(optimistic)
+      if (!workspaceId) return
+      try {
+        const result = isFavorite
+          ? await api.removeFavorite(workspaceId, channelId)
+          : await api.addFavorite(workspaceId, channelId)
+        if (activeWorkspaceRef.current !== workspaceId) return
+        favoritesRef.current = result.favorites
+        setFavorites(result.favorites)
+      } catch (error) {
+        if (activeWorkspaceRef.current === workspaceId) {
+          favoritesRef.current = previous
+          setFavorites(previous)
         }
+        toast(
+          error instanceof ApiError ? error.message : 'No se pudieron actualizar los favoritos.',
+          'error',
+        )
       }
-      return next
-    })
-  }, [])
+    },
+    [toast],
+  )
+
+  const reorderFavorites = useCallback(
+    async (channelIds: string[]) => {
+      const workspaceId = activeWorkspaceRef.current
+      const previous = favoritesRef.current
+      favoritesRef.current = channelIds
+      setFavorites(channelIds)
+      if (!workspaceId) return
+      try {
+        const result = await api.reorderFavorites(workspaceId, channelIds)
+        if (activeWorkspaceRef.current !== workspaceId) return
+        favoritesRef.current = result.favorites
+        setFavorites(result.favorites)
+      } catch (error) {
+        if (activeWorkspaceRef.current === workspaceId) {
+          favoritesRef.current = previous
+          setFavorites(previous)
+        }
+        toast(
+          error instanceof ApiError ? error.message : 'No se pudo guardar el orden de favoritos.',
+          'error',
+        )
+      }
+    },
+    [toast],
+  )
 
   const toggleNotifications = useCallback(async () => {
     if (notifyEnabledRef.current) {
@@ -522,11 +559,6 @@ export function App() {
     }
     toast('Notificaciones del escritorio activadas.', 'success')
   }, [toast])
-
-  // Favoritos guardados por persona y espacio.
-  useEffect(() => {
-    setFavorites(readFavorites(favoritesKey))
-  }, [favoritesKey])
 
   // Si hay avisos activados, comprobamos el permiso al iniciar sesión.
   useEffect(() => {
@@ -1280,6 +1312,63 @@ export function App() {
     }
   }, [applyCallsSnapshot])
 
+  const handleAccessRevoked = useCallback(
+    async (workspaceId: string, reason: 'removed' | 'suspended') => {
+      if (activeWorkspaceRef.current === workspaceId) {
+        bootRef.current = null
+        activeWorkspaceRef.current = null
+        activeChannelRef.current = null
+        threadRef.current = null
+        panelRef.current = null
+        channelCacheRef.current = {}
+        favoritesRef.current = []
+        setBoot(null)
+        setActiveWorkspaceId(null)
+        setActiveChannelId(null)
+        setBootLoading(false)
+        commitThread(null)
+        setPanel(null)
+        setChannelCache({})
+        setFavorites([])
+        setUnreadMarker(null)
+        setHighlightMessageId(null)
+        setSearchSeed(null)
+        setForumOpenTopic(null)
+        setAgentTurns({})
+        setApprovals({})
+        setCallSession(null)
+        setCallMinimized(false)
+        setTypingMap({})
+        setOnlineIds(new Set())
+        setActivityCounts({ mentions: 0, threads: 0, unread: 0 })
+        setNotificationUnread(0)
+        setNotificationPrefs(null)
+        notificationPrefsRef.current = null
+        setModal(null)
+        setConfirm(null)
+        setPaletteOpen(false)
+        setSidebarOpen(false)
+      }
+      toast(
+        reason === 'suspended'
+          ? 'Tu cuenta quedó suspendida en este espacio.'
+          : 'Ya no tienes acceso a este espacio: te expulsaron.',
+        'error',
+      )
+      try {
+        const data = await api.me()
+        setMe(data.user)
+        setMyWorkspaces(data.workspaces)
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          setMe(null)
+          setMyWorkspaces([])
+        }
+      }
+    },
+    [commitThread, toast],
+  )
+
   const handleRealtimeEvent = useCallback(
     (event: ServerRealtimeEvent) => {
       emitRealtimeEvent(event)
@@ -1338,6 +1427,17 @@ export function App() {
         }
         case 'workspace.refresh': {
           scheduleRefresh()
+          break
+        }
+        case 'workspace.access_revoked': {
+          void handleAccessRevoked(event.workspaceId, event.reason)
+          break
+        }
+        case 'favorites.updated': {
+          if (event.workspaceId === activeWorkspaceRef.current) {
+            favoritesRef.current = event.favorites
+            setFavorites(event.favorites)
+          }
           break
         }
         case 'forum.refresh': {
@@ -1724,6 +1824,7 @@ export function App() {
       applyUpdatedMessage,
       checkMissedSummary,
       commitThread,
+      handleAccessRevoked,
       markNotificationSeen,
       refreshNotificationState,
       scheduleActivityRefresh,
@@ -1762,6 +1863,8 @@ export function App() {
         const sameWorkspace = bootRef.current?.workspace.id === wsId
         activeWorkspaceRef.current = wsId
         bootRef.current = data
+        favoritesRef.current = data.favorites
+        setFavorites(data.favorites)
         setBoot(data)
         setActiveWorkspaceId(wsId)
         setForumOpenTopic(null)
@@ -1827,6 +1930,8 @@ export function App() {
         commitThread(null)
         setPanel(null)
         panelRef.current = null
+        favoritesRef.current = []
+        setFavorites([])
         setHighlightMessageId(null)
         setUnreadMarker(null)
         setSearchSeed(null)
@@ -1841,6 +1946,8 @@ export function App() {
         const data = await api.bootstrap(workspaceId)
         activeWorkspaceRef.current = workspaceId
         bootRef.current = data
+        favoritesRef.current = data.favorites
+        setFavorites(data.favorites)
         setActiveWorkspaceId(workspaceId)
         setBoot(data)
         void refreshActivity()
@@ -2005,6 +2112,8 @@ export function App() {
     hadHelloRef.current = false
     summaryBusyRef.current = false
     setForumOpenTopic(null)
+    favoritesRef.current = []
+    setFavorites([])
     setAgentTurns({})
     setApprovals({})
     setAgentsVersion(0)
@@ -2040,6 +2149,8 @@ export function App() {
     setConfirm(null)
     setPaletteOpen(false)
     setSidebarOpen(false)
+    favoritesRef.current = []
+    setFavorites([])
     setOnlineIds(new Set())
     setTypingMap({})
     setHighlightMessageId(null)
@@ -2948,6 +3059,8 @@ export function App() {
       const data = await api.bootstrap(workspaceId)
       if (activeWorkspaceRef.current !== workspaceId) return
       bootRef.current = data
+      favoritesRef.current = data.favorites
+      setFavorites(data.favorites)
       setBoot(data)
       await activateChannel(channel.id, data)
       toast(`Canal #${channel.name} creado.`, 'success')
@@ -2974,10 +3087,42 @@ export function App() {
       const data = await api.bootstrap(workspaceId)
       if (activeWorkspaceRef.current !== workspaceId) return
       bootRef.current = data
+      favoritesRef.current = data.favorites
+      setFavorites(data.favorites)
       setBoot(data)
       await activateChannel(channel.id, data)
     },
     [activateChannel],
+  )
+
+  const toggleArchive = useCallback(
+    async (channel: ChannelSummary) => {
+      const workspaceId = activeWorkspaceRef.current
+      if (!workspaceId) return
+      if (
+        !channel.archived &&
+        !window.confirm(
+          `¿Archivar #${channel.name}? El canal quedará en solo lectura hasta que lo desarchives.`,
+        )
+      ) {
+        return
+      }
+      try {
+        if (channel.archived) await api.unarchiveChannel(channel.id)
+        else await api.archiveChannel(channel.id)
+        toast(
+          channel.archived ? `#${channel.name} se desarchivó.` : `#${channel.name} se archivó.`,
+          'success',
+        )
+        await refreshWorkspace(workspaceId)
+      } catch (error) {
+        toast(
+          error instanceof ApiError ? error.message : 'No se pudo cambiar el estado del canal.',
+          'error',
+        )
+      }
+    },
+    [refreshWorkspace, toast],
   )
 
   const handleAddedMembers = useCallback(async () => {
@@ -3112,6 +3257,12 @@ export function App() {
     return role === 'owner' || role === 'admin'
   }, [boot, me])
 
+  const canManageWorkspace = canManageAgents
+  const canCreateChannel = canManageWorkspace || Boolean(boot?.workspace.allowMemberChannelCreation)
+  const handleAdminChanged = useCallback(async () => {
+    await refreshAll()
+  }, [refreshAll])
+
   const liveUnreadByWorkspace = useMemo(() => {
     const map: Record<string, number> = {}
     for (const workspace of myWorkspaces) map[workspace.id] = workspace.unreadCount
@@ -3147,7 +3298,9 @@ export function App() {
         void handleOpenDm(userId)
       },
       onCreateChannel: () => setModal({ type: 'create-channel' }),
-      onInvite: () => setModal({ type: 'invite' }),
+      onInvite: () =>
+        setModal(canManageWorkspace ? { type: 'admin', tab: 'invites' } : { type: 'invite' }),
+      onOpenAdmin: () => setModal({ type: 'admin' }),
       onExplore: () => setModal({ type: 'explore' }),
       onProfile: () => setModal({ type: 'profile' }),
       onToggleTheme: toggleTheme,
@@ -3169,6 +3322,7 @@ export function App() {
     }),
     [
       activateChannel,
+      canManageWorkspace,
       handleOpenDm,
       logout,
       openActivity,
@@ -3193,7 +3347,9 @@ export function App() {
         void handleOpenDm(userId)
       },
       onCreateChannel: () => setModal({ type: 'create-channel' }),
-      onInvite: () => setModal({ type: 'invite' }),
+      onInvite: () =>
+        setModal(canManageWorkspace ? { type: 'admin', tab: 'invites' } : { type: 'invite' }),
+      onOpenAdmin: () => setModal({ type: 'admin' }),
       onExplore: () => setModal({ type: 'explore' }),
       onProfile: () => setModal({ type: 'profile' }),
       onToggleTheme: toggleTheme,
@@ -3220,6 +3376,7 @@ export function App() {
     }),
     [
       activateChannel,
+      canManageWorkspace,
       handleOpenDm,
       logout,
       openActivity,
@@ -3288,567 +3445,665 @@ export function App() {
   }
 
   return (
-    <div className="app-frame">
-      <WorkspaceRail
-        workspaces={myWorkspaces}
-        activeWorkspaceId={activeWorkspaceId}
-        unreadByWorkspace={liveUnreadByWorkspace}
-        onSelect={(workspaceId) => {
-          if (workspaceId !== activeWorkspaceId || !boot) void openWorkspace(workspaceId)
-        }}
-        onCreate={() => setModal({ type: 'create-workspace' })}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-      />
-
-      {boot ? (
-        <Sidebar
-          boot={boot}
-          me={me}
-          onlineIds={onlineIds}
-          activeChannelId={activeChannelId}
-          connection={connection}
-          mobileOpen={sidebarOpen}
-          onCloseMobile={() => setSidebarOpen(false)}
-          onOpenChannel={handlers.onOpenChannel}
-          onCreateChannel={handlers.onCreateChannel}
-          onExplore={handlers.onExplore}
-          onInvite={handlers.onInvite}
-          onOpenProfile={handlers.onProfile}
-          onLogout={handlers.onLogout}
-          onOpenDm={handlers.onOpenDm}
-          onOpenPalette={() => setPaletteOpen(true)}
-          onOpenActivity={handlers.onOpenActivity}
-          onOpenSaved={handlers.onOpenSaved}
-          onOpenScheduled={openScheduled}
-          onOpenAgents={handlers.onOpenAgents}
-          onOpenAutomations={openAutomations}
-          onOpenInbox={openInbox}
-          onOpenNotificationSettings={openNotificationSettings}
-          notificationUnread={notificationUnread}
-          onCreateAgent={handlers.onCreateAgent}
-          canManageAgents={canManageAgents}
-          onOpenShortcuts={handlers.onOpenShortcuts}
-          activityCounts={activityCounts}
-          density={density}
-          onToggleDensity={toggleDensity}
+    <EmojiProvider value={boot?.emojis ?? EMPTY_EMOJIS}>
+      <div className="app-frame">
+        <WorkspaceRail
+          workspaces={myWorkspaces}
+          activeWorkspaceId={activeWorkspaceId}
+          unreadByWorkspace={liveUnreadByWorkspace}
+          onSelect={(workspaceId) => {
+            if (workspaceId !== activeWorkspaceId || !boot) void openWorkspace(workspaceId)
+          }}
+          onCreate={() => setModal({ type: 'create-workspace' })}
           theme={theme}
           onToggleTheme={toggleTheme}
-          favoriteIds={favoriteIds}
-          onToggleFavorite={toggleFavorite}
-          notificationsEnabled={notifyEnabled}
-          onToggleNotifications={() => {
-            void toggleNotifications()
-          }}
-          inCallIds={inCallIds}
         />
-      ) : (
-        <aside className="sidebar sidebar-ghost" aria-hidden="true">
-          <div className="sidebar-skeleton">
-            <span className="skeleton skeleton-line skeleton-line-medium skeleton-title" />
-            <span className="skeleton skeleton-search" />
-            <span className="skeleton skeleton-line skeleton-line-short skeleton-section-label" />
-            {[0, 1, 2, 3, 4].map((item) => (
-              <span className="skeleton skeleton-nav-row" key={item} />
-            ))}
-            <span className="skeleton skeleton-line skeleton-line-short skeleton-section-label" />
-            {[0, 1, 2].map((item) => (
-              <span className="skeleton skeleton-nav-row" key={`second-${item}`} />
-            ))}
-          </div>
-        </aside>
-      )}
 
-      <div className={`workspace-area ${panel ? 'has-panel' : ''}`}>
-        {bootLoading || !boot ? (
-          <ChatSkeleton />
+        {boot ? (
+          <Sidebar
+            boot={boot}
+            me={me}
+            onlineIds={onlineIds}
+            activeChannelId={activeChannelId}
+            connection={connection}
+            mobileOpen={sidebarOpen}
+            onCloseMobile={() => setSidebarOpen(false)}
+            onOpenChannel={handlers.onOpenChannel}
+            onCreateChannel={handlers.onCreateChannel}
+            onExplore={handlers.onExplore}
+            onInvite={handlers.onInvite}
+            onOpenProfile={handlers.onProfile}
+            onLogout={handlers.onLogout}
+            onOpenDm={handlers.onOpenDm}
+            onOpenPalette={() => setPaletteOpen(true)}
+            onOpenActivity={handlers.onOpenActivity}
+            onOpenSaved={handlers.onOpenSaved}
+            onOpenScheduled={openScheduled}
+            onOpenAgents={handlers.onOpenAgents}
+            onOpenAutomations={openAutomations}
+            onOpenInbox={openInbox}
+            onOpenNotificationSettings={openNotificationSettings}
+            notificationUnread={notificationUnread}
+            onCreateAgent={handlers.onCreateAgent}
+            canManageAgents={canManageAgents}
+            canManageWorkspace={canManageWorkspace}
+            canCreateChannel={canCreateChannel}
+            onOpenAdmin={handlers.onOpenAdmin}
+            onOpenShortcuts={handlers.onOpenShortcuts}
+            activityCounts={activityCounts}
+            density={density}
+            onToggleDensity={toggleDensity}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            favoriteIds={favoriteIds}
+            favoriteOrder={favorites}
+            onToggleFavorite={toggleFavorite}
+            onReorderFavorites={(channelIds) => {
+              void reorderFavorites(channelIds)
+            }}
+            notificationsEnabled={notifyEnabled}
+            onToggleNotifications={() => {
+              void toggleNotifications()
+            }}
+            inCallIds={inCallIds}
+          />
+        ) : myWorkspaces.length === 0 && !bootLoading ? (
+          <aside className="sidebar sidebar-ghost sidebar-empty-state" aria-label="Sin espacios">
+            <div className="no-workspaces-side">
+              <Brand size={30} />
+              <strong>Sin espacios</strong>
+              <p>No tienes acceso a ningún espacio ahora mismo.</p>
+            </div>
+          </aside>
         ) : (
-          <>
-            {activeChannel && isForumChannel(activeChannel) ? (
-              <Suspense fallback={<ChatSkeleton />}>
-                <ForumView
-                  key={activeChannel.id}
+          <aside className="sidebar sidebar-ghost" aria-hidden="true">
+            <div className="sidebar-skeleton">
+              <span className="skeleton skeleton-line skeleton-line-medium skeleton-title" />
+              <span className="skeleton skeleton-search" />
+              <span className="skeleton skeleton-line skeleton-line-short skeleton-section-label" />
+              {[0, 1, 2, 3, 4].map((item) => (
+                <span className="skeleton skeleton-nav-row" key={item} />
+              ))}
+              <span className="skeleton skeleton-line skeleton-line-short skeleton-section-label" />
+              {[0, 1, 2].map((item) => (
+                <span className="skeleton skeleton-nav-row" key={`second-${item}`} />
+              ))}
+            </div>
+          </aside>
+        )}
+
+        <div className={`workspace-area ${panel ? 'has-panel' : ''}`}>
+          {bootLoading || !boot ? (
+            myWorkspaces.length === 0 && !bootLoading ? (
+              <section className="chat-column no-workspaces-view" aria-label="Sin espacios">
+                <div className="no-workspaces-card">
+                  <Brand size={36} />
+                  <h1>No tienes acceso a ningún espacio</h1>
+                  <p>
+                    Te quitaron el acceso, tu cuenta quedó suspendida o aún no te han invitado.
+                    Puedes crear un espacio propio o pedir un enlace de invitación nuevo.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => setModal({ type: 'create-workspace' })}
+                  >
+                    Crear un espacio
+                  </button>
+                </div>
+              </section>
+            ) : (
+              <ChatSkeleton />
+            )
+          ) : (
+            <>
+              {activeChannel && isForumChannel(activeChannel) ? (
+                <Suspense fallback={<ChatSkeleton />}>
+                  <ForumView
+                    key={activeChannel.id}
+                    channel={activeChannel}
+                    me={me}
+                    boot={boot}
+                    refreshKey={forumVersion}
+                    openTopicRequest={forumOpenTopic}
+                    highlightMessageId={highlightMessageId}
+                    agentTurns={channelAgentTurns}
+                    approvals={pendingApprovals}
+                    onDecideApproval={decideApproval}
+                    onCancelTurn={cancelAgentTurn}
+                    isFavorite={favoriteIds.has(activeChannel.id)}
+                    onToggleFavorite={() => toggleFavorite(activeChannel.id)}
+                    onOpenSidebar={() => setSidebarOpen(true)}
+                    canManageChannel={canManageWorkspace}
+                    onToggleArchive={() => {
+                      void toggleArchive(activeChannel)
+                    }}
+                    onOpenMembers={openMembers}
+                    onOpenNote={() => openNote({ scopeType: 'channel', scopeId: activeChannel.id })}
+                    onOpenTopicNote={(topicId) =>
+                      openNote({ scopeType: 'topic', scopeId: topicId, topicId })
+                    }
+                    onOpenLists={() => openLists()}
+                    onOpenScheduled={openScheduled}
+                    onRemind={setRemindMessage}
+                    onOpenAppLink={openAppLink}
+                    onScheduleMessage={scheduleMessage}
+                    onToast={toast}
+                    onConfirm={(request) => setConfirm(request)}
+                  />
+                </Suspense>
+              ) : (
+                <ChatView
                   channel={activeChannel}
                   me={me}
                   boot={boot}
-                  refreshKey={forumVersion}
-                  openTopicRequest={forumOpenTopic}
+                  messages={activeCache.messages}
+                  hasMore={activeCache.hasMore}
+                  loading={activeCache.loading && !activeCache.loaded}
+                  loadingOlder={activeCache.loadingOlder}
+                  onlineIds={onlineIds}
+                  typingUsers={typingUsers}
+                  agentTurns={channelAgentTurns}
+                  approvals={pendingApprovals}
+                  onDecideApproval={decideApproval}
+                  onCancelTurn={cancelAgentTurn}
+                  highlightMessageId={highlightMessageId}
+                  unreadMarkerSeq={
+                    unreadMarker && unreadMarker.channelId === activeChannelId
+                      ? unreadMarker.seq
+                      : null
+                  }
+                  unreadCount={
+                    unreadMarker && unreadMarker.channelId === activeChannelId
+                      ? unreadMarker.count
+                      : 0
+                  }
+                  onLoadUnread={loadUnreadAround}
+                  isFavorite={activeChannelId ? favoriteIds.has(activeChannelId) : false}
+                  onToggleFavorite={() => {
+                    if (activeChannelId) toggleFavorite(activeChannelId)
+                  }}
+                  onOpenSidebar={() => setSidebarOpen(true)}
+                  canManageChannel={canManageWorkspace}
+                  onToggleArchive={() => {
+                    if (activeChannel) void toggleArchive(activeChannel)
+                  }}
+                  onOpenMembers={openMembers}
+                  onOpenPinned={openPinned}
+                  inCallIds={inCallIds}
+                  activeCall={activeChannelId ? (callsByChannel[activeChannelId] ?? null) : null}
+                  inCall={Boolean(
+                    activeChannelId &&
+                      me &&
+                      callsByChannel[activeChannelId]?.participants.some(
+                        (participant) => participant.userId === me.id,
+                      ),
+                  )}
+                  onCall={() => {
+                    if (activeChannel) startCall(activeChannel)
+                  }}
+                  onOpenNote={() =>
+                    openNote({ scopeType: 'channel', scopeId: activeChannelId ?? undefined })
+                  }
+                  onOpenLists={() => openLists()}
+                  onOpenScheduled={openScheduled}
+                  onSearchInChannel={() =>
+                    openSearchPanel({ query: '', channelId: activeChannelId })
+                  }
+                  onSend={(content, files, embed) => sendMessage(content, files, undefined, embed)}
+                  onScheduleMessage={scheduleMessage}
+                  onRemind={setRemindMessage}
+                  onOpenAppLink={openAppLink}
+                  onLoadOlder={() => {
+                    void loadOlder()
+                  }}
+                  onReact={(messageId, emoji) => {
+                    void toggleReaction(messageId, emoji)
+                  }}
+                  onOpenThread={(messageId) => {
+                    void openThread(messageId)
+                  }}
+                  onEdit={editMessage}
+                  onDelete={requestDelete}
+                  onPin={(message) => {
+                    void togglePin(message)
+                  }}
+                  onSave={openBookmark}
+                  onToast={toast}
+                  onTyping={sendTyping}
+                  onStopTyping={stopTyping}
+                />
+              )}
+
+              {panel?.type === 'thread' && (
+                <ThreadPanel
+                  thread={thread}
+                  channel={activeChannel}
+                  me={me}
+                  boot={boot}
                   highlightMessageId={highlightMessageId}
                   agentTurns={channelAgentTurns}
                   approvals={pendingApprovals}
                   onDecideApproval={decideApproval}
                   onCancelTurn={cancelAgentTurn}
-                  isFavorite={favoriteIds.has(activeChannel.id)}
-                  onToggleFavorite={() => toggleFavorite(activeChannel.id)}
-                  onOpenSidebar={() => setSidebarOpen(true)}
-                  onOpenMembers={openMembers}
-                  onOpenNote={() => openNote({ scopeType: 'channel', scopeId: activeChannel.id })}
-                  onOpenTopicNote={(topicId) =>
-                    openNote({ scopeType: 'topic', scopeId: topicId, topicId })
+                  onClose={closePanel}
+                  onSend={(content, files, embed) =>
+                    thread
+                      ? sendMessage(content, files, thread.parent.id, embed)
+                      : Promise.resolve(false)
                   }
-                  onOpenLists={() => openLists()}
-                  onOpenScheduled={openScheduled}
+                  onScheduleMessage={scheduleMessage}
                   onRemind={setRemindMessage}
                   onOpenAppLink={openAppLink}
-                  onScheduleMessage={scheduleMessage}
+                  onTyping={sendTyping}
+                  onStopTyping={stopTyping}
+                  onReact={(messageId, emoji) => {
+                    void toggleReaction(messageId, emoji)
+                  }}
+                  onEdit={editMessage}
+                  onDelete={requestDelete}
+                  onPin={(message) => {
+                    void togglePin(message)
+                  }}
+                  onSave={openBookmark}
                   onToast={toast}
-                  onConfirm={(request) => setConfirm(request)}
                 />
-              </Suspense>
-            ) : (
-              <ChatView
-                channel={activeChannel}
-                me={me}
-                boot={boot}
-                messages={activeCache.messages}
-                hasMore={activeCache.hasMore}
-                loading={activeCache.loading && !activeCache.loaded}
-                loadingOlder={activeCache.loadingOlder}
-                onlineIds={onlineIds}
-                typingUsers={typingUsers}
-                agentTurns={channelAgentTurns}
-                approvals={pendingApprovals}
-                onDecideApproval={decideApproval}
-                onCancelTurn={cancelAgentTurn}
-                highlightMessageId={highlightMessageId}
-                unreadMarkerSeq={
-                  unreadMarker && unreadMarker.channelId === activeChannelId
-                    ? unreadMarker.seq
-                    : null
-                }
-                unreadCount={
-                  unreadMarker && unreadMarker.channelId === activeChannelId
-                    ? unreadMarker.count
-                    : 0
-                }
-                onLoadUnread={loadUnreadAround}
-                isFavorite={activeChannelId ? favoriteIds.has(activeChannelId) : false}
-                onToggleFavorite={() => {
-                  if (activeChannelId) toggleFavorite(activeChannelId)
-                }}
-                onOpenSidebar={() => setSidebarOpen(true)}
-                onOpenMembers={openMembers}
-                onOpenPinned={openPinned}
-                inCallIds={inCallIds}
-                activeCall={activeChannelId ? (callsByChannel[activeChannelId] ?? null) : null}
-                inCall={Boolean(
-                  activeChannelId &&
-                    me &&
-                    callsByChannel[activeChannelId]?.participants.some(
-                      (participant) => participant.userId === me.id,
-                    ),
-                )}
-                onCall={() => {
-                  if (activeChannel) startCall(activeChannel)
-                }}
-                onOpenNote={() =>
-                  openNote({ scopeType: 'channel', scopeId: activeChannelId ?? undefined })
-                }
-                onOpenLists={() => openLists()}
-                onOpenScheduled={openScheduled}
-                onSearchInChannel={() => openSearchPanel({ query: '', channelId: activeChannelId })}
-                onSend={(content, files, embed) => sendMessage(content, files, undefined, embed)}
-                onScheduleMessage={scheduleMessage}
-                onRemind={setRemindMessage}
-                onOpenAppLink={openAppLink}
-                onLoadOlder={() => {
-                  void loadOlder()
-                }}
-                onReact={(messageId, emoji) => {
-                  void toggleReaction(messageId, emoji)
-                }}
-                onOpenThread={(messageId) => {
-                  void openThread(messageId)
-                }}
-                onEdit={editMessage}
-                onDelete={requestDelete}
-                onPin={(message) => {
-                  void togglePin(message)
-                }}
-                onSave={openBookmark}
-                onToast={toast}
-                onTyping={sendTyping}
-                onStopTyping={stopTyping}
-              />
-            )}
+              )}
 
-            {panel?.type === 'thread' && (
-              <ThreadPanel
-                thread={thread}
-                channel={activeChannel}
-                me={me}
-                boot={boot}
-                highlightMessageId={highlightMessageId}
-                agentTurns={channelAgentTurns}
-                approvals={pendingApprovals}
-                onDecideApproval={decideApproval}
-                onCancelTurn={cancelAgentTurn}
-                onClose={closePanel}
-                onSend={(content, files, embed) =>
-                  thread
-                    ? sendMessage(content, files, thread.parent.id, embed)
-                    : Promise.resolve(false)
-                }
-                onScheduleMessage={scheduleMessage}
-                onRemind={setRemindMessage}
-                onOpenAppLink={openAppLink}
-                onTyping={sendTyping}
-                onStopTyping={stopTyping}
-                onReact={(messageId, emoji) => {
-                  void toggleReaction(messageId, emoji)
-                }}
-                onEdit={editMessage}
-                onDelete={requestDelete}
-                onPin={(message) => {
-                  void togglePin(message)
-                }}
-                onSave={openBookmark}
-                onToast={toast}
-              />
-            )}
-
-            {panel?.type === 'members' && (
-              <MembersPanel
-                boot={boot}
-                me={me}
-                onlineIds={onlineIds}
-                channel={activeChannel}
-                inCallIds={inCallIds}
-                onClose={closePanel}
-                onAddMembers={() => setModal({ type: 'add-members' })}
-                onOpenDm={handlers.onOpenDm}
-              />
-            )}
-
-            {panel?.type === 'search' && (
-              <Suspense fallback={<PanelFallback label="Abriendo búsqueda" />}>
-                <SearchPanel
+              {panel?.type === 'members' && (
+                <MembersPanel
                   boot={boot}
+                  me={me}
+                  onlineIds={onlineIds}
                   channel={activeChannel}
-                  seed={searchSeed}
+                  inCallIds={inCallIds}
                   onClose={closePanel}
-                  onOpenResult={openSearchResult}
-                />
-              </Suspense>
-            )}
-
-            {panel?.type === 'activity' && (
-              <Suspense fallback={<PanelFallback label="Abriendo actividad" />}>
-                <ActivityPanel
-                  boot={boot}
-                  refreshKey={activityVersion}
-                  onClose={closePanel}
-                  onOpenItem={openActivityItem}
-                />
-              </Suspense>
-            )}
-
-            {panel?.type === 'inbox' && (
-              <Suspense fallback={<PanelFallback label="Abriendo notificaciones" />}>
-                <NotificationInbox
-                  boot={boot}
-                  me={me}
-                  refreshKey={notificationsVersion}
-                  onClose={closePanel}
-                  onOpenItem={openNotificationItem}
-                  onOpenSettings={openNotificationSettings}
-                  onToast={toast}
-                  onChanged={handleNotificationUnread}
-                />
-              </Suspense>
-            )}
-
-            {panel?.type === 'notification-settings' && (
-              <Suspense fallback={<PanelFallback label="Abriendo preferencias" />}>
-                <NotificationsPanel
-                  boot={boot}
-                  me={me}
-                  refreshKey={notificationsVersion}
-                  onClose={closePanel}
-                  onOpenInbox={openInbox}
-                  onToast={toast}
-                  onChanged={handleNotificationOverview}
-                  onDndChanged={handleDndChanged}
-                />
-              </Suspense>
-            )}
-
-            {panel?.type === 'saved' && (
-              <Suspense fallback={<PanelFallback label="Abriendo guardados" />}>
-                <SavedPanel
-                  boot={boot}
-                  refreshKey={savedVersion}
-                  onClose={closePanel}
-                  onOpenItem={openSavedItem}
-                  onToast={toast}
-                />
-              </Suspense>
-            )}
-
-            {panel?.type === 'agents' && (
-              <Suspense fallback={<PanelFallback label="Abriendo agentes" />}>
-                <AgentsPanel
-                  boot={boot}
-                  me={me}
-                  refreshKey={agentsVersion}
-                  onClose={closePanel}
+                  onAddMembers={() => setModal({ type: 'add-members' })}
                   onOpenDm={handlers.onOpenDm}
-                  onCreateAgent={() => setModal({ type: 'create-agent' })}
-                  onEditAgent={(agent) => setModal({ type: 'edit-agent', agent })}
-                  onToast={toast}
                 />
-              </Suspense>
-            )}
+              )}
 
-            {panel?.type === 'pinned' && activeChannel && (
-              <Suspense fallback={<PanelFallback label="Abriendo fijados" />}>
-                <PinnedPanel
-                  channel={activeChannel}
-                  me={me}
-                  onClose={closePanel}
-                  onOpenMessage={(message) => {
-                    void jumpToMessage(activeChannel.id, message.id, message.parentId, message.seq)
-                  }}
-                  onToast={toast}
-                />
-              </Suspense>
-            )}
+              {panel?.type === 'search' && (
+                <Suspense fallback={<PanelFallback label="Abriendo búsqueda" />}>
+                  <SearchPanel
+                    boot={boot}
+                    channel={activeChannel}
+                    seed={searchSeed}
+                    onClose={closePanel}
+                    onOpenResult={openSearchResult}
+                  />
+                </Suspense>
+              )}
 
-            {panel?.type === 'note' && (
-              <Suspense fallback={<PanelFallback label="Abriendo nota" />}>
-                <NotePanel
-                  key={panel.noteId ?? `${panel.scopeType ?? 'channel'}:${panel.scopeId ?? ''}`}
-                  noteId={panel.noteId}
-                  scopeType={panel.scopeType}
-                  scopeId={panel.scopeId}
-                  channel={activeChannel}
-                  me={me}
-                  boot={boot}
-                  sendRealtime={sendRealtime}
-                  onClose={closePanel}
-                  onToast={toast}
-                />
-              </Suspense>
-            )}
+              {panel?.type === 'activity' && (
+                <Suspense fallback={<PanelFallback label="Abriendo actividad" />}>
+                  <ActivityPanel
+                    boot={boot}
+                    refreshKey={activityVersion}
+                    onClose={closePanel}
+                    onOpenItem={openActivityItem}
+                  />
+                </Suspense>
+              )}
 
-            {panel?.type === 'lists' && (
-              <Suspense fallback={<PanelFallback label="Abriendo listas" />}>
-                <ListsPanel
-                  key={panel.listId ?? activeChannelId ?? 'lists'}
-                  channel={activeChannel}
-                  me={me}
-                  boot={boot}
-                  initialListId={panel.listId ?? null}
-                  onClose={closePanel}
-                  onToast={toast}
-                />
-              </Suspense>
-            )}
+              {panel?.type === 'inbox' && (
+                <Suspense fallback={<PanelFallback label="Abriendo notificaciones" />}>
+                  <NotificationInbox
+                    boot={boot}
+                    me={me}
+                    refreshKey={notificationsVersion}
+                    onClose={closePanel}
+                    onOpenItem={openNotificationItem}
+                    onOpenSettings={openNotificationSettings}
+                    onToast={toast}
+                    onChanged={handleNotificationUnread}
+                  />
+                </Suspense>
+              )}
 
-            {panel?.type === 'scheduled' && (
-              <Suspense fallback={<PanelFallback label="Abriendo programados" />}>
-                <ScheduledPanel
-                  boot={boot}
-                  me={me}
-                  onClose={closePanel}
-                  onOpenChannel={(channelId) => {
-                    void activateChannel(channelId, bootRef.current)
-                  }}
-                  onToast={toast}
-                />
-              </Suspense>
-            )}
+              {panel?.type === 'notification-settings' && (
+                <Suspense fallback={<PanelFallback label="Abriendo preferencias" />}>
+                  <NotificationsPanel
+                    boot={boot}
+                    me={me}
+                    refreshKey={notificationsVersion}
+                    onClose={closePanel}
+                    onOpenInbox={openInbox}
+                    onToast={toast}
+                    onChanged={handleNotificationOverview}
+                    onDndChanged={handleDndChanged}
+                  />
+                </Suspense>
+              )}
 
-            {panel?.type === 'automations' && (
-              <Suspense fallback={<PanelFallback label="Abriendo automatizaciones" />}>
-                <AutomationsPanel
-                  boot={boot}
-                  me={me}
-                  refreshKey={automationsVersion}
-                  onClose={closePanel}
-                  onToast={toast}
-                />
-              </Suspense>
-            )}
-          </>
-        )}
-      </div>
+              {panel?.type === 'saved' && (
+                <Suspense fallback={<PanelFallback label="Abriendo guardados" />}>
+                  <SavedPanel
+                    boot={boot}
+                    refreshKey={savedVersion}
+                    onClose={closePanel}
+                    onOpenItem={openSavedItem}
+                    onToast={toast}
+                  />
+                </Suspense>
+              )}
 
-      {modal?.type === 'create-channel' && boot && (
-        <CreateChannelModal
-          workspaceId={boot.workspace.id}
-          onClose={() => setModal(null)}
-          onCreated={handleChannelCreated}
-        />
-      )}
-      {modal?.type === 'create-workspace' && (
-        <CreateWorkspaceModal onClose={() => setModal(null)} onCreated={handleWorkspaceCreated} />
-      )}
-      {modal?.type === 'invite' && boot && (
-        <InviteModal workspace={boot.workspace} onClose={() => setModal(null)} onToast={toast} />
-      )}
-      {modal?.type === 'profile' && (
-        <ProfileModal
-          me={me}
-          onClose={() => setModal(null)}
-          onSaved={(user, workspaces) => {
-            setMe(user)
-            setMyWorkspaces(workspaces)
-            void refreshWorkspace(activeWorkspaceRef.current ?? undefined)
-          }}
-          onToast={toast}
-        />
-      )}
-      {modal?.type === 'explore' && boot && (
-        <ExploreModal
-          discover={boot.discover}
-          onClose={() => setModal(null)}
-          onJoined={handleJoinedPublicChannel}
-          onToast={toast}
-        />
-      )}
-      {modal?.type === 'create-agent' && boot && (
-        <AgentModal
-          boot={boot}
-          me={me}
-          initialChannelId={activeChannel && activeChannel.kind !== 'dm' ? activeChannel.id : null}
-          onClose={() => setModal(null)}
-          onCreated={handleAgentCreated}
-          onOpenDm={(userId) => {
-            setModal(null)
-            void handleOpenDm(userId)
-          }}
-          onToast={toast}
-        />
-      )}
-      {modal?.type === 'edit-agent' && boot && (
-        <Suspense fallback={null}>
-          <AgentSettingsModal
-            boot={boot}
-            agent={modal.agent}
+              {panel?.type === 'agents' && (
+                <Suspense fallback={<PanelFallback label="Abriendo agentes" />}>
+                  <AgentsPanel
+                    boot={boot}
+                    me={me}
+                    refreshKey={agentsVersion}
+                    onClose={closePanel}
+                    onOpenDm={handlers.onOpenDm}
+                    onCreateAgent={() => setModal({ type: 'create-agent' })}
+                    onEditAgent={(agent) => setModal({ type: 'edit-agent', agent })}
+                    onToast={toast}
+                  />
+                </Suspense>
+              )}
+
+              {panel?.type === 'pinned' && activeChannel && (
+                <Suspense fallback={<PanelFallback label="Abriendo fijados" />}>
+                  <PinnedPanel
+                    channel={activeChannel}
+                    me={me}
+                    onClose={closePanel}
+                    onOpenMessage={(message) => {
+                      void jumpToMessage(
+                        activeChannel.id,
+                        message.id,
+                        message.parentId,
+                        message.seq,
+                      )
+                    }}
+                    onToast={toast}
+                  />
+                </Suspense>
+              )}
+
+              {panel?.type === 'note' && (
+                <Suspense fallback={<PanelFallback label="Abriendo nota" />}>
+                  <NotePanel
+                    key={panel.noteId ?? `${panel.scopeType ?? 'channel'}:${panel.scopeId ?? ''}`}
+                    noteId={panel.noteId}
+                    scopeType={panel.scopeType}
+                    scopeId={panel.scopeId}
+                    channel={activeChannel}
+                    me={me}
+                    boot={boot}
+                    sendRealtime={sendRealtime}
+                    onClose={closePanel}
+                    onToast={toast}
+                  />
+                </Suspense>
+              )}
+
+              {panel?.type === 'lists' && (
+                <Suspense fallback={<PanelFallback label="Abriendo listas" />}>
+                  <ListsPanel
+                    key={panel.listId ?? activeChannelId ?? 'lists'}
+                    channel={activeChannel}
+                    me={me}
+                    boot={boot}
+                    initialListId={panel.listId ?? null}
+                    onClose={closePanel}
+                    onToast={toast}
+                  />
+                </Suspense>
+              )}
+
+              {panel?.type === 'scheduled' && (
+                <Suspense fallback={<PanelFallback label="Abriendo programados" />}>
+                  <ScheduledPanel
+                    boot={boot}
+                    me={me}
+                    onClose={closePanel}
+                    onOpenChannel={(channelId) => {
+                      void activateChannel(channelId, bootRef.current)
+                    }}
+                    onToast={toast}
+                  />
+                </Suspense>
+              )}
+
+              {panel?.type === 'automations' && (
+                <Suspense fallback={<PanelFallback label="Abriendo automatizaciones" />}>
+                  <AutomationsPanel
+                    boot={boot}
+                    me={me}
+                    refreshKey={automationsVersion}
+                    onClose={closePanel}
+                    onToast={toast}
+                  />
+                </Suspense>
+              )}
+            </>
+          )}
+        </div>
+
+        {modal?.type === 'create-channel' && boot && (
+          <CreateChannelModal
+            workspaceId={boot.workspace.id}
             onClose={() => setModal(null)}
-            onSaved={handleAgentUpdated}
+            onCreated={handleChannelCreated}
           />
-        </Suspense>
-      )}
-      {modal?.type === 'shortcuts' && <ShortcutsModal onClose={() => setModal(null)} />}
-      {bookmarkMessage && (
-        <Suspense fallback={null}>
-          <BookmarkModal
-            message={bookmarkMessage}
-            onClose={() => setBookmarkMessage(null)}
-            onSaved={(result) => {
-              applySavedLocal(bookmarkMessage.id, result.saved, result.tag, result.note)
-            }}
+        )}
+        {modal?.type === 'create-workspace' && (
+          <CreateWorkspaceModal onClose={() => setModal(null)} onCreated={handleWorkspaceCreated} />
+        )}
+        {modal?.type === 'invite' && boot && (
+          <InviteModal workspace={boot.workspace} onClose={() => setModal(null)} onToast={toast} />
+        )}
+        {modal?.type === 'profile' && (
+          <Suspense
+            fallback={
+              <div className="modal-layer" role="status">
+                <div className="modal-card modal-md">
+                  <div className="admin-loading">
+                    <LoaderCircle size={18} className="spin" aria-hidden="true" />
+                    Abriendo perfil…
+                  </div>
+                </div>
+              </div>
+            }
+          >
+            <ProfileModal
+              me={me}
+              onClose={() => setModal(null)}
+              onSaved={(user, workspaces) => {
+                setMe(user)
+                setMyWorkspaces(workspaces)
+                void refreshWorkspace(activeWorkspaceRef.current ?? undefined)
+              }}
+              onToast={toast}
+            />
+          </Suspense>
+        )}
+        {modal?.type === 'admin' && boot && (
+          <Suspense
+            fallback={
+              <div className="modal-layer" role="status">
+                <div className="modal-card modal-xl">
+                  <div className="admin-loading">
+                    <LoaderCircle size={18} className="spin" aria-hidden="true" />
+                    Abriendo administración…
+                  </div>
+                </div>
+              </div>
+            }
+          >
+            <WorkspaceAdminPanel
+              key={boot.workspace.id}
+              workspaceId={boot.workspace.id}
+              me={me}
+              initialTab={modal.tab}
+              onClose={() => setModal(null)}
+              onToast={toast}
+              onChanged={handleAdminChanged}
+            />
+          </Suspense>
+        )}
+        {modal?.type === 'explore' && boot && (
+          <ExploreModal
+            discover={boot.discover}
+            onClose={() => setModal(null)}
+            onJoined={handleJoinedPublicChannel}
             onToast={toast}
           />
-        </Suspense>
-      )}
-      {remindMessage && (
-        <Suspense fallback={null}>
-          <RemindModal
-            message={remindMessage}
-            onClose={() => setRemindMessage(null)}
-            onCreated={(reminder) => {
-              setRemindMessage(null)
-              toast(`Recordatorio creado para ${formatScheduleDate(reminder.remindAt)}.`, 'success')
-            }}
-            onToast={toast}
-          />
-        </Suspense>
-      )}
-      {modal?.type === 'add-members' && boot && activeChannel && activeChannel.kind !== 'dm' && (
-        <AddMembersModal
-          channel={activeChannel}
-          members={boot.members}
-          onClose={() => setModal(null)}
-          onAdded={handleAddedMembers}
-          onToast={toast}
-        />
-      )}
-
-      {confirm && (
-        <ConfirmDialog
-          title={confirm.title}
-          body={confirm.body}
-          confirmLabel={confirm.confirmLabel}
-          danger={confirm.danger}
-          busy={confirmBusy}
-          onCancel={() => {
-            if (!confirmBusy) setConfirm(null)
-          }}
-          onConfirm={() => {
-            void runConfirm()
-          }}
-        />
-      )}
-
-      {paletteOpen && boot && (
-        <CommandPalette
-          boot={boot}
-          me={me}
-          theme={theme}
-          density={density}
-          notificationsEnabled={notifyEnabled}
-          canManageAgents={canManageAgents}
-          actions={paletteActions}
-          onClose={() => setPaletteOpen(false)}
-        />
-      )}
-
-      {me && inviteInfo && isInvitePath && (
-        <JoinInviteModal
-          info={inviteInfo}
-          alreadyMember={alreadyInInvitedWorkspace}
-          busy={inviteJoining}
-          onClose={clearInviteState}
-          onAccept={() => {
-            void acceptInvite()
-          }}
-          onOpenExisting={() => {
-            void openExistingInvitedWorkspace()
-          }}
-        />
-      )}
-
-      {callSession && me && (
-        <Suspense
-          fallback={
-            <div className="call-lazy-fallback" role="status">
-              <LoaderCircle size={16} className="spin" aria-hidden="true" />
-              Abriendo llamada…
-            </div>
-          }
-        >
-          <CallRoom
-            key={callSession.channelId}
-            channelId={callSession.channelId}
-            channelName={
-              boot
-                ? ([...boot.channels, ...boot.dms].find((item) => item.id === callSession.channelId)
-                    ?.name ?? callSession.channelName)
-                : callSession.channelName
-            }
-            channelKind={
-              boot
-                ? ([...boot.channels, ...boot.dms].find((item) => item.id === callSession.channelId)
-                    ?.kind ?? callSession.kind)
-                : callSession.kind
-            }
+        )}
+        {modal?.type === 'create-agent' && boot && (
+          <AgentModal
+            boot={boot}
             me={me}
-            sendRealtime={sendRealtime}
-            minimized={callMinimized}
-            onMinimize={() => setCallMinimized(true)}
-            onRestore={() => setCallMinimized(false)}
-            onClose={() => {
-              setCallSession(null)
-              setCallMinimized(false)
+            initialChannelId={
+              activeChannel && activeChannel.kind !== 'dm' ? activeChannel.id : null
+            }
+            onClose={() => setModal(null)}
+            onCreated={handleAgentCreated}
+            onOpenDm={(userId) => {
+              setModal(null)
+              void handleOpenDm(userId)
+            }}
+            onToast={toast}
+          />
+        )}
+        {modal?.type === 'edit-agent' && boot && (
+          <Suspense fallback={null}>
+            <AgentSettingsModal
+              boot={boot}
+              agent={modal.agent}
+              onClose={() => setModal(null)}
+              onSaved={handleAgentUpdated}
+            />
+          </Suspense>
+        )}
+        {modal?.type === 'shortcuts' && <ShortcutsModal onClose={() => setModal(null)} />}
+        {bookmarkMessage && (
+          <Suspense fallback={null}>
+            <BookmarkModal
+              message={bookmarkMessage}
+              onClose={() => setBookmarkMessage(null)}
+              onSaved={(result) => {
+                applySavedLocal(bookmarkMessage.id, result.saved, result.tag, result.note)
+              }}
+              onToast={toast}
+            />
+          </Suspense>
+        )}
+        {remindMessage && (
+          <Suspense fallback={null}>
+            <RemindModal
+              message={remindMessage}
+              onClose={() => setRemindMessage(null)}
+              onCreated={(reminder) => {
+                setRemindMessage(null)
+                toast(
+                  `Recordatorio creado para ${formatScheduleDate(reminder.remindAt)}.`,
+                  'success',
+                )
+              }}
+              onToast={toast}
+            />
+          </Suspense>
+        )}
+        {modal?.type === 'add-members' && boot && activeChannel && activeChannel.kind !== 'dm' && (
+          <AddMembersModal
+            channel={activeChannel}
+            members={boot.members}
+            onClose={() => setModal(null)}
+            onAdded={handleAddedMembers}
+            onToast={toast}
+          />
+        )}
+
+        {confirm && (
+          <ConfirmDialog
+            title={confirm.title}
+            body={confirm.body}
+            confirmLabel={confirm.confirmLabel}
+            danger={confirm.danger}
+            busy={confirmBusy}
+            onCancel={() => {
+              if (!confirmBusy) setConfirm(null)
+            }}
+            onConfirm={() => {
+              void runConfirm()
             }}
           />
-        </Suspense>
-      )}
+        )}
 
-      <Toasts toasts={toasts} onDismiss={dismissToast} />
-    </div>
+        {paletteOpen && boot && (
+          <CommandPalette
+            boot={boot}
+            me={me}
+            theme={theme}
+            density={density}
+            notificationsEnabled={notifyEnabled}
+            canManageAgents={canManageAgents}
+            canManageWorkspace={canManageWorkspace}
+            canCreateChannel={canCreateChannel}
+            actions={paletteActions}
+            onClose={() => setPaletteOpen(false)}
+          />
+        )}
+
+        {me && inviteInfo && isInvitePath && (
+          <JoinInviteModal
+            info={inviteInfo}
+            alreadyMember={alreadyInInvitedWorkspace}
+            busy={inviteJoining}
+            onClose={clearInviteState}
+            onAccept={() => {
+              void acceptInvite()
+            }}
+            onOpenExisting={() => {
+              void openExistingInvitedWorkspace()
+            }}
+          />
+        )}
+
+        {callSession && me && (
+          <Suspense
+            fallback={
+              <div className="call-lazy-fallback" role="status">
+                <LoaderCircle size={16} className="spin" aria-hidden="true" />
+                Abriendo llamada…
+              </div>
+            }
+          >
+            <CallRoom
+              key={callSession.channelId}
+              channelId={callSession.channelId}
+              channelName={
+                boot
+                  ? ([...boot.channels, ...boot.dms].find(
+                      (item) => item.id === callSession.channelId,
+                    )?.name ?? callSession.channelName)
+                  : callSession.channelName
+              }
+              channelKind={
+                boot
+                  ? ([...boot.channels, ...boot.dms].find(
+                      (item) => item.id === callSession.channelId,
+                    )?.kind ?? callSession.kind)
+                  : callSession.kind
+              }
+              me={me}
+              sendRealtime={sendRealtime}
+              minimized={callMinimized}
+              onMinimize={() => setCallMinimized(true)}
+              onRestore={() => setCallMinimized(false)}
+              onClose={() => {
+                setCallSession(null)
+                setCallMinimized(false)
+              }}
+            />
+          </Suspense>
+        )}
+
+        <Toasts toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    </EmojiProvider>
   )
 }

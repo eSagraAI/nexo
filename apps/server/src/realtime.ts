@@ -125,7 +125,8 @@ export class RealtimeHub {
       `SELECT DISTINCT target.user_id AS user_id
        FROM workspace_members mine
        JOIN workspace_members target ON target.workspace_id = mine.workspace_id
-       WHERE mine.user_id = ? AND target.user_id != ?`,
+       WHERE mine.user_id = ? AND target.user_id != ?
+         AND mine.suspended_at IS NULL AND target.suspended_at IS NULL`,
       userId,
       userId,
     )

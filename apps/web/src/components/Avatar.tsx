@@ -1,10 +1,12 @@
 import { Bot } from 'lucide-react'
-import { memo } from 'react'
+import { memo, useState } from 'react'
 import { cn, getInitials } from '../lib/format'
 
 interface AvatarProps {
   name: string
   color?: string
+  /** URL de la foto de perfil; si falla se muestran las iniciales. */
+  src?: string | null
   size?: number
   presence?: 'online' | 'offline' | null
   className?: string
@@ -15,14 +17,18 @@ interface AvatarProps {
 export const Avatar = memo(function Avatar({
   name,
   color = '#2f8f7a',
+  src = null,
   size = 36,
   presence,
   className,
   agent = false,
 }: AvatarProps) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const showImage = Boolean(src) && failedSrc !== src
+
   return (
     <span
-      className={cn('avatar', agent && 'is-agent', className)}
+      className={cn('avatar', agent && 'is-agent', showImage && 'has-image', className)}
       style={{
         width: size,
         height: size,
@@ -31,7 +37,16 @@ export const Avatar = memo(function Avatar({
       }}
       aria-hidden="true"
     >
-      {agent ? (
+      {showImage ? (
+        <img
+          className="avatar-img"
+          src={src ?? undefined}
+          alt=""
+          loading="lazy"
+          draggable={false}
+          onError={() => setFailedSrc(src ?? null)}
+        />
+      ) : agent ? (
         <Bot size={Math.max(12, Math.round(size * 0.52))} strokeWidth={2.1} aria-hidden="true" />
       ) : (
         <span>{getInitials(name)}</span>

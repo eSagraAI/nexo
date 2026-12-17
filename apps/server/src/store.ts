@@ -7,6 +7,7 @@ import type {
   ChannelKind,
   ChannelSummary,
   ChannelType,
+  CustomEmoji,
   ForumPostPermission,
   Message,
   MessageDetailResponse,
@@ -31,9 +32,14 @@ export interface UserRow {
   email: string
   name: string
   title: string
+  bio: string
   status_emoji: string
   status_text: string
+  status_expires_at: string | null
   avatar_color: string
+  avatar_key: string | null
+  avatar_mime: string | null
+  avatar_updated_at: string | null
   password_hash: string
   is_agent: number
   dnd_until: string | null
@@ -46,8 +52,14 @@ export interface WorkspaceRow {
   slug: string
   description: string
   invite_code: string
+  color: string
+  allow_member_channel_creation: number
+  icon_key: string | null
+  icon_mime: string | null
+  icon_updated_at: string | null
   created_by: string
   created_at: string
+  updated_at: string
 }
 
 export interface ChannelRow {
@@ -61,6 +73,8 @@ export interface ChannelRow {
   dm_key: string | null
   created_by: string
   last_seq: number
+  archived_at: string | null
+  archived_by: string | null
   created_at: string
 }
 
@@ -97,9 +111,64 @@ interface MembershipRow {
   role: WorkspaceRole
 }
 
+export interface MembershipRecord extends MembershipRow {
+  suspended_at: string | null
+}
+
+export interface CustomEmojiRow {
+  id: string
+  workspace_id: string
+  name: string
+  normalized: string
+  mime: string
+  size: number
+  file_key: string
+  created_by: string | null
+  created_at: string
+}
+
 function activeDndUntil(row: UserRow): string | null {
   if (!row.dnd_until) return null
   return row.dnd_until > new Date().toISOString() ? row.dnd_until : null
+}
+
+function visibleStatus(row: UserRow): {
+  statusEmoji: string
+  statusText: string
+  statusExpiresAt: string | null
+} {
+  if (!row.status_emoji && !row.status_text) {
+    return { statusEmoji: '', statusText: '', statusExpiresAt: null }
+  }
+  if (row.status_expires_at) {
+    if (row.status_expires_at <= new Date().toISOString()) {
+      return { statusEmoji: '', statusText: '', statusExpiresAt: null }
+    }
+    return {
+      statusEmoji: row.status_emoji,
+      statusText: row.status_text,
+      statusExpiresAt: row.status_expires_at,
+    }
+  }
+  return {
+    statusEmoji: row.status_emoji,
+    statusText: row.status_text,
+    statusExpiresAt: null,
+  }
+}
+
+export function avatarUrlOf(
+  row: Pick<UserRow, 'id' | 'avatar_key' | 'avatar_updated_at'>,
+): string | null {
+  if (!row.avatar_key) return null
+  return `/api/users/${row.id}/avatar?v=${encodeURIComponent(row.avatar_updated_at ?? '')}`
+}
+
+export function workspaceIconUrl(
+  row: Pick<WorkspaceRow, 'id' | 'icon_key' | 'icon_updated_at'>,
+): string | null {
+  if (!row.icon_key) return null
+  return `/api/workspaces/${row.id}/icon?v=${encodeURIComponent(row.icon_updated_at ?? '')}`
 }
 
 export function toUser(row: UserRow): User {
@@ -108,9 +177,10 @@ export function toUser(row: UserRow): User {
     name: row.name,
     email: row.email,
     title: row.title,
-    statusEmoji: row.status_emoji,
-    statusText: row.status_text,
+    bio: row.bio,
+    ...visibleStatus(row),
     avatarColor: row.avatar_color,
+    avatarUrl: avatarUrlOf(row),
     isAgent: row.is_agent === 1,
     dndUntil: activeDndUntil(row),
     createdAt: row.created_at,
@@ -122,9 +192,10 @@ export function toUserSummary(row: UserRow): UserSummary {
     id: row.id,
     name: row.name,
     title: row.title,
-    statusEmoji: row.status_emoji,
-    statusText: row.status_text,
+    bio: row.bio,
+    ...visibleStatus(row),
     avatarColor: row.avatar_color,
+    avatarUrl: avatarUrlOf(row),
     isAgent: row.is_agent === 1,
     dndUntil: activeDndUntil(row),
   }
@@ -137,8 +208,40 @@ export function toWorkspaceInfo(row: WorkspaceRow): WorkspaceInfo {
     slug: row.slug,
     description: row.description,
     inviteCode: row.invite_code,
+    color: row.color,
+    iconUrl: workspaceIconUrl(row),
+    allowMemberChannelCreation: row.allow_member_channel_creation === 1,
     createdAt: row.created_at,
+    updatedAt: row.updated_at || row.created_at,
   }
+}
+
+export function listFavoriteIds(db: Db, workspaceId: string, userId: string): string[] {
+  return all<{ channel_id: string }>(
+    db,
+    `SELECT cf.channel_id FROM channel_favorites cf
+     JOIN channels c ON c.id = cf.channel_id AND c.workspace_id = cf.workspace_id
+     JOIN channel_members cm ON cm.channel_id = c.id AND cm.user_id = cf.user_id
+     JOIN workspace_members wm ON wm.workspace_id = c.workspace_id AND wm.user_id = cf.user_id
+       AND wm.suspended_at IS NULL
+     WHERE cf.workspace_id = ? AND cf.user_id = ?
+     ORDER BY cf.position ASC, cf.created_at ASC`,
+    workspaceId,
+    userId,
+  ).map((row) => row.channel_id)
+}
+
+export function listCustomEmojis(db: Db, workspaceId: string): CustomEmoji[] {
+  return all<CustomEmojiRow>(
+    db,
+    'SELECT * FROM custom_emojis WHERE workspace_id = ? ORDER BY name COLLATE NOCASE ASC',
+    workspaceId,
+  ).map((row) => ({
+    id: row.id,
+    name: row.name,
+    url: `/api/workspaces/${row.workspace_id}/emojis/${row.id}/image?v=${encodeURIComponent(row.created_at)}`,
+    createdAt: row.created_at,
+  }))
 }
 
 export function getUserById(db: Db, id: string): UserRow | undefined {
@@ -164,7 +267,20 @@ export function getMembership(
 ): MembershipRow | undefined {
   return get<MembershipRow>(
     db,
-    'SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
+    'SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ? AND suspended_at IS NULL',
+    workspaceId,
+    userId,
+  )
+}
+
+export function getMembershipAny(
+  db: Db,
+  workspaceId: string,
+  userId: string,
+): MembershipRecord | undefined {
+  return get<MembershipRecord>(
+    db,
+    'SELECT role, suspended_at FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
     workspaceId,
     userId,
   )
@@ -176,6 +292,14 @@ export function requireWorkspaceMember(db: Db, workspaceId: string, userId: stri
   return membership
 }
 
+export function requireWorkspaceAdmin(db: Db, workspaceId: string, userId: string): MembershipRow {
+  const membership = requireWorkspaceMember(db, workspaceId, userId)
+  if (membership.role !== 'owner' && membership.role !== 'admin') {
+    throw new HttpError(403, 'Solo los administradores pueden hacer esto.')
+  }
+  return membership
+}
+
 export function getChannelById(db: Db, id: string): ChannelRow | undefined {
   return get<ChannelRow>(db, 'SELECT * FROM channels WHERE id = ?', id)
 }
@@ -183,7 +307,10 @@ export function getChannelById(db: Db, id: string): ChannelRow | undefined {
 export function isChannelMember(db: Db, channelId: string, userId: string): boolean {
   const row = get<{ present: number }>(
     db,
-    'SELECT 1 AS present FROM channel_members WHERE channel_id = ? AND user_id = ?',
+    `SELECT 1 AS present FROM channel_members cm
+     JOIN channels c ON c.id = cm.channel_id
+     JOIN workspace_members wm ON wm.workspace_id = c.workspace_id AND wm.user_id = cm.user_id
+     WHERE cm.channel_id = ? AND cm.user_id = ? AND wm.suspended_at IS NULL`,
     channelId,
     userId,
   )
@@ -201,7 +328,10 @@ export function requireChannelMember(db: Db, channelId: string, userId: string):
 export function getChannelMemberIds(db: Db, channelId: string): string[] {
   return all<{ user_id: string }>(
     db,
-    'SELECT user_id FROM channel_members WHERE channel_id = ?',
+    `SELECT cm.user_id FROM channel_members cm
+     JOIN channels c ON c.id = cm.channel_id
+     JOIN workspace_members wm ON wm.workspace_id = c.workspace_id AND wm.user_id = cm.user_id
+     WHERE cm.channel_id = ? AND wm.suspended_at IS NULL`,
     channelId,
   ).map((row) => row.user_id)
 }
@@ -209,7 +339,7 @@ export function getChannelMemberIds(db: Db, channelId: string): string[] {
 export function getWorkspaceMemberIds(db: Db, workspaceId: string): string[] {
   return all<{ user_id: string }>(
     db,
-    'SELECT user_id FROM workspace_members WHERE workspace_id = ?',
+    'SELECT user_id FROM workspace_members WHERE workspace_id = ? AND suspended_at IS NULL',
     workspaceId,
   ).map((row) => row.user_id)
 }
@@ -268,7 +398,7 @@ function firstUnreadSeqForChannel(
   return row?.seq ?? null
 }
 
-function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: string): ChannelSummary {
+export function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: string): ChannelSummary {
   const membership = get<{ last_read_seq: number }>(
     db,
     'SELECT last_read_seq FROM channel_members WHERE channel_id = ? AND user_id = ?',
@@ -323,6 +453,8 @@ function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: string): Cha
     postPermission: row.post_permission,
     createdBy: row.created_by,
     createdAt: row.created_at,
+    archived: Boolean(row.archived_at),
+    archivedAt: row.archived_at,
     isMember: Boolean(membership),
     memberIds,
     memberCount,
@@ -348,9 +480,9 @@ export function getChannelSummary(db: Db, channelId: string, viewerId: string): 
 export function listWorkspaceSummaries(db: Db, userId: string): WorkspaceSummary[] {
   const rows = all<WorkspaceRow & { member_role: WorkspaceRole }>(
     db,
-    `SELECT w.*, wm.role AS member_role FROM workspace_members wm
+    `SELECT w.*, wm.role AS member_role      FROM workspace_members wm
      JOIN workspaces w ON w.id = wm.workspace_id
-     WHERE wm.user_id = ?
+     WHERE wm.user_id = ? AND wm.suspended_at IS NULL
      ORDER BY wm.joined_at ASC`,
     userId,
   )
@@ -358,7 +490,7 @@ export function listWorkspaceSummaries(db: Db, userId: string): WorkspaceSummary
     const memberCount =
       get<{ count: number }>(
         db,
-        'SELECT COUNT(*) AS count FROM workspace_members WHERE workspace_id = ?',
+        'SELECT COUNT(*) AS count FROM workspace_members WHERE workspace_id = ? AND suspended_at IS NULL',
         row.id,
       )?.count ?? 0
     const unread = get<{ count: number }>(
@@ -399,6 +531,8 @@ export function listWorkspaceSummaries(db: Db, userId: string): WorkspaceSummary
       hasUnreadMentions: Boolean(
         viewer && mentionRows.some((mention) => messageMentionsUser(mention.content, viewer.name)),
       ),
+      color: row.color,
+      iconUrl: workspaceIconUrl(row),
     }
   })
 }
@@ -433,7 +567,7 @@ export function listBootstrap(
   const discoverRows = all<ChannelRow>(
     db,
     `SELECT c.* FROM channels c
-     WHERE c.workspace_id = ? AND c.kind = 'public'
+     WHERE c.workspace_id = ? AND c.kind = 'public' AND c.archived_at IS NULL
        AND NOT EXISTS (
          SELECT 1 FROM channel_members cm WHERE cm.channel_id = c.id AND cm.user_id = ?
        )
@@ -445,7 +579,7 @@ export function listBootstrap(
     db,
     `SELECT u.*, wm.role AS member_role, wm.joined_at AS joined_at
      FROM workspace_members wm JOIN users u ON u.id = wm.user_id
-     WHERE wm.workspace_id = ?
+     WHERE wm.workspace_id = ? AND wm.suspended_at IS NULL
      ORDER BY CASE wm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, lower(u.name)`,
     workspace.id,
   )
@@ -478,14 +612,22 @@ export function listBootstrap(
     }
   })
   const memberIds = new Set(members.map((member) => member.id))
+  const channels = channelRows.map((row) => serializeChannelSummary(db, row, viewerId))
+  const dms = dmRows.map((row) => serializeChannelSummary(db, row, viewerId))
+  const accessibleIds = new Set([...channels, ...dms].map((channel) => channel.id))
+  const favorites = listFavoriteIds(db, workspace.id, viewerId).filter((id) =>
+    accessibleIds.has(id),
+  )
 
   return {
     workspace: toWorkspaceInfo(workspace),
-    channels: channelRows.map((row) => serializeChannelSummary(db, row, viewerId)),
-    dms: dmRows.map((row) => serializeChannelSummary(db, row, viewerId)),
+    channels,
+    dms,
     discover: discoverRows.map((row) => serializeChannelSummary(db, row, viewerId)),
     members,
     onlineUserIds: onlineUserIds.filter((id) => memberIds.has(id)),
+    favorites,
+    emojis: listCustomEmojis(db, workspace.id),
   }
 }
 

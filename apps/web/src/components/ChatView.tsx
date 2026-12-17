@@ -8,6 +8,8 @@ import type {
   UserSummary,
 } from '@nexo/shared'
 import {
+  Archive,
+  ArchiveRestore,
   ArrowDown,
   CalendarClock,
   ChevronUp,
@@ -27,6 +29,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AppLinkType } from '../lib/app-links'
 import { cn } from '../lib/format'
+import { activeStatus, useStatusNow } from '../lib/status'
 import { formatDayLabel, formatFullDate, isSameDay } from '../lib/time'
 import { AgentStream, type AgentStreamState } from './AgentStream'
 import { Avatar } from './Avatar'
@@ -99,6 +102,8 @@ interface ChatViewProps {
   onLoadUnread?: (seq: number) => Promise<void>
   isFavorite: boolean
   onToggleFavorite: () => void
+  canManageChannel: boolean
+  onToggleArchive: () => void
   onOpenSidebar: () => void
   onOpenMembers: () => void
   onOpenPinned: () => void
@@ -155,6 +160,8 @@ export function ChatView({
   onLoadUnread,
   isFavorite,
   onToggleFavorite,
+  canManageChannel,
+  onToggleArchive,
   onOpenSidebar,
   onOpenMembers,
   onOpenPinned,
@@ -182,6 +189,7 @@ export function ChatView({
   onStopTyping,
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  const statusNow = useStatusNow()
   const lastChannelRef = useRef<string | null>(null)
   const lastOwnerRef = useRef('')
   const streamKeyRef = useRef('')
@@ -484,7 +492,9 @@ export function ChatView({
   }
 
   const isDm = channel.kind === 'dm'
+  const archived = Boolean(channel.archived)
   const dmOnline = channel.dmUserId ? onlineIds.has(channel.dmUserId) : false
+  const dmStatus = channel.dmUser ? activeStatus(channel.dmUser, statusNow) : null
   const createdLabel = formatDayLabel(channel.createdAt)
   const placeholder = isDm ? `Mensaje para ${channel.name}` : `Mensaje en #${channel.name}`
   const channelMembers = isDm
@@ -510,6 +520,7 @@ export function ChatView({
               <Avatar
                 name={channel.dmUser?.name ?? channel.name}
                 color={channel.dmUser?.avatarColor}
+                src={channel.dmUser?.avatarUrl}
                 size={44}
                 agent={channel.dmUser?.isAgent}
               />
@@ -608,6 +619,7 @@ export function ChatView({
           grouped={grouped}
           highlight={highlightMessageId === message.id}
           inCall={inCallIds.has(message.author.id)}
+          readOnly={archived}
           onReact={onReact}
           onOpenThread={onOpenThread}
           onEdit={onEdit}
@@ -668,6 +680,7 @@ export function ChatView({
             <Avatar
               name={channel.dmUser?.name ?? channel.name}
               color={channel.dmUser?.avatarColor}
+              src={channel.dmUser?.avatarUrl}
               size={32}
               presence={channel.dmUserId ? (dmOnline ? 'online' : 'offline') : null}
               agent={channel.dmUser?.isAgent}
@@ -680,6 +693,7 @@ export function ChatView({
           <div className="chat-head-text">
             <div className="chat-head-line">
               <h1>{channel.name}</h1>
+              {archived && <span className="forum-kind archived-kind">Archivado</span>}
               {!isDm && (
                 <button
                   type="button"
@@ -697,11 +711,7 @@ export function ChatView({
               {isDm
                 ? [
                     channel.dmUserId ? (dmOnline ? 'En línea' : 'Sin conexión') : '',
-                    channel.dmUser?.statusEmoji || channel.dmUser?.statusText
-                      ? [channel.dmUser?.statusEmoji, channel.dmUser?.statusText]
-                          .filter(Boolean)
-                          .join(' ')
-                      : channel.dmUser?.title,
+                    dmStatus?.active ? dmStatus.label : channel.dmUser?.title,
                   ]
                     .filter(Boolean)
                     .join(' · ')
@@ -711,11 +721,22 @@ export function ChatView({
           </div>
         </div>
         <div className="chat-head-actions">
+          {canManageChannel && (
+            <button
+              type="button"
+              className={cn('icon-btn head-feature head-archive', archived && 'is-live')}
+              onClick={onToggleArchive}
+              aria-label={archived ? 'Desarchivar canal' : 'Archivar canal'}
+              title={archived ? 'Desarchivar canal' : 'Archivar canal'}
+            >
+              {archived ? <ArchiveRestore size={17} /> : <Archive size={17} />}
+            </button>
+          )}
           <button
             type="button"
             className={cn('icon-btn head-feature head-call', activeCall && 'is-live')}
             onClick={onCall}
-            disabled={callButtonDisabled}
+            disabled={callButtonDisabled || archived}
             aria-label={callLabel}
             title={callLabel}
           >
@@ -781,6 +802,7 @@ export function ChatView({
                     key={member.id}
                     name={member.name}
                     color={member.avatarColor}
+                    src={member.avatarUrl}
                     size={22}
                     agent={member.isAgent}
                   />
@@ -793,6 +815,24 @@ export function ChatView({
           </button>
         </div>
       </header>
+
+      {archived && (
+        <div className="archived-banner" role="status">
+          <Archive size={16} aria-hidden="true" />
+          <div className="archived-banner-body">
+            <strong>Canal archivado</strong>
+            <span>
+              Es de solo lectura. Desarchívalo para escribir, reaccionar o iniciar llamadas.
+            </span>
+          </div>
+          {canManageChannel && (
+            <button type="button" className="btn-sm btn-secondary" onClick={onToggleArchive}>
+              <ArchiveRestore size={14} aria-hidden="true" />
+              Desarchivar
+            </button>
+          )}
+        </div>
+      )}
 
       {activeCall && (
         <div className="call-banner" role="status">
@@ -894,17 +934,19 @@ export function ChatView({
                   : channel.description ||
                     'Este canal está listo. Escribe el primer mensaje y empieza la conversación.'}
               </p>
-              <div className="blank-tips">
-                <span>
-                  <kbd>Enter</kbd> envía
-                </span>
-                <span>
-                  <kbd>Shift</kbd> + <kbd>Enter</kbd> nueva línea
-                </span>
-                <span>
-                  <strong>**texto**</strong> para destacar
-                </span>
-              </div>
+              {!archived && (
+                <div className="blank-tips">
+                  <span>
+                    <kbd>Enter</kbd> envía
+                  </span>
+                  <span>
+                    <kbd>Shift</kbd> + <kbd>Enter</kbd> nueva línea
+                  </span>
+                  <span>
+                    <strong>**texto**</strong> para destacar
+                  </span>
+                </div>
+              )}
             </div>
           ) : (
             renderList()
@@ -925,22 +967,24 @@ export function ChatView({
         )}
       </div>
 
-      <div className="composer-dock">
-        <Composer
-          key={channel.id}
-          placeholder={placeholder}
-          draftKey={`channel-${channel.id}`}
-          members={boot.members}
-          currentUserId={me.id}
-          channelId={channel.id}
-          onSend={onSend}
-          onSchedule={(content, scheduledFor, embed) =>
-            onScheduleMessage(content, scheduledFor, embed)
-          }
-          onTyping={onTyping}
-          onStopTyping={onStopTyping}
-        />
-      </div>
+      {!archived && (
+        <div className="composer-dock">
+          <Composer
+            key={channel.id}
+            placeholder={placeholder}
+            draftKey={`channel-${channel.id}`}
+            members={boot.members}
+            currentUserId={me.id}
+            channelId={channel.id}
+            onSend={onSend}
+            onSchedule={(content, scheduledFor, embed) =>
+              onScheduleMessage(content, scheduledFor, embed)
+            }
+            onTyping={onTyping}
+            onStopTyping={onStopTyping}
+          />
+        </div>
+      )}
     </section>
   )
 }

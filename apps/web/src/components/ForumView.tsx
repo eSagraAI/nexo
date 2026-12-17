@@ -15,6 +15,8 @@ import type {
   WorkspaceRole,
 } from '@nexo/shared'
 import {
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   ArrowRightLeft,
   Bell,
@@ -72,6 +74,8 @@ interface ForumViewProps {
   onCancelTurn: (turnId: string) => Promise<void>
   isFavorite: boolean
   onToggleFavorite: () => void
+  canManageChannel: boolean
+  onToggleArchive: () => void
   onOpenSidebar: () => void
   onOpenMembers: () => void
   onOpenNote: () => void
@@ -124,6 +128,8 @@ export default function ForumView({
   onCancelTurn,
   isFavorite,
   onToggleFavorite,
+  canManageChannel,
+  onToggleArchive,
   onOpenSidebar,
   onOpenMembers,
   onOpenNote,
@@ -183,7 +189,8 @@ export default function ForumView({
     [boot.members, me.id],
   )
   const canModerateChannel = isForumModerator(channel, me.id, workspaceRole)
-  const canCreate = channel.postPermission === 'everyone' || canModerateChannel
+  const archived = Boolean(channel.archived)
+  const canCreate = !archived && (channel.postPermission === 'everyone' || canModerateChannel)
   const channelMembers = useMemo(
     () =>
       boot.members
@@ -214,6 +221,10 @@ export default function ForumView({
   useEffect(() => {
     setPostPermission(channel.postPermission)
   }, [channel.postPermission])
+
+  useEffect(() => {
+    if (archived) setCreating(false)
+  }, [archived])
 
   useEffect(() => {
     if (!settingsOpen) return
@@ -727,6 +738,7 @@ export default function ForumView({
           <div className="chat-head-line">
             <h1>{channel.name}</h1>
             <span className="forum-kind">Foro</span>
+            {archived && <span className="forum-kind archived-kind">Archivado</span>}
             <button
               type="button"
               className={cn('head-star', isFavorite && 'is-favorite')}
@@ -769,6 +781,17 @@ export default function ForumView({
         >
           <CalendarClock size={17} />
         </button>
+        {canManageChannel && (
+          <button
+            type="button"
+            className={cn('icon-btn', archived && 'head-feature is-live')}
+            onClick={onToggleArchive}
+            aria-label={archived ? 'Desarchivar foro' : 'Archivar foro'}
+            title={archived ? 'Desarchivar foro' : 'Archivar foro'}
+          >
+            {archived ? <ArchiveRestore size={17} /> : <Archive size={17} />}
+          </button>
+        )}
         {canModerateChannel && (
           <button
             type="button"
@@ -925,11 +948,18 @@ export default function ForumView({
             {topicTotal} {topicTotal === 1 ? 'tema' : 'temas'}
           </span>
         </div>
-        {!canCreate && (
+        {archived ? (
           <p className="forum-readonly">
-            <Lock size={14} aria-hidden="true" />
-            Solo lectura: los moderadores publican en este foro.
+            <Archive size={14} aria-hidden="true" />
+            Foro archivado: solo lectura.
           </p>
+        ) : (
+          !canCreate && (
+            <p className="forum-readonly">
+              <Lock size={14} aria-hidden="true" />
+              Solo lectura: los moderadores publican en este foro.
+            </p>
+          )
         )}
       </div>
       <div className="messages-scroll forum-scroll">
@@ -1230,6 +1260,7 @@ export default function ForumView({
                 mentionNames={mentionNames}
                 inThread
                 hidePin
+                readOnly={archived}
                 highlight={highlightMessageId === post.id}
                 onReact={(messageId, emoji) => void react(messageId, emoji)}
                 onEdit={editMessage}
@@ -1300,6 +1331,7 @@ export default function ForumView({
                       mentionNames={mentionNames}
                       inThread
                       hidePin
+                      readOnly={archived}
                       highlight={highlightMessageId === reply.message.id}
                       onReact={(messageId, emoji) => void react(messageId, emoji)}
                       onEdit={editMessage}
@@ -1387,7 +1419,12 @@ export default function ForumView({
               </button>
             </div>
           )}
-          {isClosed ? (
+          {archived ? (
+            <p className="forum-closed-note">
+              <Archive size={15} aria-hidden="true" />
+              Foro archivado. Desarchívalo para responder.
+            </p>
+          ) : isClosed ? (
             <p className="forum-closed-note">
               <Lock size={15} aria-hidden="true" />
               Tema cerrado. Un moderador puede reabrirlo para responder.
@@ -1420,7 +1457,22 @@ export default function ForumView({
   return (
     <section className="chat-column forum-column" aria-label={`Foro ${channel.name}`}>
       {renderHeader()}
-      {selectedTopicId ? renderTopic() : creating ? renderCreate() : renderList()}
+      {archived && (
+        <div className="archived-banner" role="status">
+          <Archive size={16} aria-hidden="true" />
+          <div className="archived-banner-body">
+            <strong>Foro archivado</strong>
+            <span>Es de solo lectura. Desarchívalo para crear temas o responder.</span>
+          </div>
+          {canManageChannel && (
+            <button type="button" className="btn-sm btn-secondary" onClick={onToggleArchive}>
+              <ArchiveRestore size={14} aria-hidden="true" />
+              Desarchivar
+            </button>
+          )}
+        </div>
+      )}
+      {selectedTopicId ? renderTopic() : creating && !archived ? renderCreate() : renderList()}
 
       {settingsOpen && (
         <Modal

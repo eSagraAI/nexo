@@ -10,6 +10,7 @@ import './styles/app.css'
 import './styles/overlays.css'
 import './styles/redesign.css'
 import './styles/features.css'
+import './styles/workspace.css'
 
 function applyInitialPreferences() {
   try {

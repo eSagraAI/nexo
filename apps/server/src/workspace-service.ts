@@ -1,6 +1,22 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { type Db, run } from './db.js'
+import type { InviteInfo, InviteStatus, WorkspaceInvite } from '@nexo/shared'
+import { all, type Db, get, run } from './db.js'
 import { type ChannelRow, getChannelById, type UserRow, type WorkspaceRow } from './store.js'
+
+export interface InviteRow {
+  id: string
+  workspace_id: string
+  code: string
+  label: string
+  created_by: string | null
+  expires_at: string | null
+  max_uses: number | null
+  uses: number
+  revoked_at: string | null
+  revoked_by: string | null
+  created_at: string
+  last_used_at: string | null
+}
 
 export function generateInviteCode(): string {
   return randomBytes(5).toString('hex').toUpperCase()
@@ -30,7 +46,7 @@ export function normalizeChannelName(rawName: string): string {
     .slice(0, 40)
 }
 
-/** Inserta un espacio, su canal #general y al propietario. El llamador debe abrir la transacción. */
+/** Inserta un espacio, su canal #general, su invitación general y al propietario. El llamador debe abrir la transacción. */
 export function createWorkspaceRecords(
   db: Db,
   owner: Pick<UserRow, 'id' | 'name'>,
@@ -43,8 +59,9 @@ export function createWorkspaceRecords(
   const slug = slugifyWorkspace(name)
   run(
     db,
-    `INSERT INTO workspaces (id, name, slug, description, invite_code, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO workspaces
+       (id, name, slug, description, invite_code, created_by, created_at, color, allow_member_channel_creation, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, '#2f8f7a', 1, ?)`,
     workspaceId,
     name,
     slug,
@@ -52,12 +69,24 @@ export function createWorkspaceRecords(
     inviteCode,
     owner.id,
     now,
+    now,
   )
   run(
     db,
     `INSERT INTO workspace_members (workspace_id, user_id, role, joined_at)
      VALUES (?, ?, 'owner', ?)`,
     workspaceId,
+    owner.id,
+    now,
+  )
+  run(
+    db,
+    `INSERT INTO workspace_invites
+       (id, workspace_id, code, label, created_by, expires_at, max_uses, uses, revoked_at, revoked_by, created_at, last_used_at)
+     VALUES (?, ?, ?, 'Enlace general', ?, NULL, NULL, 0, NULL, NULL, ?, NULL)`,
+    randomUUID(),
+    workspaceId,
+    inviteCode,
     owner.id,
     now,
   )
@@ -80,7 +109,7 @@ export function createWorkspaceRecords(
     owner.id,
     now,
   )
-  const workspace = {
+  return {
     id: workspaceId,
     name,
     slug,
@@ -88,8 +117,13 @@ export function createWorkspaceRecords(
     invite_code: inviteCode,
     created_by: owner.id,
     created_at: now,
+    color: '#2f8f7a',
+    allow_member_channel_creation: 1,
+    icon_key: null,
+    icon_mime: null,
+    icon_updated_at: null,
+    updated_at: now,
   }
-  return workspace
 }
 
 /** Añade a una persona al espacio y al canal #general si existe. El llamador abre la transacción. */
@@ -156,4 +190,204 @@ export function createDirectChannelRecords(
   const created = getChannelById(db, id)
   if (!created) throw new Error('No se pudo crear el mensaje directo.')
   return created
+}
+
+export function inviteStatus(row: InviteRow, now: Date = new Date()): InviteStatus {
+  if (row.revoked_at) return 'revoked'
+  if (row.expires_at && row.expires_at <= now.toISOString()) return 'expired'
+  if (row.max_uses !== null && row.uses >= row.max_uses) return 'used_up'
+  return 'active'
+}
+
+/** Devuelve el espacio y la invitación solo si el código existe y sigue siendo válido. */
+export function resolveInvite(
+  db: Db,
+  code: string,
+  now: Date = new Date(),
+): { workspace: WorkspaceRow; invite: InviteRow } | undefined {
+  const normalized = code.trim().toUpperCase()
+  if (!normalized) return undefined
+  const invite = get<InviteRow>(db, 'SELECT * FROM workspace_invites WHERE code = ?', normalized)
+  if (!invite || inviteStatus(invite, now) !== 'active') return undefined
+  const workspace = get<WorkspaceRow>(
+    db,
+    'SELECT * FROM workspaces WHERE id = ?',
+    invite.workspace_id,
+  )
+  if (!workspace) return undefined
+  return { workspace, invite }
+}
+
+/** Consume un uso de la invitación de forma atómica. Debe llamarse dentro de una transacción. */
+export function consumeInvite(db: Db, inviteId: string, now: Date = new Date()): boolean {
+  const nowIso = now.toISOString()
+  const result = run(
+    db,
+    `UPDATE workspace_invites
+     SET uses = uses + 1, last_used_at = ?
+     WHERE id = ?
+       AND revoked_at IS NULL
+       AND (expires_at IS NULL OR expires_at > ?)
+       AND (max_uses IS NULL OR uses < max_uses)`,
+    nowIso,
+    inviteId,
+    nowIso,
+  )
+  return result.changes > 0
+}
+
+interface InviteListRow extends InviteRow {
+  created_by_name: string | null
+  revoked_by_name: string | null
+}
+
+function serializeInvite(row: InviteListRow, now: Date): WorkspaceInvite {
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    code: row.code,
+    label: row.label,
+    createdBy: row.created_by,
+    createdByName: row.created_by_name ?? 'Alguien',
+    expiresAt: row.expires_at,
+    maxUses: row.max_uses,
+    uses: row.uses,
+    revokedAt: row.revoked_at,
+    revokedByName: row.revoked_by_name,
+    createdAt: row.created_at,
+    lastUsedAt: row.last_used_at,
+    status: inviteStatus(row, now),
+  }
+}
+
+const INVITE_SELECT = `SELECT wi.*, cu.name AS created_by_name, ru.name AS revoked_by_name
+  FROM workspace_invites wi
+  LEFT JOIN users cu ON cu.id = wi.created_by
+  LEFT JOIN users ru ON ru.id = wi.revoked_by`
+
+export function getWorkspaceInviteRow(
+  db: Db,
+  workspaceId: string,
+  inviteId: string,
+): InviteRow | undefined {
+  return get<InviteRow>(
+    db,
+    'SELECT * FROM workspace_invites WHERE id = ? AND workspace_id = ?',
+    inviteId,
+    workspaceId,
+  )
+}
+
+export function listWorkspaceInvites(
+  db: Db,
+  workspaceId: string,
+  now: Date = new Date(),
+): WorkspaceInvite[] {
+  const rows = all<InviteListRow>(
+    db,
+    `${INVITE_SELECT}
+     WHERE wi.workspace_id = ?
+     ORDER BY wi.created_at DESC, wi.rowid DESC`,
+    workspaceId,
+  )
+  return rows.map((row) => serializeInvite(row, now))
+}
+
+export function serializeWorkspaceInvite(
+  db: Db,
+  workspaceId: string,
+  inviteId: string,
+  now: Date = new Date(),
+): WorkspaceInvite | undefined {
+  const row = get<InviteListRow>(
+    db,
+    `${INVITE_SELECT}
+     WHERE wi.id = ? AND wi.workspace_id = ?`,
+    inviteId,
+    workspaceId,
+  )
+  return row ? serializeInvite(row, now) : undefined
+}
+
+export function createWorkspaceInvite(
+  db: Db,
+  input: {
+    workspaceId: string
+    createdBy: string
+    label?: string
+    expiresInHours?: number | null
+    maxUses?: number | null
+  },
+  now: Date = new Date(),
+): WorkspaceInvite {
+  const createdAt = now.toISOString()
+  const expiresAt =
+    input.expiresInHours && input.expiresInHours > 0
+      ? new Date(now.getTime() + input.expiresInHours * 60 * 60 * 1000).toISOString()
+      : null
+  const maxUses = input.maxUses ?? null
+  const label = (input.label ?? '').trim().slice(0, 60)
+  let code = generateInviteCode()
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const duplicate = get<{ present: number }>(
+      db,
+      'SELECT 1 AS present FROM workspace_invites WHERE code = ?',
+      code,
+    )
+    if (!duplicate) break
+    code = generateInviteCode()
+  }
+  const id = randomUUID()
+  run(
+    db,
+    `INSERT INTO workspace_invites
+       (id, workspace_id, code, label, created_by, expires_at, max_uses, uses, revoked_at, revoked_by, created_at, last_used_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?, NULL)`,
+    id,
+    input.workspaceId,
+    code,
+    label,
+    input.createdBy,
+    expiresAt,
+    maxUses,
+    createdAt,
+  )
+  const invite = serializeWorkspaceInvite(db, input.workspaceId, id, now)
+  if (!invite) throw new Error('No se pudo crear la invitación.')
+  return invite
+}
+
+export function revokeWorkspaceInvite(
+  db: Db,
+  workspaceId: string,
+  inviteId: string,
+  actorId: string,
+  now: Date = new Date(),
+): WorkspaceInvite | undefined {
+  const row = getWorkspaceInviteRow(db, workspaceId, inviteId)
+  if (!row) return undefined
+  if (!row.revoked_at) {
+    run(
+      db,
+      'UPDATE workspace_invites SET revoked_at = ?, revoked_by = ? WHERE id = ?',
+      now.toISOString(),
+      actorId,
+      inviteId,
+    )
+  }
+  return serializeWorkspaceInvite(db, workspaceId, inviteId, now)
+}
+
+export function inviteInfoOf(workspace: WorkspaceRow, invite: InviteRow): InviteInfo {
+  return {
+    workspaceId: workspace.id,
+    workspaceName: workspace.name,
+    description: workspace.description,
+    memberCount: 0,
+    inviteCode: invite.code,
+    expiresAt: invite.expires_at,
+    maxUses: invite.max_uses,
+    uses: invite.uses,
+    label: invite.label,
+  }
 }

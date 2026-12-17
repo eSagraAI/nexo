@@ -1,18 +1,25 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
+import { logWorkspaceAudit } from '../audit.js'
 import { get, tx } from '../db.js'
 import { HttpError } from '../errors.js'
 import { type AppDeps, param, parseBody, requireUser } from '../http.js'
 import {
   getActivity,
   getMembership,
+  getMembershipAny,
   getWorkspaceById,
-  getWorkspaceByInvite,
   listBootstrap,
   listSavedMessages,
   requireWorkspaceMember,
 } from '../store.js'
-import { createWorkspaceRecords, joinWorkspaceRecords } from '../workspace-service.js'
+import {
+  consumeInvite,
+  createWorkspaceRecords,
+  inviteInfoOf,
+  joinWorkspaceRecords,
+  resolveInvite,
+} from '../workspace-service.js'
 
 const createWorkspaceSchema = z.object({
   name: z
@@ -24,14 +31,27 @@ const createWorkspaceSchema = z.object({
 })
 
 export function registerWorkspaceRoutes(app: FastifyInstance, deps: AppDeps): void {
-  const { db, hub } = deps
+  const { db, hub, now } = deps
 
   app.post('/api/workspaces', async (request, reply) => {
     const user = requireUser(request, db)
     const input = parseBody(createWorkspaceSchema, request.body)
-    const workspace = tx(db, () =>
-      createWorkspaceRecords(db, user, input.name, input.description ?? ''),
-    )
+    const workspace = tx(db, () => {
+      const created = createWorkspaceRecords(db, user, input.name, input.description ?? '')
+      logWorkspaceAudit(
+        db,
+        {
+          workspaceId: created.id,
+          actorId: user.id,
+          actorName: user.name,
+          type: 'workspace.created',
+          summary: `Creó el espacio «${created.name}».`,
+          data: { color: created.color },
+        },
+        now().toISOString(),
+      )
+      return created
+    })
     reply.code(201)
     return { workspaceId: workspace.id }
   })
@@ -66,31 +86,48 @@ export function registerWorkspaceRoutes(app: FastifyInstance, deps: AppDeps): vo
 
   app.get('/api/invites/:code', async (request) => {
     const code = param(request, 'code')
-    const workspace = getWorkspaceByInvite(db, code)
-    if (!workspace) throw new HttpError(404, 'La invitación no es válida o ha caducado.')
+    const resolved = resolveInvite(db, code, now())
+    if (!resolved) throw new HttpError(404, 'La invitación no es válida o ha caducado.')
+    const { workspace, invite } = resolved
     const memberCount =
       get<{ count: number }>(
         db,
-        'SELECT COUNT(*) AS count FROM workspace_members WHERE workspace_id = ?',
+        'SELECT COUNT(*) AS count FROM workspace_members WHERE workspace_id = ? AND suspended_at IS NULL',
         workspace.id,
       )?.count ?? 0
-    return {
-      workspaceId: workspace.id,
-      workspaceName: workspace.name,
-      description: workspace.description,
-      memberCount,
-      inviteCode: workspace.invite_code,
-    }
+    return { ...inviteInfoOf(workspace, invite), memberCount }
   })
 
   app.post('/api/invites/:code/accept', async (request) => {
     const user = requireUser(request, db)
     const code = param(request, 'code')
-    const workspace = getWorkspaceByInvite(db, code)
-    if (!workspace) throw new HttpError(404, 'La invitación no es válida o ha caducado.')
+    const resolved = resolveInvite(db, code, now())
+    if (!resolved) throw new HttpError(404, 'La invitación no es válida o ha caducado.')
+    const { workspace, invite } = resolved
+    const existingAny = getMembershipAny(db, workspace.id, user.id)
+    if (existingAny?.suspended_at) {
+      throw new HttpError(403, 'Tu cuenta está suspendida en este espacio.', 'SUSPENDED')
+    }
     const existing = getMembership(db, workspace.id, user.id)
     if (!existing) {
-      tx(db, () => joinWorkspaceRecords(db, workspace.id, user.id))
+      tx(db, () => {
+        if (!consumeInvite(db, invite.id, now())) {
+          throw new HttpError(409, 'La invitación ya no está disponible.')
+        }
+        joinWorkspaceRecords(db, workspace.id, user.id)
+        logWorkspaceAudit(
+          db,
+          {
+            workspaceId: workspace.id,
+            actorId: user.id,
+            actorName: user.name,
+            type: 'invite.accepted',
+            summary: `${user.name} se unió al espacio con una invitación.`,
+            data: { inviteId: invite.id },
+          },
+          now().toISOString(),
+        )
+      })
       hub.emitToWorkspace(workspace.id, { type: 'workspace.refresh' })
     }
     return { workspaceId: workspace.id, joined: !existing }

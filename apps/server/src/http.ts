@@ -18,6 +18,7 @@ export interface AppDeps {
   calls: CallManager
   automations: AutomationEngine
   notifications: NotificationEngine
+  now: () => Date
 }
 
 interface SafeParser<T> {

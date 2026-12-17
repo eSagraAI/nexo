@@ -1,5 +1,8 @@
 import type { BootstrapResponse, ChannelSummary, User, WorkspaceRole } from '@nexo/shared'
 import {
+  Archive,
+  ArrowDown,
+  ArrowUp,
   Bell,
   BellRing,
   Bookmark,
@@ -18,6 +21,7 @@ import {
   Plus,
   Search,
   Settings,
+  Shield,
   Star,
   Sun,
   UserPlus,
@@ -27,9 +31,12 @@ import {
   Zap,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { moveFavorite, orderFavoriteChannels } from '../lib/favorites'
 import { cn } from '../lib/format'
 import { isDndActive } from '../lib/notifications'
 import { Avatar } from './Avatar'
+import { StatusChip } from './StatusChip'
+import { WorkspaceMark } from './WorkspaceMark'
 
 const ROLE_LABELS: Record<WorkspaceRole, string> = {
   owner: 'Propietario',
@@ -37,11 +44,12 @@ const ROLE_LABELS: Record<WorkspaceRole, string> = {
   member: 'Miembro',
 }
 
-type SectionKey = 'favorites' | 'channels' | 'dms' | 'people'
+type SectionKey = 'favorites' | 'channels' | 'archived' | 'dms' | 'people'
 
 const DEFAULT_SECTIONS: Record<SectionKey, boolean> = {
   favorites: true,
   channels: true,
+  archived: true,
   dms: true,
   people: false,
 }
@@ -53,6 +61,7 @@ function readSections(): Record<SectionKey, boolean> {
       return {
         favorites: raw.favorites !== false,
         channels: raw.channels !== false,
+        archived: raw.archived !== false,
         dms: raw.dms !== false,
         people: raw.people === true,
       }
@@ -114,6 +123,9 @@ interface SidebarProps {
   notificationUnread: number
   onCreateAgent: () => void
   canManageAgents: boolean
+  canManageWorkspace: boolean
+  canCreateChannel: boolean
+  onOpenAdmin: () => void
   onOpenShortcuts: () => void
   activityCounts: { mentions: number; threads: number; unread: number }
   density: 'comfortable' | 'compact'
@@ -121,7 +133,9 @@ interface SidebarProps {
   theme: 'light' | 'dark'
   onToggleTheme: () => void
   favoriteIds: Set<string>
+  favoriteOrder: string[]
   onToggleFavorite: (channelId: string) => void
+  onReorderFavorites: (channelIds: string[]) => void
   notificationsEnabled: boolean
   onToggleNotifications: () => void
   inCallIds: Set<string>
@@ -153,6 +167,9 @@ export function Sidebar({
   notificationUnread,
   onCreateAgent,
   canManageAgents,
+  canManageWorkspace,
+  canCreateChannel,
+  onOpenAdmin,
   onOpenShortcuts,
   activityCounts,
   density,
@@ -160,7 +177,9 @@ export function Sidebar({
   theme,
   onToggleTheme,
   favoriteIds,
+  favoriteOrder,
   onToggleFavorite,
+  onReorderFavorites,
   notificationsEnabled,
   onToggleNotifications,
   inCallIds,
@@ -198,15 +217,23 @@ export function Sidebar({
       }),
     [boot.members, onlineIds],
   )
+  const activeChannels = useMemo(
+    () => sortedChannels.filter((channel) => !channel.archived),
+    [sortedChannels],
+  )
+  const archivedChannels = useMemo(
+    () => sortedChannels.filter((channel) => channel.archived),
+    [sortedChannels],
+  )
   const favoriteChannels = useMemo(
-    () => sortedChannels.filter((channel) => favoriteIds.has(channel.id)),
-    [sortedChannels, favoriteIds],
+    () =>
+      orderFavoriteChannels(
+        favoriteOrder,
+        activeChannels.filter((channel) => favoriteIds.has(channel.id)),
+      ),
+    [activeChannels, favoriteIds, favoriteOrder],
   )
-  const favoriteDms = useMemo(
-    () => sortedDms.filter((dm) => favoriteIds.has(dm.id)),
-    [sortedDms, favoriteIds],
-  )
-  const favoriteCount = favoriteChannels.length + favoriteDms.length
+  const favoriteCount = favoriteChannels.length
   const dmCandidates = useMemo(() => {
     const needle = dmQuery.trim().toLocaleLowerCase('es')
     return sortedMembers.filter(
@@ -216,7 +243,6 @@ export function Sidebar({
   }, [sortedMembers, me.id, dmQuery])
 
   const activityTotal = activityCounts.mentions + activityCounts.threads + activityCounts.unread
-  const statusLine = [me.statusEmoji, me.statusText].filter(Boolean).join(' ')
 
   useEffect(() => {
     if (!dmPickerOpen) return
@@ -245,13 +271,21 @@ export function Sidebar({
     onCloseMobile()
   }
 
-  const renderChannelRow = (channel: ChannelSummary, favorite: boolean) => {
+  const renderChannelRow = (channel: ChannelSummary, favorite: boolean, favoriteIndex?: number) => {
     const active = channel.id === activeChannelId
     const unread = channel.unreadCount > 0
+    const archived = Boolean(channel.archived)
+    const visibleOrder = favoriteChannels.map((item) => item.id)
+    const canReorder = favoriteIndex !== undefined && favoriteChannels.length > 1
     return (
       <div
         key={channel.id}
-        className={cn('side-row-wrap', active && 'is-active', unread && 'has-unread')}
+        className={cn(
+          'side-row-wrap',
+          active && 'is-active',
+          unread && 'has-unread',
+          archived && 'is-archived',
+        )}
       >
         <button
           type="button"
@@ -259,7 +293,9 @@ export function Sidebar({
           onClick={() => openChannel(channel.id)}
           aria-current={active ? 'page' : undefined}
         >
-          {channel.channelType === 'forum' ? (
+          {archived ? (
+            <Archive size={14} aria-hidden="true" />
+          ) : channel.channelType === 'forum' ? (
             <MessagesSquare size={15} aria-hidden="true" />
           ) : channel.kind === 'private' ? (
             <Lock size={14} aria-hidden="true" />
@@ -273,32 +309,63 @@ export function Sidebar({
             </span>
           )}
         </button>
-        <button
-          type="button"
-          className={cn('side-star', favorite && 'is-favorite')}
-          onClick={(event) => {
-            event.stopPropagation()
-            onToggleFavorite(channel.id)
-          }}
-          aria-pressed={favorite}
-          aria-label={
-            favorite
-              ? `Quitar #${channel.name} de favoritos`
-              : `Añadir #${channel.name} a favoritos`
-          }
-          title={favorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
-        >
-          <Star size={13} fill={favorite ? 'currentColor' : 'none'} aria-hidden="true" />
-        </button>
+        {!archived && canReorder && favoriteIndex !== undefined && (
+          <span className="side-order-group">
+            <button
+              type="button"
+              className="side-order"
+              onClick={(event) => {
+                event.stopPropagation()
+                onReorderFavorites(moveFavorite(visibleOrder, channel.id, -1))
+              }}
+              disabled={favoriteIndex === 0}
+              aria-label={`Subir #${channel.name} en favoritos`}
+              title="Subir"
+            >
+              <ArrowUp size={12} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="side-order"
+              onClick={(event) => {
+                event.stopPropagation()
+                onReorderFavorites(moveFavorite(visibleOrder, channel.id, 1))
+              }}
+              disabled={favoriteIndex === favoriteChannels.length - 1}
+              aria-label={`Bajar #${channel.name} en favoritos`}
+              title="Bajar"
+            >
+              <ArrowDown size={12} aria-hidden="true" />
+            </button>
+          </span>
+        )}
+        {!archived && (
+          <button
+            type="button"
+            className={cn('side-star', favorite && 'is-favorite')}
+            onClick={(event) => {
+              event.stopPropagation()
+              onToggleFavorite(channel.id)
+            }}
+            aria-pressed={favorite}
+            aria-label={
+              favorite
+                ? `Quitar #${channel.name} de favoritos`
+                : `Añadir #${channel.name} a favoritos`
+            }
+            title={favorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+          >
+            <Star size={13} fill={favorite ? 'currentColor' : 'none'} aria-hidden="true" />
+          </button>
+        )}
       </div>
     )
   }
 
-  const renderDmRow = (dm: ChannelSummary, showStar: boolean) => {
+  const renderDmRow = (dm: ChannelSummary) => {
     const active = dm.id === activeChannelId
     const unread = dm.unreadCount > 0
     const online = dm.dmUserId ? onlineIds.has(dm.dmUserId) : false
-    const favorite = favoriteIds.has(dm.id)
     return (
       <div
         key={dm.id}
@@ -313,6 +380,7 @@ export function Sidebar({
           <Avatar
             name={dm.dmUser?.name ?? dm.name}
             color={dm.dmUser?.avatarColor}
+            src={dm.dmUser?.avatarUrl}
             size={26}
             presence={dm.dmUserId ? (online ? 'online' : 'offline') : null}
             agent={dm.dmUser?.isAgent}
@@ -320,6 +388,9 @@ export function Sidebar({
           <span className="side-dm-body">
             <span className="side-dm-name">
               {dm.name}
+              {dm.dmUser && !dm.dmUser.isAgent && (
+                <StatusChip user={dm.dmUser} variant="inline" className="side-dm-status" />
+              )}
               {dm.dmUserId && inCallIds.has(dm.dmUserId) && (
                 <span className="side-call-chip" title="En llamada">
                   <PhoneCall size={11} aria-hidden="true" />
@@ -338,18 +409,6 @@ export function Sidebar({
             <span className="side-badge">{dm.unreadCount > 99 ? '99+' : dm.unreadCount}</span>
           )}
         </button>
-        {showStar && (
-          <button
-            type="button"
-            className={cn('side-star side-dm-star', favorite && 'is-favorite')}
-            onClick={() => onToggleFavorite(dm.id)}
-            aria-pressed={favorite}
-            aria-label={`Quitar ${dm.name} de favoritos`}
-            title="Quitar de favoritos"
-          >
-            <Star size={13} fill={favorite ? 'currentColor' : 'none'} aria-hidden="true" />
-          </button>
-        )}
       </div>
     )
   }
@@ -364,12 +423,15 @@ export function Sidebar({
       <aside className={cn('sidebar', mobileOpen && 'is-open')} aria-label="Navegación del espacio">
         <header className="sidebar-head">
           <div className="sidebar-workspace">
-            <h1 title={boot.workspace.name}>{boot.workspace.name}</h1>
-            <span className="sidebar-role">
-              {ROLE_LABELS[myRole]}
-              <i aria-hidden="true">·</i>
-              {boot.members.length} {boot.members.length === 1 ? 'persona' : 'personas'}
-            </span>
+            <WorkspaceMark workspace={boot.workspace} size={34} className="sidebar-ws-mark" />
+            <div className="sidebar-ws-text">
+              <h1 title={boot.workspace.name}>{boot.workspace.name}</h1>
+              <span className="sidebar-role">
+                {ROLE_LABELS[myRole]}
+                <i aria-hidden="true">·</i>
+                {boot.members.length} {boot.members.length === 1 ? 'persona' : 'personas'}
+              </span>
+            </div>
           </div>
           <button
             type="button"
@@ -462,6 +524,19 @@ export function Sidebar({
             <Zap size={15} aria-hidden="true" />
             <span>Automatizaciones</span>
           </button>
+          {canManageWorkspace && (
+            <button
+              type="button"
+              className="sidebar-quick-btn sidebar-admin-btn"
+              onClick={() => {
+                onOpenAdmin()
+                onCloseMobile()
+              }}
+            >
+              <Shield size={15} aria-hidden="true" />
+              <span>Administrar espacio</span>
+            </button>
+          )}
         </nav>
 
         {connection !== 'online' && (
@@ -482,8 +557,7 @@ export function Sidebar({
               />
               {sections.favorites && (
                 <div className="side-list">
-                  {favoriteChannels.map((channel) => renderChannelRow(channel, true))}
-                  {favoriteDms.map((dm) => renderDmRow(dm, true))}
+                  {favoriteChannels.map((channel, index) => renderChannelRow(channel, true, index))}
                 </div>
               )}
             </section>
@@ -493,23 +567,25 @@ export function Sidebar({
             <SectionHeader
               label="Canales"
               open={sections.channels}
-              count={sortedChannels.length}
+              count={activeChannels.length}
               onToggle={() => toggleSection('channels')}
               action={
-                <button
-                  type="button"
-                  className="side-add"
-                  onClick={onCreateChannel}
-                  aria-label="Crear canal"
-                  title="Crear canal"
-                >
-                  <Plus size={15} />
-                </button>
+                canCreateChannel ? (
+                  <button
+                    type="button"
+                    className="side-add"
+                    onClick={onCreateChannel}
+                    aria-label="Crear canal"
+                    title="Crear canal"
+                  >
+                    <Plus size={15} />
+                  </button>
+                ) : undefined
               }
             />
             {sections.channels && (
               <div className="side-list">
-                {sortedChannels.map((channel) =>
+                {activeChannels.map((channel) =>
                   renderChannelRow(channel, favoriteIds.has(channel.id)),
                 )}
                 <button type="button" className="side-row side-row-muted" onClick={onExplore}>
@@ -522,6 +598,24 @@ export function Sidebar({
               </div>
             )}
           </section>
+
+          {archivedChannels.length > 0 && (
+            <section className="side-section" aria-label="Canales archivados">
+              <SectionHeader
+                label="Archivados"
+                open={sections.archived}
+                count={archivedChannels.length}
+                onToggle={() => toggleSection('archived')}
+              />
+              {sections.archived && (
+                <div className="side-list">
+                  {archivedChannels.map((channel) =>
+                    renderChannelRow(channel, favoriteIds.has(channel.id)),
+                  )}
+                </div>
+              )}
+            </section>
+          )}
 
           <section className="side-section side-section-dms" aria-label="Mensajes directos">
             <SectionHeader
@@ -599,18 +693,20 @@ export function Sidebar({
                         <Avatar
                           name={member.name}
                           color={member.avatarColor}
+                          src={member.avatarUrl}
                           size={26}
                           presence={onlineIds.has(member.id) ? 'online' : 'offline'}
                           agent={member.isAgent}
                         />
                         <span>
-                          <strong>{member.name}</strong>
+                          <span className="dm-picker-name">
+                            <strong>{member.name}</strong>
+                            {!member.isAgent && <StatusChip user={member} variant="inline" />}
+                          </span>
                           <em>
                             {member.isAgent
                               ? member.agent?.description || 'Agente · mensaje directo'
-                              : [member.statusEmoji, member.statusText].filter(Boolean).join(' ') ||
-                                member.title ||
-                                'Enviar mensaje directo'}
+                              : member.title || 'Enviar mensaje directo'}
                           </em>
                         </span>
                       </button>
@@ -624,7 +720,7 @@ export function Sidebar({
                 {sortedDms.length === 0 && (
                   <p className="side-empty">Abre una conversación con el botón +.</p>
                 )}
-                {sortedDms.map((dm) => renderDmRow(dm, false))}
+                {sortedDms.map((dm) => renderDmRow(dm))}
               </div>
             )}
           </section>
@@ -656,13 +752,13 @@ export function Sidebar({
                   const isSelf = member.id === me.id
                   const secondary = member.isAgent
                     ? member.agent?.description || 'Agente de Nexo'
-                    : [member.statusEmoji, member.statusText].filter(Boolean).join(' ') ||
-                      member.title
+                    : member.title
                   const rowContent = (
                     <>
                       <Avatar
                         name={member.name}
                         color={member.avatarColor}
+                        src={member.avatarUrl}
                         size={24}
                         presence={online ? 'online' : 'offline'}
                         agent={member.isAgent}
@@ -670,6 +766,9 @@ export function Sidebar({
                       <span className="people-body">
                         <span className="people-name">
                           {member.name}
+                          {!member.isAgent && (
+                            <StatusChip user={member} variant="inline" className="people-status" />
+                          )}
                           {isSelf && <em>tú</em>}
                           {member.isAgent && <em className="people-bot">Agente</em>}
                           {isDndActive(member.dndUntil) && (
@@ -729,12 +828,14 @@ export function Sidebar({
             <Avatar
               name={me.name}
               color={me.avatarColor}
+              src={me.avatarUrl}
               size={34}
               presence={onlineIds.has(me.id) ? 'online' : 'offline'}
             />
             <span className="me-body">
               <span className="me-name">
                 {me.name}
+                <StatusChip user={me} variant="inline" className="me-status-chip" />
                 {inCallIds.has(me.id) && <span className="me-call-flag">En llamada</span>}
                 {isDndActive(me.dndUntil) && (
                   <span className="dnd-chip" title="No molestar">
@@ -743,7 +844,7 @@ export function Sidebar({
                   </span>
                 )}
               </span>
-              <span className="me-status">{statusLine || me.title || 'En línea'}</span>
+              <span className="me-status">{me.title || 'En línea'}</span>
             </span>
             <Settings size={15} aria-hidden="true" />
           </button>
@@ -772,6 +873,19 @@ export function Sidebar({
                   <UserRound size={16} aria-hidden="true" />
                   Editar perfil y estado
                 </button>
+                {canManageWorkspace && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onOpenAdmin()
+                    }}
+                  >
+                    <Shield size={16} aria-hidden="true" />
+                    Administrar espacio
+                  </button>
+                )}
                 <button
                   type="button"
                   role="menuitem"

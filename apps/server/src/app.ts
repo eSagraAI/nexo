@@ -16,6 +16,7 @@ import { HttpError } from './errors.js'
 import { NoteCollab } from './notes-collab.js'
 import { NotificationEngine } from './notifications.js'
 import { RealtimeHub, registerRealtimeRoute } from './realtime.js'
+import { registerAdminRoutes } from './routes/admin.js'
 import { registerAgentRoutes } from './routes/agents.js'
 import { registerAuthRoutes } from './routes/auth.js'
 import { registerAutomationRoutes } from './routes/automations.js'
@@ -40,6 +41,7 @@ export interface BuildAppOptions {
   automationIntervalMs?: number
   automationNow?: () => Date
   notificationNow?: () => Date
+  now?: () => Date
 }
 
 const CONTENT_SECURITY_POLICY = [
@@ -93,7 +95,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   })
   const collab = new NoteCollab(db, hub)
   const calls = new CallManager(db, hub, agents)
-  const deps = { db, config, hub, agents, calls, automations, notifications }
+  const clock = options.now ?? (() => new Date())
+  const deps = { db, config, hub, agents, calls, automations, notifications, now: clock }
 
   app.addHook('onSend', async (request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff')
@@ -112,6 +115,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerAuthRoutes(app, deps)
   registerCallRoutes(app, deps)
   registerWorkspaceRoutes(app, deps)
+  registerAdminRoutes(app, deps)
   registerChannelRoutes(app, deps)
   registerMessageRoutes(app, deps)
   registerForumRoutes(app, deps)
