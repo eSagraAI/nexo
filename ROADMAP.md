@@ -32,7 +32,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Aislamiento entre espacios probado en la API.
 - [ ] Banderas de función y observabilidad con métricas y trazas.
 - [ ] Docker Compose para un nodo y guía de despliegue.
-- [ ] Copias de seguridad y restauración documentadas y probadas.
+- [x] Copias de seguridad y restauración documentadas y probadas.
 
 ## Fase 2 — Mensajería
 
@@ -168,6 +168,18 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Pruebas automáticas de cada disparador y acción, anti-bucle, límite por minuto, permisos, aislamiento de canales privados, agente en modo prueba/aprobación/límite e historial; prueba manual con dos cuentas y agente demo; capturas de escritorio y móvil.
 - [ ] Cola persistente, reintentos y acciones adicionales (reacción, archivo, formulario) para workflows avanzados.
 
+## Hito — Importación desde Slack y Discord (fases 2 y 8)
+
+**Estado: completado en lo esencial (importa exportaciones estáticas; sin API ni cuentas de Slack o Discord).**
+
+- [x] Importación de Slack desde el ZIP de exportación estándar: canales públicos y privados si vienen, DMs y grupos, usuarios con nombre y correo si aparece, mensajes con fecha y autor, formato básico, menciones y enlaces internos convertidos a Nexo, hilos, reacciones, bots como miembros sin acceso y adjuntos si los binarios están en `files/`.
+- [x] Importación de Discord desde JSON o ZIP de DiscordChatExporter: canales de texto, autores, fechas, adjuntos relativos en `_Files`, respuestas citadas en el texto, reacciones, emojis personalizados, menciones, bots y canales de foro o hilos tratados como canales de texto normales con aviso.
+- [x] Pantalla de importación reutilizable en **Administrar espacio → Importar** y en la pantalla de acceso de una instalación vacía junto al ZIP propio: subir, analizar, resumen previo de canales/mensajes/usuarios/archivos y avisos, progreso con cancelación sin dejar el espacio a medias y resumen final de lo omitido y por qué.
+- [x] Usuarios importados como miembros con autoría conservada y sin inicio de sesión hasta recibir una invitación que reclama el perfil; límites de subida, ZIP y adjuntos; protección contra ZIP corruptos, rutas maliciosas, bombas y JSON inválidos; sin importar tokens, contraseñas ni integraciones.
+- [x] Guía `docs/IMPORT.md` con exportación paso a paso de Slack y Discord, qué se importa y qué no, foros de Discord como canales normales, límites y seguridad; enlazada desde README; `PARITY.md`, `ROADMAP.md`, `CHANGELOG.md` y `docs/PLAN.md` actualizados.
+- [x] Fixtures reales de ambos formatos, 6 pruebas de integración, `SourceImportPanel` en trozo perezoso y presupuesto del bundle revisado a 213/44/255 KB gzip con justificación.
+- [ ] Integraciones activas, llamadas, Huddles, Clips, Canvas y listas de Slack, hilos nativos de foros de Discord y adjuntos enlazados a la CDN de Discord (no se descargan).
+
 ## Fase 3 — Búsqueda, archivos y retención
 
 **Estado: parcial, con búsqueda de texto completo local funcionando.**
@@ -241,7 +253,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [ ] SSO SAML/OIDC y SCIM.
 - [ ] Auditoría general, retención y políticas por espacio (foros y agentes ya tienen auditoría propia).
 - [ ] Slack Connect propio: federación entre instalaciones de Nexo.
-- [ ] Importador de exportaciones oficiales de Slack.
+- [x] Importador de exportaciones de Slack (ZIP estándar) y de Discord (DiscordChatExporter), con análisis previo, avisos y cancelación; guía en `docs/IMPORT.md`.
 - [ ] Roles granulares y grupos de usuarios.
 
 ## Fase 9 — Aplicaciones y escala

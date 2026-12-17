@@ -1,0 +1,22 @@
+[
+  {
+    "type": "message",
+    "user": "U03",
+    "text": "*Sprint 4*: <@U02> y <@U04> revisan el *tablero*.\n> Nota: sin bloqueos.",
+    "ts": "1714636800.000100",
+    "reactions": [{ "name": "heart", "count": 1, "users": ["U01"] }]
+  },
+  {
+    "type": "message",
+    "user": "U01",
+    "text": "Respuesta huérfana sin mensaje original.",
+    "ts": "1714636860.000200",
+    "thread_ts": "1714630000.000000"
+  },
+  {
+    "type": "message",
+    "user": "U02",
+    "text": "Mensaje de archivo de 2017 con *formato antiguo*.",
+    "ts": "1493640000.000100"
+  }
+]

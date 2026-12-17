@@ -1,0 +1,9 @@
+[
+  {
+    "type": "message",
+    "user": "U03",
+    "text": "¿Comemos juntos?",
+    "ts": "1714726800.000100",
+    "reactions": [{ "name": "joy", "count": 1, "users": ["U01"] }]
+  }
+]

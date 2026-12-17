@@ -282,7 +282,7 @@ export async function openZipFile(filePath: string, limits: ZipLimits = {}): Pro
       throw new ZipFormatError('El ZIP usa varias partes o discos, lo que no está permitido.')
     }
     if (entriesTotal === 0xffff || centralSize === 0xffffffff || centralOffset === 0xffffffff) {
-      throw new ZipFormatError('El ZIP usa ZIP64, que no está permitido en las copias de Nexo.')
+      throw new ZipFormatError('El ZIP usa ZIP64, que no está permitido.')
     }
     if (entriesTotal === 0) throw new ZipFormatError('El ZIP está vacío.')
     if (entriesTotal > maxEntries) {

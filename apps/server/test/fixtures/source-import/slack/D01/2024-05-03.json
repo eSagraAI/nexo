@@ -1,0 +1,14 @@
+[
+  {
+    "type": "message",
+    "user": "U01",
+    "text": "Hola <@U02>, ¿viste el canal <#G01>?",
+    "ts": "1714723200.000100"
+  },
+  {
+    "type": "message",
+    "user": "U02",
+    "text": "Sí, lo reviso hoy.",
+    "ts": "1714723260.000200"
+  }
+]

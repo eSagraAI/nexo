@@ -6,12 +6,12 @@ import zlib from 'node:zlib'
 
 const assetsDir = path.resolve(process.cwd(), 'apps', 'web', 'dist', 'assets')
 
-// Presupuesto revisado en el hito de copias de seguridad, exportación e importación.
+// Presupuesto revisado en el hito de importación desde Slack y Discord.
 // La justificación y las cifras medidas están en docs/PLAN.md y README.md.
 const BUDGETS = {
-  js: 207 * 1024,
-  css: 42 * 1024,
-  total: 249 * 1024,
+  js: 213 * 1024,
+  css: 44 * 1024,
+  total: 255 * 1024,
 }
 
 function formatSize(bytes) {

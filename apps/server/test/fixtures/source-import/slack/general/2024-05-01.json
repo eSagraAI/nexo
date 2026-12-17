@@ -1,0 +1,75 @@
+[
+  {
+    "type": "message",
+    "user": "U01",
+    "text": "Hola equipo :wave: *Bienvenidos* a _Nexo_. Revisad <#C02|producto> y <https://docs.nexo.example/guia|la guía>.\nCódigo: `npm test` &amp; <@U02>.\nMensaje relacionado: <https://estudionube.slack.com/archives/C01/p1714550400000100|el mensaje inicial>.",
+    "ts": "1714550400.000100",
+    "reactions": [
+      { "name": "thumbsup", "count": 2, "users": ["U02", "U03"] },
+      { "name": "tada", "count": 1, "users": ["U01"] }
+    ],
+    "files": [
+      {
+        "id": "F01",
+        "name": "bienvenida.png",
+        "mimetype": "image/png",
+        "size": 68,
+        "url_private": "https://files.slack.com/files-pri/T01-F01/bienvenida.png"
+      }
+    ]
+  },
+  {
+    "type": "message",
+    "user": "U02",
+    "text": "¡Gracias <@U01>! <https://ejemplo.org|Enlace externo>",
+    "ts": "1714550460.000200",
+    "thread_ts": "1714550400.000100",
+    "edited": { "user": "U02", "ts": "1714550500.000000" },
+    "reactions": [{ "name": "eyes", "count": 1, "users": ["U01"] }]
+  },
+  {
+    "type": "message",
+    "subtype": "bot_message",
+    "bot_id": "B01",
+    "username": "Avisos",
+    "text": "Despliegue completado :rocket: en <#C01>",
+    "ts": "1714550520.000300"
+  },
+  {
+    "type": "message",
+    "subtype": "channel_join",
+    "user": "U03",
+    "text": "<@U03> se unió al canal.",
+    "ts": "1714550580.000400"
+  },
+  {
+    "type": "message",
+    "user": "U03",
+    "text": "Adjunto el acta de la reunión.",
+    "ts": "1714550640.000500",
+    "files": [
+      {
+        "id": "F03",
+        "name": "notas.txt",
+        "mimetype": "text/plain",
+        "size": 31,
+        "url_private": "https://files.slack.com/files-pri/T01-F03/notas.txt"
+      }
+    ]
+  },
+  {
+    "type": "message",
+    "user": "U01",
+    "text": "Este mensaje referencia un archivo que no viene en el ZIP.",
+    "ts": "1714550700.000600",
+    "files": [
+      {
+        "id": "F02",
+        "name": "presupuesto.pdf",
+        "mimetype": "application/pdf",
+        "size": 12345,
+        "url_private": "https://files.slack.com/files-pri/T01-F02/presupuesto.pdf"
+      }
+    ]
+  }
+]

@@ -21,6 +21,7 @@ import {
   sessionCookieOptions,
   verifyPassword,
 } from '../security.js'
+import { IMPORTED_PASSWORD_HASH } from '../source-import-format.js'
 import {
   getUserById,
   listWorkspaceSummaries,
@@ -150,8 +151,11 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): void {
     const input = parseBody(credentialsSchema, request.body)
     const email = input.email.toLowerCase()
     if (!EMAIL_PATTERN.test(email)) throw new HttpError(400, 'Escribe un correo válido.')
-    const existing = get<{ id: string }>(db, 'SELECT id FROM users WHERE email = ?', email)
-    if (existing) throw new HttpError(409, 'Ya existe una cuenta con ese correo.')
+    const existing = get<UserRow>(db, 'SELECT * FROM users WHERE email = ?', email)
+    const claimableImported = existing?.password_hash === IMPORTED_PASSWORD_HASH
+    if (existing && !claimableImported) {
+      throw new HttpError(409, 'Ya existe una cuenta con ese correo.')
+    }
 
     const inviteCode = input.inviteCode?.trim().toUpperCase() ?? ''
     let resolvedInvite: ReturnType<typeof resolveInvite>
@@ -159,25 +163,44 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): void {
       resolvedInvite = resolveInvite(db, inviteCode, now())
       if (!resolvedInvite) throw new HttpError(400, 'La invitación no es válida o ha caducado.')
     }
+    const claimingImported = Boolean(existing && claimableImported && resolvedInvite)
+    if (existing && !claimingImported) {
+      throw new HttpError(
+        409,
+        'Esta cuenta pertenece a un perfil importado. Usa una invitación del espacio para activarla.',
+        'IMPORTED_ACCOUNT',
+      )
+    }
 
     const nowIso = now().toISOString()
-    const userId = randomUUID()
+    const userId = existing && claimingImported ? existing.id : randomUUID()
     const firstName = (input.name.split(/\s+/)[0] ?? input.name).slice(0, 40)
     const passwordHash = hashPassword(input.password)
 
     tx(db, () => {
-      run(
-        db,
-        `INSERT INTO users (id, email, name, title, status_emoji, status_text, avatar_color, password_hash, created_at)
-         VALUES (?, ?, ?, '', '', '', ?, ?, ?)`,
-        userId,
-        email,
-        input.name,
-        pickAvatarColor(email),
-        passwordHash,
-        nowIso,
-      )
+      if (claimingImported) {
+        run(
+          db,
+          'UPDATE users SET name = ?, password_hash = ? WHERE id = ?',
+          input.name,
+          passwordHash,
+          userId,
+        )
+      } else {
+        run(
+          db,
+          `INSERT INTO users (id, email, name, title, status_emoji, status_text, avatar_color, password_hash, created_at)
+           VALUES (?, ?, ?, '', '', '', ?, ?, ?)`,
+          userId,
+          email,
+          input.name,
+          pickAvatarColor(email),
+          passwordHash,
+          nowIso,
+        )
+      }
       if (resolvedInvite) {
+        if (!resolvedInvite) throw new HttpError(400, 'La invitación no es válida o ha caducado.')
         if (!consumeInvite(db, resolvedInvite.invite.id, now())) {
           throw new HttpError(400, 'La invitación no es válida o ha caducado.')
         }
@@ -189,8 +212,10 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): void {
             actorId: userId,
             actorName: input.name,
             type: 'invite.accepted',
-            summary: `${input.name} se unió al espacio con una invitación.`,
-            data: { inviteId: resolvedInvite.invite.id },
+            summary: claimingImported
+              ? `${input.name} activó su perfil importado y se unió al espacio con una invitación.`
+              : `${input.name} se unió al espacio con una invitación.`,
+            data: { inviteId: resolvedInvite.invite.id, claimedImported: claimingImported },
           },
           nowIso,
         )
@@ -216,6 +241,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): void {
     if (resolvedInvite) {
       hub.emitToWorkspace(resolvedInvite.workspace.id, { type: 'workspace.refresh' })
     }
+    if (claimingImported) announceProfile(userRow)
     reply.code(201)
     return {
       me: {

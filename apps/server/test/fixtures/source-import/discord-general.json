@@ -1,0 +1,194 @@
+{
+  "guild": { "id": "700", "name": "Comunidad Nexo" },
+  "channel": {
+    "id": "1001",
+    "type": "GuildTextChat",
+    "categoryId": "900",
+    "category": "Información",
+    "name": "general",
+    "topic": "Canal general del servidor"
+  },
+  "dateRange": {
+    "after": "2017-05-01T12:00:00.000+00:00",
+    "before": "2024-06-10T09:20:00.000+00:00"
+  },
+  "exportedAt": "2024-06-13T10:00:00.000+00:00",
+  "messageCount": 6,
+  "messages": [
+    {
+      "id": "2001",
+      "type": "Default",
+      "timestamp": "2024-06-10T09:00:00.000+00:00",
+      "content": "Hola **equipo**, mirad <#1002> y <@302>.\n```js\nconsole.log('hola')\n```",
+      "author": {
+        "id": "301",
+        "name": "lucia",
+        "discriminator": "0",
+        "nickname": "Lucía",
+        "isBot": false,
+        "avatarUrl": ""
+      },
+      "attachments": [
+        {
+          "id": "att1",
+          "url": "General [1001]_Files/captura.png",
+          "fileName": "captura.png",
+          "fileSizeBytes": 68
+        }
+      ],
+      "reactions": [
+        {
+          "emoji": {
+            "id": null,
+            "name": "🎉",
+            "code": "🎉",
+            "imageUrl": "",
+            "isAnimated": false
+          },
+          "count": 2,
+          "users": [
+            {
+              "id": "302",
+              "name": "diego",
+              "discriminator": "0",
+              "nickname": "Diego",
+              "isBot": false,
+              "avatarUrl": ""
+            },
+            {
+              "id": "301",
+              "name": "lucia",
+              "discriminator": "0",
+              "nickname": "Lucía",
+              "isBot": false,
+              "avatarUrl": ""
+            }
+          ]
+        }
+      ],
+      "mentions": [
+        {
+          "id": "302",
+          "name": "diego",
+          "discriminator": "0",
+          "nickname": "Diego",
+          "isBot": false
+        }
+      ]
+    },
+    {
+      "id": "2002",
+      "type": "Reply",
+      "timestamp": "2024-06-10T09:05:00.000+00:00",
+      "content": "Totalmente de acuerdo, <https://nexo.example> es rápido.",
+      "author": {
+        "id": "302",
+        "name": "diego",
+        "discriminator": "0",
+        "nickname": "Diego",
+        "isBot": false,
+        "avatarUrl": ""
+      },
+      "attachments": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": null,
+            "name": "👍",
+            "code": "👍",
+            "imageUrl": "",
+            "isAnimated": false
+          },
+          "count": 1,
+          "users": [
+            {
+              "id": "301",
+              "name": "lucia",
+              "discriminator": "0",
+              "nickname": "Lucía",
+              "isBot": false,
+              "avatarUrl": ""
+            }
+          ]
+        }
+      ],
+      "mentions": [],
+      "reference": {
+        "type": "Reply",
+        "messageId": "2001",
+        "channelId": "1001",
+        "guildId": "700"
+      }
+    },
+    {
+      "id": "2003",
+      "type": "Default",
+      "timestamp": "2024-06-10T09:10:00.000+00:00",
+      "content": "**Recordatorio:** revisad el calendario <:nexo:999>.",
+      "author": {
+        "id": "303",
+        "name": "Recordatorios",
+        "discriminator": "0000",
+        "nickname": null,
+        "isBot": true,
+        "avatarUrl": ""
+      },
+      "attachments": [],
+      "reactions": []
+    },
+    {
+      "id": "2004",
+      "type": "GuildMemberJoin",
+      "timestamp": "2024-06-10T09:15:00.000+00:00",
+      "content": "",
+      "author": {
+        "id": "301",
+        "name": "lucia",
+        "discriminator": "0",
+        "nickname": "Lucía",
+        "isBot": false,
+        "avatarUrl": ""
+      },
+      "attachments": [],
+      "reactions": []
+    },
+    {
+      "id": "2005",
+      "type": "Default",
+      "timestamp": "2017-05-01T12:00:00.000+00:00",
+      "content": "Mensaje antiguo con [documentación](https://docs.nexo.example) y *énfasis*.",
+      "author": {
+        "id": "301",
+        "name": "lucia",
+        "discriminator": "0",
+        "nickname": "Lucía",
+        "isBot": false,
+        "avatarUrl": ""
+      },
+      "attachments": [],
+      "reactions": []
+    },
+    {
+      "id": "2006",
+      "type": "Reply",
+      "timestamp": "2024-06-10T09:20:00.000+00:00",
+      "content": "Respondo a un mensaje que no está exportado.",
+      "author": {
+        "id": "301",
+        "name": "lucia",
+        "discriminator": "0",
+        "nickname": "Lucía",
+        "isBot": false,
+        "avatarUrl": ""
+      },
+      "attachments": [],
+      "reactions": [],
+      "reference": {
+        "type": "Reply",
+        "messageId": "1999",
+        "channelId": "1001",
+        "guildId": "700"
+      }
+    }
+  ]
+}

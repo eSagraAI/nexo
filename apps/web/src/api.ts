@@ -60,6 +60,9 @@ import type {
   ScheduledMessage,
   SearchContentType,
   SearchResponse,
+  SourceImportJobStatus,
+  SourceImportProvider,
+  StartSourceImportResponse,
   ThreadResponse,
   User,
   WorkspaceInfo,
@@ -200,6 +203,30 @@ export const api = {
     form.append('file', input.file, input.file.name)
     return uploadForm<AuthResponse>('/import', form)
   },
+  analyzeSourceImport: (input: {
+    provider: SourceImportProvider
+    files: File[]
+    workspaceId?: string
+  }) => {
+    const form = new FormData()
+    form.append('provider', input.provider)
+    for (const file of input.files) form.append('files', file, file.name)
+    const path = input.workspaceId
+      ? `/workspaces/${encodeURIComponent(input.workspaceId)}/imports/analyze`
+      : '/imports/analyze'
+    return uploadForm<SourceImportJobStatus>(path, form)
+  },
+  sourceImportJob: (jobId: string) =>
+    request<SourceImportJobStatus>(`/imports/${encodeURIComponent(jobId)}`),
+  startSourceImport: (jobId: string, owner?: { name: string; email: string; password: string }) =>
+    request<StartSourceImportResponse>(`/imports/${encodeURIComponent(jobId)}/start`, {
+      method: 'POST',
+      body: owner ?? {},
+    }),
+  cancelSourceImport: (jobId: string) =>
+    request<{ cancelled: boolean }>(`/imports/${encodeURIComponent(jobId)}/cancel`, {
+      method: 'POST',
+    }),
   updateWorkspace: (
     workspaceId: string,
     input: {

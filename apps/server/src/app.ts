@@ -39,6 +39,7 @@ import { registerNoteRoutes } from './routes/notes.js'
 import { registerNotificationRoutes } from './routes/notifications.js'
 import { registerScheduledRoutes } from './routes/scheduled.js'
 import { registerSearchRoutes } from './routes/search.js'
+import { registerSourceImportRoutes } from './routes/source-import.js'
 import { registerWorkspaceRoutes } from './routes/workspaces.js'
 import { startScheduler } from './scheduled.js'
 
@@ -201,6 +202,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerWorkspaceRoutes(app, deps)
   registerAdminRoutes(app, deps)
   registerBackupRoutes(app, deps)
+  registerSourceImportRoutes(app, deps)
   registerChannelRoutes(app, deps)
   registerMessageRoutes(app, deps)
   registerForumRoutes(app, deps)

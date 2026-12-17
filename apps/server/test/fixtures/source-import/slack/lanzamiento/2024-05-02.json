@@ -1,0 +1,9 @@
+[
+  {
+    "type": "message",
+    "user": "U02",
+    "text": "Canal privado listo para el *lanzamiento*.",
+    "ts": "1714640400.000100",
+    "reactions": [{ "name": "rocket", "count": 2, "users": ["U01", "U02"] }]
+  }
+]

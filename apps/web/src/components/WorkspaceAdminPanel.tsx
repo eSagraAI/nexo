@@ -20,6 +20,7 @@ import {
   Copy,
   DatabaseBackup,
   Download,
+  FileUp,
   Hash,
   History,
   Link2,
@@ -40,7 +41,9 @@ import {
 import {
   type ChangeEvent,
   type FormEvent,
+  lazy,
   type KeyboardEvent as ReactKeyboardEvent,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -57,8 +60,10 @@ import { StatusChip } from './StatusChip'
 import { WorkspaceMark } from './WorkspaceMark'
 import '../styles/admin.css'
 
+const SourceImportPanel = lazy(() => import('./SourceImportPanel'))
+
 export type AdminTab =
-  'general' | 'members' | 'invites' | 'channels' | 'emojis' | 'backups' | 'audit'
+  'general' | 'members' | 'invites' | 'channels' | 'emojis' | 'backups' | 'import' | 'audit'
 
 const TABS: Array<{ id: AdminTab; label: string; icon: typeof Settings }> = [
   { id: 'general', label: 'Ajustes', icon: Settings },
@@ -67,6 +72,7 @@ const TABS: Array<{ id: AdminTab; label: string; icon: typeof Settings }> = [
   { id: 'channels', label: 'Canales', icon: Hash },
   { id: 'emojis', label: 'Emojis', icon: Smile },
   { id: 'backups', label: 'Copias', icon: DatabaseBackup },
+  { id: 'import', label: 'Importar', icon: FileUp },
   { id: 'audit', label: 'Auditoría', icon: History },
 ]
 
@@ -1550,7 +1556,7 @@ export default function WorkspaceAdminPanel({
       title="Administrar espacio"
       subtitle={
         overview
-          ? `${overview.workspace.name} · ajustes, personas, invitaciones, canales, emojis, copias y auditoría`
+          ? `${overview.workspace.name} · ajustes, personas, invitaciones, canales, emojis, copias, importación y auditoría`
           : 'Cargando la administración del espacio…'
       }
       size="xl"
@@ -1626,6 +1632,25 @@ export default function WorkspaceAdminPanel({
             {activeTab === 'channels' && <ChannelsTab {...tabProps} />}
             {activeTab === 'emojis' && <EmojisTab {...tabProps} />}
             {activeTab === 'backups' && <BackupsTab {...tabProps} />}
+            {activeTab === 'import' && (
+              <Suspense
+                fallback={
+                  <div className="admin-loading" role="status">
+                    <LoaderCircle size={20} className="spin" aria-hidden="true" />
+                    Cargando importador…
+                  </div>
+                }
+              >
+                <SourceImportPanel
+                  scope="workspace"
+                  workspaceId={workspaceId}
+                  onCompleted={async () => {
+                    await tabProps.onDataChanged()
+                    tabProps.onToast('Importación completada.', 'success')
+                  }}
+                />
+              </Suspense>
+            )}
             {activeTab === 'audit' && <AuditTab {...tabProps} />}
           </div>
         ) : null}

@@ -11,9 +11,11 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, lazy, Suspense, useEffect, useState } from 'react'
 import { ApiError, api } from '../api'
 import { Brand } from './Logo'
+
+const SourceImportPanel = lazy(() => import('./SourceImportPanel'))
 
 interface AuthScreenProps {
   inviteCode: string | null
@@ -24,6 +26,7 @@ interface AuthScreenProps {
 
 export function AuthScreen({ inviteCode, inviteInfo, inviteError, onAuthed }: AuthScreenProps) {
   const [mode, setMode] = useState<'login' | 'register' | 'import'>('register')
+  const [importSource, setImportSource] = useState<'nexo' | 'slack' | 'discord'>('nexo')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -51,8 +54,11 @@ export function AuthScreen({ inviteCode, inviteInfo, inviteError, onAuthed }: Au
 
   const switchMode = (next: 'login' | 'register' | 'import') => {
     setMode(next)
+    if (next === 'import') setImportSource('nexo')
     setError(null)
   }
+
+  const isSourceImport = mode === 'import' && importSource !== 'nexo'
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -178,7 +184,9 @@ export function AuthScreen({ inviteCode, inviteInfo, inviteError, onAuthed }: Au
             </h2>
             <p className="auth-card-sub">
               {mode === 'import'
-                ? 'Sube un ZIP exportado por Nexo en una instalación vacía. Recuperarás canales, mensajes, foros, notas, listas, archivos y miembros.'
+                ? importSource === 'nexo'
+                  ? 'Sube un ZIP exportado por Nexo en una instalación vacía. Recuperarás canales, mensajes, foros, notas, listas, archivos y miembros.'
+                  : 'Sube una exportación de Slack o Discord en una instalación vacía. Verás un resumen antes de importar y podrás cancelar sin dejar el espacio a medias.'
                 : mode === 'register'
                   ? 'Tu cuenta y tu primer canal se crean al momento. Todo se queda en este equipo.'
                   : 'Usa tu correo y contraseña. Tu sesión se guarda solo en este navegador.'}
@@ -216,11 +224,46 @@ export function AuthScreen({ inviteCode, inviteInfo, inviteError, onAuthed }: Au
           )}
 
           {mode === 'import' ? (
-            <div className="auth-import-back">
-              <button type="button" className="link-btn" onClick={() => switchMode('register')}>
-                ← Volver a crear una cuenta
-              </button>
-            </div>
+            <>
+              <div className="auth-import-back">
+                <button type="button" className="link-btn" onClick={() => switchMode('register')}>
+                  ← Volver a crear una cuenta
+                </button>
+              </div>
+              <div
+                className="auth-tabs auth-source-tabs"
+                role="tablist"
+                aria-label="Origen de la importación"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={importSource === 'nexo'}
+                  className={importSource === 'nexo' ? 'is-active' : ''}
+                  onClick={() => setImportSource('nexo')}
+                >
+                  Nexo (.zip)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={importSource === 'slack'}
+                  className={importSource === 'slack' ? 'is-active' : ''}
+                  onClick={() => setImportSource('slack')}
+                >
+                  Slack
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={importSource === 'discord'}
+                  className={importSource === 'discord' ? 'is-active' : ''}
+                  onClick={() => setImportSource('discord')}
+                >
+                  Discord
+                </button>
+              </div>
+            </>
           ) : (
             <div className="auth-tabs" role="tablist" aria-label="Acceso">
               <button
@@ -244,136 +287,154 @@ export function AuthScreen({ inviteCode, inviteInfo, inviteError, onAuthed }: Au
             </div>
           )}
 
-          <form className="auth-form" onSubmit={handleSubmit}>
-            {isNewAccount && (
-              <label className="field">
-                <span>Tu nombre</span>
-                <input
-                  type="text"
-                  name="name"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="Ada Lovelace"
-                  autoComplete="name"
-                  required
-                  maxLength={60}
-                />
-              </label>
-            )}
-            <label className="field">
-              <span>Correo</span>
-              <input
-                type="email"
-                name="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="hola@tucasa.local"
-                autoComplete="email"
-                required
-                maxLength={254}
+          {isSourceImport ? (
+            <Suspense
+              fallback={
+                <div className="auth-import-note auth-import-loader" role="status">
+                  <LoaderCircle size={16} className="spin" aria-hidden="true" />
+                  Cargando importador…
+                </div>
+              }
+            >
+              <SourceImportPanel
+                key={importSource}
+                scope="empty"
+                fixedProvider={importSource}
+                onEmptyAuthed={onAuthed}
               />
-            </label>
-            <label className="field">
-              <span>Contraseña</span>
-              <div className="password-wrap">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  name="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder={isNewAccount ? 'Mínimo 8 caracteres' : 'Tu contraseña'}
-                  autoComplete={isNewAccount ? 'new-password' : 'current-password'}
-                  required
-                  minLength={isNewAccount ? 8 : 1}
-                  maxLength={200}
-                />
-                <button
-                  type="button"
-                  className="password-toggle"
-                  onClick={() => setShowPassword((current) => !current)}
-                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                >
-                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-                </button>
-              </div>
-            </label>
-
-            {mode === 'import' && (
-              <>
+            </Suspense>
+          ) : (
+            <form className="auth-form" onSubmit={handleSubmit}>
+              {isNewAccount && (
                 <label className="field">
-                  <span>Archivo de copia (.zip)</span>
+                  <span>Tu nombre</span>
                   <input
-                    type="file"
-                    accept=".zip,application/zip"
-                    onChange={(event) => setImportFile(event.target.files?.[0] ?? null)}
+                    type="text"
+                    name="name"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="Ada Lovelace"
+                    autoComplete="name"
                     required
+                    maxLength={60}
                   />
                 </label>
-                <p className="auth-import-note">
-                  Si usas el mismo correo que el propietario original, recuperarás su perfil con la
-                  contraseña que escribas. El resto de miembros conserva su perfil, pero no sus
-                  contraseñas ni tokens.
-                </p>
-              </>
-            )}
-
-            {mode === 'register' && !inviteCode && (
-              <div className="invite-field">
-                {showInviteField ? (
-                  <label className="field">
-                    <span>Código de invitación (opcional)</span>
-                    <input
-                      type="text"
-                      name="inviteCode"
-                      value={inviteInput}
-                      onChange={(event) => setInviteInput(event.target.value.toUpperCase())}
-                      placeholder="EJEMPLO: 8F3A9C2B1D"
-                      autoComplete="off"
-                      maxLength={32}
-                    />
-                  </label>
-                ) : (
+              )}
+              <label className="field">
+                <span>Correo</span>
+                <input
+                  type="email"
+                  name="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="hola@tucasa.local"
+                  autoComplete="email"
+                  required
+                  maxLength={254}
+                />
+              </label>
+              <label className="field">
+                <span>Contraseña</span>
+                <div className="password-wrap">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    name="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder={isNewAccount ? 'Mínimo 8 caracteres' : 'Tu contraseña'}
+                    autoComplete={isNewAccount ? 'new-password' : 'current-password'}
+                    required
+                    minLength={isNewAccount ? 8 : 1}
+                    maxLength={200}
+                  />
                   <button
                     type="button"
-                    className="link-btn"
-                    onClick={() => setShowInviteField(true)}
+                    className="password-toggle"
+                    onClick={() => setShowPassword((current) => !current)}
+                    aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                   >
-                    Tengo un código de invitación
+                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                   </button>
-                )}
-              </div>
-            )}
+                </div>
+              </label>
 
-            {error && (
-              <div className="form-error" role="alert">
-                <AlertCircle size={16} aria-hidden="true" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <button type="submit" className="btn-primary auth-submit" disabled={submitting}>
-              {submitting ? (
+              {mode === 'import' && (
                 <>
-                  <LoaderCircle size={18} className="spin" aria-hidden="true" />
-                  {mode === 'import' ? 'Importando…' : 'Un momento…'}
-                </>
-              ) : (
-                <>
-                  {mode === 'import'
-                    ? 'Importar espacio'
-                    : mode === 'register'
-                      ? 'Crear mi espacio'
-                      : 'Entrar'}
-                  <ArrowRight size={18} aria-hidden="true" />
+                  <label className="field">
+                    <span>Archivo de copia (.zip)</span>
+                    <input
+                      type="file"
+                      accept=".zip,application/zip"
+                      onChange={(event) => setImportFile(event.target.files?.[0] ?? null)}
+                      required
+                    />
+                  </label>
+                  <p className="auth-import-note">
+                    Si usas el mismo correo que el propietario original, recuperarás su perfil con
+                    la contraseña que escribas. El resto de miembros conserva su perfil, pero no sus
+                    contraseñas ni tokens.
+                  </p>
                 </>
               )}
-            </button>
-          </form>
+
+              {mode === 'register' && !inviteCode && (
+                <div className="invite-field">
+                  {showInviteField ? (
+                    <label className="field">
+                      <span>Código de invitación (opcional)</span>
+                      <input
+                        type="text"
+                        name="inviteCode"
+                        value={inviteInput}
+                        onChange={(event) => setInviteInput(event.target.value.toUpperCase())}
+                        placeholder="EJEMPLO: 8F3A9C2B1D"
+                        autoComplete="off"
+                        maxLength={32}
+                      />
+                    </label>
+                  ) : (
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() => setShowInviteField(true)}
+                    >
+                      Tengo un código de invitación
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {error && (
+                <div className="form-error" role="alert">
+                  <AlertCircle size={16} aria-hidden="true" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <button type="submit" className="btn-primary auth-submit" disabled={submitting}>
+                {submitting ? (
+                  <>
+                    <LoaderCircle size={18} className="spin" aria-hidden="true" />
+                    {mode === 'import' ? 'Importando…' : 'Un momento…'}
+                  </>
+                ) : (
+                  <>
+                    {mode === 'import'
+                      ? 'Importar espacio'
+                      : mode === 'register'
+                        ? 'Crear mi espacio'
+                        : 'Entrar'}
+                    <ArrowRight size={18} aria-hidden="true" />
+                  </>
+                )}
+              </button>
+            </form>
+          )}
 
           {importAvailable && mode !== 'import' && !inviteCode && (
             <div className="auth-import-link">
               <button type="button" className="link-btn" onClick={() => switchMode('import')}>
-                ¿Tienes una copia? Importa un espacio desde un ZIP
+                ¿Tienes una copia? Importa un espacio desde Nexo, Slack o Discord
               </button>
             </div>
           )}

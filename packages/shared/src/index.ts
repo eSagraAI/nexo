@@ -578,6 +578,81 @@ export interface ImportAvailabilityResponse {
   available: boolean
 }
 
+export type SourceImportProvider = 'slack' | 'discord'
+
+export interface SourceImportWarning {
+  code: string
+  message: string
+  count: number
+}
+
+export interface SourceImportFileSample {
+  name: string
+  size: number | null
+  included: boolean
+  reason: string | null
+}
+
+export interface SourceImportAnalysis {
+  provider: SourceImportProvider
+  sourceName: string
+  workspaceName: string
+  users: number
+  channels: number
+  messages: number
+  threads: number
+  reactions: number
+  files: number
+  filesReferenced: number
+  filesSkipped: number
+  skippedMessages: number
+  fileSamples: SourceImportFileSample[]
+  warnings: SourceImportWarning[]
+}
+
+export type SourceImportPhase =
+  'queued' | 'reading' | 'converting' | 'files' | 'saving' | 'done' | 'cancelled'
+
+export interface SourceImportProgress {
+  phase: SourceImportPhase
+  label: string
+  processed: number
+  total: number
+  percent: number
+}
+
+export interface SourceImportResult {
+  provider: SourceImportProvider
+  workspaceId: string
+  workspaceName: string
+  users: number
+  usersCreated: number
+  channels: number
+  messages: number
+  threads: number
+  reactions: number
+  files: number
+  filesSkipped: number
+  skippedMessages: number
+  warnings: SourceImportWarning[]
+}
+
+export interface SourceImportJobStatus {
+  jobId: string
+  provider: SourceImportProvider
+  scope: 'empty' | 'workspace'
+  status: 'ready' | 'running' | 'completed' | 'failed' | 'cancelled'
+  analysis: SourceImportAnalysis
+  progress: SourceImportProgress
+  result?: SourceImportResult
+  error?: string
+}
+
+export interface StartSourceImportResponse {
+  result: SourceImportResult
+  auth?: AuthResponse
+}
+
 export type InviteStatus = 'active' | 'expired' | 'used_up' | 'revoked'
 
 export interface WorkspaceInvite {

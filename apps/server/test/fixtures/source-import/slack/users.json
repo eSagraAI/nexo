@@ -1,0 +1,57 @@
+[
+  {
+    "id": "U01",
+    "team_id": "T01",
+    "name": "ana.torres",
+    "deleted": false,
+    "real_name": "Ana Torres",
+    "is_bot": false,
+    "profile": {
+      "display_name": "Ana",
+      "real_name": "Ana Torres",
+      "email": "ana@estudionube.example",
+      "title": "Diseñadora"
+    }
+  },
+  {
+    "id": "U02",
+    "team_id": "T01",
+    "name": "luis.gomez",
+    "deleted": false,
+    "real_name": "Luis Gómez",
+    "is_bot": false,
+    "profile": {
+      "display_name": "Luis",
+      "real_name": "Luis Gómez",
+      "email": "luis@estudionube.example",
+      "title": "Desarrollador"
+    }
+  },
+  {
+    "id": "U03",
+    "team_id": "T01",
+    "name": "marta.ruiz",
+    "deleted": false,
+    "real_name": "Marta Ruiz",
+    "is_bot": false,
+    "profile": {
+      "display_name": "",
+      "real_name": "Marta Ruiz",
+      "email": "marta@estudionube.example",
+      "title": "Producto"
+    }
+  },
+  {
+    "id": "U04",
+    "team_id": "T01",
+    "name": "carla",
+    "deleted": false,
+    "real_name": "Carla Sin Correo",
+    "is_bot": false,
+    "profile": {
+      "display_name": "Carla",
+      "real_name": "Carla Sin Correo",
+      "title": "Soporte"
+    }
+  }
+]

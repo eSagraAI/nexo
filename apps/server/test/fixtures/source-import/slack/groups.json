@@ -1,0 +1,10 @@
+[
+  {
+    "id": "G01",
+    "name": "lanzamiento",
+    "created": 1714521600,
+    "creator": "U02",
+    "is_archived": false,
+    "purpose": { "value": "Preparación del lanzamiento" }
+  }
+]

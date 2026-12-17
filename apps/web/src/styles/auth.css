@@ -616,3 +616,16 @@
     grid-template-columns: 1fr;
   }
 }
+
+.auth-source-tabs {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 12px 0 16px;
+}
+
+.auth-import-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 0;
+}

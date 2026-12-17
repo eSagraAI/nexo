@@ -1,0 +1,502 @@
+.source-import {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-width: 0;
+  color: var(--ink);
+  container-type: inline-size;
+}
+
+.source-import :where(button, input):where(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.source-import-intro h3 {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.source-import-intro p {
+  margin-top: 4px;
+  max-width: 620px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.source-import-note {
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.source-import-providers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.source-import-providers :where(button) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface);
+  color: var(--ink-2);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.16s var(--ease),
+    background 0.16s var(--ease),
+    color 0.16s var(--ease);
+}
+
+.source-import-providers :where(button:hover) {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.source-import-providers :where(button.is-active) {
+  border-color: color-mix(in srgb, var(--brand) 55%, var(--line));
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  box-shadow: var(--shadow-xs);
+}
+
+.source-import-providers :where(strong) {
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.source-import-providers :where(span) {
+  color: var(--ink-2);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.source-import-providers :where(button.is-active span) {
+  color: color-mix(in srgb, var(--brand-ink) 78%, var(--ink-2));
+}
+
+.source-import-file-field input[type="file"] {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 11px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.source-import-file-field input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.source-import-selected {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source-import-selected li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 9px 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+  color: var(--ink-2);
+}
+
+.source-import-selected :where(li > svg) {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.source-import-file-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-import-file-meta {
+  flex: none;
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.source-import-remove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.source-import-remove:where(:hover:not(:disabled)) {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.source-import-remove:where(:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.source-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.source-import-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.source-import-info > :where(svg) {
+  flex: none;
+  margin-top: 1px;
+  color: var(--brand-ink);
+}
+
+.source-import-info p {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.source-import-subhead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.source-import-subhead :where(svg) {
+  color: var(--ink-3);
+}
+
+.source-import-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.source-import-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface);
+}
+
+.source-import-stats strong {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 550;
+  line-height: 1.1;
+}
+
+.source-import-stats :where(span) {
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.source-import-stats :where(small) {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+}
+
+.source-import-meta {
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.source-import-files-preview,
+.source-import-warnings {
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface);
+}
+
+.source-import-files-preview ul,
+.source-import-warnings ul {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source-import-files-preview li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.source-import-files-preview :where(li.is-skipped .source-import-file-name) {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.source-import-files-preview .source-import-file-meta {
+  margin-left: 0;
+  font-size: 11px;
+}
+
+.source-import-warnings {
+  border-color: color-mix(in srgb, var(--brand) 22%, var(--line));
+  background: color-mix(in srgb, var(--brand-soft) 55%, var(--surface));
+}
+
+.source-import-warnings li {
+  position: relative;
+  padding-left: 11px;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.source-import-warnings li::before {
+  content: "";
+  position: absolute;
+  top: 0.62em;
+  left: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+
+.source-import-ready-head h3,
+.source-import-result-head h3 {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 550;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.source-import-ready-head p,
+.source-import-result-head p {
+  margin-top: 3px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.source-import-provider-badge {
+  display: inline-flex;
+  margin-bottom: 6px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+}
+
+.source-import-owner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.source-import-progress {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.source-import-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.source-import-progress-head strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.source-import-progress-head :where(span) {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.source-import-bar {
+  height: 8px;
+  margin-bottom: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.source-import-bar :where(span) {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--brand), var(--accent));
+  transition: width 0.25s var(--ease);
+}
+
+.source-import-progress .source-import-meta {
+  margin-bottom: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.source-import-progress .source-import-actions {
+  margin-top: 12px;
+}
+
+.source-import-progress .form-error {
+  margin-top: 10px;
+}
+
+.source-import-state {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 220px;
+  padding: 24px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 16px;
+  background: var(--surface-2);
+  text-align: center;
+}
+
+.source-import-state > :where(svg) {
+  color: var(--brand-ink);
+}
+
+.source-import-state strong {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.source-import-state p {
+  max-width: 360px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.source-import-cancelled {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.source-import-cancelled > :where(svg) {
+  flex: none;
+  margin-top: 1px;
+  color: var(--brand-ink);
+}
+
+.source-import-cancelled strong {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.source-import-cancelled p {
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.source-import-result-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.source-import-result-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+
+@container (max-width: 460px) {
+  .source-import-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .source-import-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

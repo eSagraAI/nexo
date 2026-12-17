@@ -1,0 +1,20 @@
+[
+  {
+    "id": "C01",
+    "name": "general",
+    "created": 1714521600,
+    "creator": "U01",
+    "is_archived": false,
+    "is_general": true,
+    "purpose": { "value": "Canal general del equipo" },
+    "topic": { "value": "Avisos y conversación general" }
+  },
+  {
+    "id": "C02",
+    "name": "producto",
+    "created": 1714521600,
+    "creator": "U02",
+    "is_archived": false,
+    "purpose": { "value": "Debates de producto" }
+  }
+]

@@ -43,14 +43,15 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 - Llamadas de voz y vídeo en canales de chat y DM, estilo Huddles: WebRTC directo en malla para hasta 6 personas con señalización propia por WebSocket, cámara y pantalla compartida (destacada en escritorio y en panel desplegable en móvil), indicador de quién habla, silencio, minimizar, aviso en el canal al empezar, tono y aviso al entrar alguien, confirmación si ya estás en otra llamada, estado «En llamada» junto al nombre, aviso si la conexión no es segura y mensaje final con duración y participantes. Sin servicios de pago; para llamadas entre redes se usan candidatos ICE de Tailscale (`100.x`) o coturn, documentado en [docs/CALLS.md](docs/CALLS.md).
 - **Acceso remoto** detrás de Cloudflare Tunnel (`cloudflared`) o Tailscale Serve/Funnel: cabeceras reenviadas (`X-Forwarded-For`, `X-Forwarded-Proto`, `CF-Connecting-IP`) confiables solo desde `NEXO_TRUSTED_PROXIES`, IP real del limitador, cookies `Secure` automáticas por HTTPS real, URL pública para invitaciones y enlaces (`NEXO_PUBLIC_URL`), CORS configurable (`NEXO_CORS_ORIGINS`), comprobación de origen en `/ws` y `pnpm remote:check`. Guía paso a paso en [docs/REMOTE.md](docs/REMOTE.md).
 - **Copias de seguridad, restauración y exportación:** copias automáticas y manuales en caliente de toda la instalación (SQLite + `uploads/`) en una carpeta configurable con programación y retención; botón **Crear copia ahora** en **Administrar espacio → Copias** con estado de la última copia, historial, permisos y auditoría; `pnpm backup:restore` valida la copia, pide confirmación, guarda una copia previa `pre-restore-*` y restaura base y archivos; exportación ZIP en streaming solo para el propietario (canales, mensajes, hilos, foros, notas, listas, miembros, reacciones y archivos, sin contraseñas, tokens ni invitaciones) e importación en una instalación vacía con validación estricta de formato, versión y rutas. Guía en [docs/BACKUP.md](docs/BACKUP.md).
+- **Importación desde Slack y Discord:** trae un espacio exportado de Slack (ZIP estándar con canales públicos o privados, DMs, usuarios, mensajes, hilos, reacciones y adjuntos si vienen) o de Discord (JSON o ZIP de DiscordChatExporter con canales, autores, adjuntos, respuestas citadas, reacciones y emojis) a una instalación vacía o a un espacio existente desde **Administrar espacio → Importar**. Primero analiza y muestra un resumen de canales, mensajes, usuarios, archivos y avisos; la importación muestra progreso, se puede cancelar sin dejar el espacio a medias y termina con un resumen de lo omitido y por qué. Los usuarios importados conservan su perfil y autoría, pero no pueden iniciar sesión hasta recibir una invitación; no se importan tokens, contraseñas ni integraciones. Los foros e hilos de Discord se importan como canales de texto normales. Guía paso a paso en [docs/IMPORT.md](docs/IMPORT.md).
 - Emojis personalizados del espacio: los administradores suben imágenes propias (PNG/JPG/GIF/WebP validadas por bytes mágicos, 128 KB, hasta 100 por espacio) con nombre normalizado, las buscan en el selector, las usan en reacciones y en el texto con `:nombre:` y las borran de forma segura (se eliminan sus reacciones y su archivo del servidor).
 - Interfaz adaptable: en móvil la conversación ocupa el ancho, la navegación es un cajón lateral y los paneles se abren a pantalla completa.
-- Listas largas con pintado diferido (`content-visibility`), paneles pesados con carga perezosa (`WorkspaceAdminPanel`, `ProfileModal` y su CSS propio incluidos), trampa de foco en modales, pestañas de administración navegables con flechas/Inicio/Fin y componentes de mensaje memoizados.
+- Listas largas con pintado diferido (`content-visibility`), paneles pesados con carga perezosa (`WorkspaceAdminPanel`, `ProfileModal`, `CallRoom` y `SourceImportPanel`, con su CSS propio incluidos), trampa de foco en modales, pestañas de administración navegables con flechas/Inicio/Fin y componentes de mensaje memoizados.
 - Diseño propio con Manrope y Newsreader, sin recursos de Slack.
 
 ## Lo que todavía no está
 
-Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: grabación, transcripción y moderación de llamadas, Clips, workflows avanzados con cola persistente y reintentos, SDK y MCP para agentes, SSO/SCIM, retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. La auditoría del espacio (`workspace_audit`) ya cubre ajustes, invitaciones, miembros, canales y emojis, y foros, agentes y automatizaciones tienen la suya propia; falta ampliarla a mensajes y sesiones. Las llamadas funcionan en malla WebRTC para grupos pequeños (máximo 6 participantes, sin SFU LiveKit todavía) y las activas viven en memoria de un solo proceso. Canvas y Listas ya tienen una primera versión propia; faltan vistas guardadas y edición colaborativa con Yjs/TipTap si la carga lo pide. El merge de notas es por bloque de texto, sin CRDT; las imágenes son enlaces URL; los programados, recordatorios y automatizaciones usan un planificador en un solo proceso. Las copias de seguridad son locales (carpeta configurable, sin nube ni cifrado propio), la exportación solo incluye un espacio y no secretos, y la importación acepta únicamente ZIP propios en una instalación vacía; el importador de Slack sigue pendiente. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
+Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: grabación, transcripción y moderación de llamadas, Clips, workflows avanzados con cola persistente y reintentos, SDK y MCP para agentes, SSO/SCIM, retención, federación entre espacios, notificaciones push, aplicación móvil y firma de los instaladores. La auditoría del espacio (`workspace_audit`) ya cubre ajustes, invitaciones, miembros, canales y emojis, y foros, agentes y automatizaciones tienen la suya propia; falta ampliarla a mensajes y sesiones. Las llamadas funcionan en malla WebRTC para grupos pequeños (máximo 6 participantes, sin SFU LiveKit todavía) y las activas viven en memoria de un solo proceso. Canvas y Listas ya tienen una primera versión propia; faltan vistas guardadas y edición colaborativa con Yjs/TipTap si la carga lo pide. El merge de notas es por bloque de texto, sin CRDT; las imágenes son enlaces URL; los programados, recordatorios y automatizaciones usan un planificador en un solo proceso. Las copias de seguridad son locales (carpeta configurable, sin nube ni cifrado propio), la exportación solo incluye un espacio y no secretos, y la importación acepta ZIP propios, exportaciones estándar de Slack y JSON o ZIP de DiscordChatExporter; los foros e hilos de Discord se tratan como canales de texto normales y no se importan integraciones, tokens, contraseñas ni funciones activas como llamadas, Canvas, listas, Huddles o Clips. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
 
 ## Empezar
 
@@ -105,6 +106,19 @@ pnpm check
 ```
 
 `backup.test.ts` cubre copia manual consistente de base y archivos, estado, permisos, auditoría, retención, planificador automático, fallo auditado, restauración real con el CLI (confirmación, cancelación, copia previa y comprobación de datos) y rechazo de copias corruptas o con manifiesto malicioso. `export-import.test.ts` cubre exportación rica en streaming, ausencia de contraseñas/tokens/invitaciones, importación en instalación vacía conservando canales, hilos, foros, notas, listas, miembros y archivos, y rechazo de ZIP corruptos, versiones incorrectas, campos no permitidos, rutas maliciosas, archivos extra o ausentes y espacios no vacíos.
+
+## Importar desde Slack o Discord
+
+En una instalación vacía, la pantalla de acceso ofrece **Nexo (.zip)**, **Slack** y **Discord** al importar; en un espacio existente, la pestaña **Importar** de **Administrar espacio** añade canales, mensajes, hilos, reacciones, archivos y miembros al espacio actual. Primero se analiza la exportación y se muestra un resumen con canales, mensajes, usuarios, archivos y avisos; la importación muestra progreso y se puede cancelar sin dejar el espacio a medias. La guía completa (cómo exportar de Slack paso a paso, cómo usar DiscordChatExporter con medios, qué se importa y qué no, por qué los foros e hilos de Discord se tratan como canales normales, límites, seguridad y cómo dar acceso a usuarios importados) está en [docs/IMPORT.md](docs/IMPORT.md).
+
+Pruebas del hito:
+
+```bash
+pnpm --filter @nexo/server exec vitest run test/source-import.test.ts
+pnpm check
+```
+
+`source-import.test.ts` usa fixtures reales de Slack y Discord en `apps/server/test/fixtures/source-import/` y comprueba canales, hilos, autores, reacciones, adjuntos, usuarios sin acceso hasta invitar, renombrado de canales, avisos, cancelación en curso, límite de 10 MB por adjunto y rechazo de ZIP corruptos, rutas maliciosas, bombas y JSON inválidos.
 
 ## Acceso remoto (Cloudflare Tunnel y Tailscale)
 
@@ -401,7 +415,7 @@ Límites y requisitos:
 - En la misma máquina o en una red local sin NAT restrictiva no hace falta configurar nada. Para **llamadas entre redes distintas**: Tailscale sirve la web y, si los participantes están en la tailnet, el servidor añade su IP `100.x` como candidato ICE (o se indica con `NEXO_ICE_EXTRA_CANDIDATES`); para máxima fiabilidad se combina Tailscale con **coturn** en la IP `100.x`. Cloudflare Tunnel y Tailscale Funnel no transportan vídeo/audio: si hay participantes fuera de la tailnet hace falta un coturn público. Todo el detalle, con variables `NEXO_TURN_URL`, `NEXO_TURN_USERNAME` y `NEXO_TURN_CREDENTIAL`, está en [docs/CALLS.md](docs/CALLS.md) y [docs/REMOTE.md](docs/REMOTE.md#llamadas-entre-redes-distintas). Hay que reiniciar el servidor; `GET /api/calls/config` lleva `iceServers` y `extraIceCandidates` al navegador.
 - Si abres Nexo por `http://` fuera de `localhost`/`127.0.0.1`, la sala muestra un aviso de conexión no segura: cámara y micrófono pueden no estar disponibles. Usa HTTPS (Cloudflare Tunnel o Tailscale Serve/Funnel).
 - La pantalla compartida se destaca en escritorio; en móvil se ve en un panel desplegable. Toda la sala se maneja con teclado (`Esc` minimiza) y anuncia cambios con regiones `aria-live`.
-- `CallRoom` y su CSS se cargan con `React.lazy` solo al abrir una llamada; el presupuesto vigente del bundle y su justificación están en [docs/PLAN.md](docs/PLAN.md).
+- `CallRoom`, `SourceImportPanel` y sus CSS se cargan con `React.lazy` solo al abrir una llamada o el importador; el presupuesto vigente del bundle y su justificación están en [docs/PLAN.md](docs/PLAN.md).
 
 Pruebas del hito:
 
@@ -483,9 +497,9 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 
 | Medida                                      | Resultado                           | Presupuesto |
 | ------------------------------------------- | ----------------------------------- | ----------- |
-| Bundle JS (gzip)                            | 205,19 KB (sin comprimir 689,81 KB) | 207 KB      |
-| Bundle CSS (gzip)                           | 41,50 KB (sin comprimir 207,39 KB)  | 42 KB       |
-| JS + CSS (gzip)                             | 246,69 KB                           | 249 KB      |
+| Bundle JS (gzip)                            | 210,60 KB (sin comprimir 708,10 KB) | 213 KB      |
+| Bundle CSS (gzip)                           | 43,25 KB (sin comprimir 215,36 KB)  | 44 KB       |
+| JS + CSS (gzip)                             | 253,85 KB                           | 255 KB      |
 | Acuse del servidor al enviar (p95, n=40)    | 1,46 ms                             | < 200 ms    |
 | Carga de mensajes del canal (p95, n=20)     | 4,18 ms                             | < 150 ms    |
 | Búsqueda global FTS5 (p95, n=10)            | 6,78 ms                             | < 300 ms    |
@@ -576,6 +590,7 @@ Nexo no contiene código, marca, iconos, textos ni recursos de Slack. La compati
 - [Arquitectura](docs/ARCHITECTURE.md)
 - [Agentes ACP](docs/AGENTS.md)
 - [Copias de seguridad, restauración y exportación](docs/BACKUP.md)
+- [Importar desde Slack y Discord](docs/IMPORT.md)
 - [Llamadas de voz y vídeo y coturn local](docs/CALLS.md)
 - [Decisiones de arquitectura](docs/DECISIONS/0001-local-first-sqlite.md)
 - [Hoja de ruta](ROADMAP.md)

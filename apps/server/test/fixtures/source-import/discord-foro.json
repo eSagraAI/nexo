@@ -1,0 +1,80 @@
+{
+  "guild": { "id": "700", "name": "Comunidad Nexo" },
+  "channel": {
+    "id": "1002",
+    "type": "GuildForum",
+    "categoryId": "900",
+    "category": "Comunidad",
+    "name": "Ideas y Propuestas",
+    "topic": "Propuestas de la comunidad"
+  },
+  "dateRange": {
+    "after": "2024-06-11T10:00:00.000+00:00",
+    "before": "2024-06-11T11:00:00.000+00:00"
+  },
+  "exportedAt": "2024-06-13T10:00:00.000+00:00",
+  "messageCount": 2,
+  "messages": [
+    {
+      "id": "2101",
+      "type": "Default",
+      "timestamp": "2024-06-11T10:00:00.000+00:00",
+      "content": "Nueva idea: **modo oscuro** para el foro.",
+      "author": {
+        "id": "304",
+        "name": "marta",
+        "discriminator": "0",
+        "nickname": "Marta",
+        "isBot": false,
+        "avatarUrl": ""
+      },
+      "attachments": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "888",
+            "name": "estrella",
+            "code": "<:estrella:888>",
+            "imageUrl": "",
+            "isAnimated": false
+          },
+          "count": 1,
+          "users": [
+            {
+              "id": "301",
+              "name": "lucia",
+              "discriminator": "0",
+              "nickname": "Lucía",
+              "isBot": false,
+              "avatarUrl": ""
+            }
+          ]
+        }
+      ],
+      "mentions": []
+    },
+    {
+      "id": "2102",
+      "type": "Reply",
+      "timestamp": "2024-06-11T11:00:00.000+00:00",
+      "content": "Me encanta la idea.",
+      "author": {
+        "id": "301",
+        "name": "lucia",
+        "discriminator": "0",
+        "nickname": "Lucía",
+        "isBot": false,
+        "avatarUrl": ""
+      },
+      "attachments": [],
+      "reactions": [],
+      "mentions": [],
+      "reference": {
+        "type": "Reply",
+        "messageId": "2101",
+        "channelId": "1002",
+        "guildId": "700"
+      }
+    }
+  ]
+}
