@@ -134,3 +134,158 @@ export async function showDesktopNotification(input: {
     // Algunos navegadores solo permiten notificaciones desde un service worker.
   }
 }
+
+export interface DesktopInfo {
+  version: string
+  serverUrl: string
+  dataDir: string
+  managedServer: boolean
+}
+
+export interface DesktopLinkHandlers {
+  onError?: (message: string) => void
+  onSaved?: (name: string) => void
+}
+
+type DesktopInvoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>
+
+async function desktopInvoke(): Promise<DesktopInvoke | null> {
+  if (!isTauri()) return null
+  try {
+    return (await import('@tauri-apps/api/core')).invoke
+  } catch {
+    return null
+  }
+}
+
+/** Devuelve la información del proceso de escritorio (versión, servidor y carpeta de datos). */
+export async function getDesktopInfo(): Promise<DesktopInfo | null> {
+  const invoke = await desktopInvoke()
+  if (!invoke) return null
+  try {
+    return (await invoke('desktop_info')) as DesktopInfo
+  } catch {
+    return null
+  }
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  const step = 0x4000
+  for (let index = 0; index < bytes.length; index += step) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + step))
+  }
+  return btoa(binary)
+}
+
+function filenameFromDisposition(value: string | null) {
+  const match = value?.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)
+  const raw = match?.[1]
+  if (!raw) return null
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
+async function downloadInDesktop(
+  invoke: DesktopInvoke,
+  href: string,
+  suggested?: string,
+): Promise<string | null> {
+  const response = await fetch(href, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(`No se pudo descargar (${response.status}).`)
+  const name =
+    filenameFromDisposition(response.headers.get('content-disposition')) ??
+    suggested ??
+    'nexo-descarga'
+  const path = (await invoke('pick_save_path', { defaultName: name })) as string | null
+  if (!path) {
+    await response.body?.cancel()
+    return null
+  }
+  const write = (chunk: string, append: boolean) =>
+    invoke('write_download_chunk', { path, chunk, append })
+  const reader = response.body?.getReader()
+  let appended = false
+  if (reader) {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value?.length) continue
+      await write(bytesToBase64(value), appended)
+      appended = true
+    }
+  } else {
+    await write(bytesToBase64(new Uint8Array(await response.arrayBuffer())), false)
+    appended = true
+  }
+  if (!appended) await write('', false)
+  return name
+}
+
+/**
+ * En la app de escritorio, abre los enlaces externos en el navegador y guarda
+ * las descargas (ZIP de exportación, adjuntos) con el diálogo nativo.
+ */
+export async function installDesktopLinks(handlers: DesktopLinkHandlers = {}): Promise<() => void> {
+  const invoke = await desktopInvoke()
+  if (!invoke) return () => undefined
+  const openExternal = (url: string) =>
+    void invoke('open_external', { url }).catch(() =>
+      handlers.onError?.('No se pudo abrir el enlace.'),
+    )
+  const onClick = (event: MouseEvent) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return
+    }
+    const anchor =
+      event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
+    if (!anchor) return
+    const raw = anchor.getAttribute('href') ?? ''
+    if (!raw || raw.startsWith('#')) return
+    if (raw.startsWith('mailto:')) {
+      event.preventDefault()
+      openExternal(raw)
+      return
+    }
+    let url: URL
+    try {
+      url = new URL(raw, location.href)
+    } catch {
+      return
+    }
+    if (url.origin !== location.origin) {
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') return
+      event.preventDefault()
+      openExternal(url.href)
+      return
+    }
+    if (
+      anchor.hasAttribute('download') ||
+      (anchor.target === '_blank' && url.pathname.startsWith('/api/'))
+    ) {
+      event.preventDefault()
+      void downloadInDesktop(invoke, url.href, anchor.getAttribute('download') || undefined)
+        .then((name) => name && handlers.onSaved?.(name))
+        .catch((caught) =>
+          handlers.onError?.(caught instanceof Error ? caught.message : 'No se pudo guardar.'),
+        )
+      return
+    }
+    if (anchor.target === '_blank') {
+      event.preventDefault()
+      location.assign(url.href)
+    }
+  }
+  document.addEventListener('click', onClick, true)
+  return () => document.removeEventListener('click', onClick, true)
+}

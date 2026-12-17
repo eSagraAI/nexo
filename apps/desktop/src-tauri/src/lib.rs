@@ -1,25 +1,54 @@
-use std::net::{TcpStream, ToSocketAddrs};
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream, ToSocketAddrs};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
-use std::time::Duration;
+use std::sync::{mpsc, Mutex};
+use std::time::{Duration, Instant};
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-/// Servidor local que sirve la interfaz y la API de Nexo.
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
+
+/// Servidor local por defecto cuando la app no arranca su propio proceso.
 const DEFAULT_SERVER_URL: &str = "http://127.0.0.1:4000";
 
 /// Se pone a true cuando el usuario elige «Salir» para permitir cerrar la ventana.
 static QUITTING: AtomicBool = AtomicBool::new(false);
 
-fn server_url() -> String {
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+struct ServerRuntime {
+    child: Mutex<Option<Child>>,
+    url: Mutex<String>,
+    data_dir: PathBuf,
+    managed: AtomicBool,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DesktopInfo {
+    version: String,
+    server_url: String,
+    data_dir: String,
+    managed_server: bool,
+}
+
+fn override_server_url() -> Option<String> {
     std::env::var("NEXO_URL")
         .ok()
         .map(|value| value.trim().trim_end_matches('/').to_string())
         .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| DEFAULT_SERVER_URL.to_string())
+}
+
+fn server_url() -> String {
+    override_server_url().unwrap_or_else(|| DEFAULT_SERVER_URL.to_string())
 }
 
 /// Comprueba que el servidor acepte conexiones TCP en el host y puerto de la URL.
@@ -53,6 +82,278 @@ fn server_reachable(url: &str) -> bool {
     })
 }
 
+fn wait_reachable(url: &str, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if server_reachable(url) {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+}
+
+/// Petición HTTP GET sencilla para comprobar el endpoint /api/health local.
+fn http_get(url: &str, timeout: Duration) -> Option<(u16, String)> {
+    let rest = url.strip_prefix("http://")?;
+    let (host_port, path) = match rest.split_once('/') {
+        Some((host, tail)) => (host, format!("/{tail}")),
+        None => (rest, "/".to_string()),
+    };
+    let (host, port) = match host_port.rsplit_once(':') {
+        Some((host, raw_port)) => (host, raw_port.parse::<u16>().ok()?),
+        None => (host_port, 80),
+    };
+    if host.is_empty() {
+        return None;
+    }
+    let target = if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    };
+    let addresses = target.to_socket_addrs().ok()?;
+    let mut stream = None;
+    for address in addresses {
+        if let Ok(connection) = TcpStream::connect_timeout(&address, timeout) {
+            stream = Some(connection);
+            break;
+        }
+    }
+    let mut stream = stream?;
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    let request = format!(
+        "GET {path} HTTP/1.1\r\nHost: {host_port}\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(request.as_bytes()).ok()?;
+    let mut raw = Vec::new();
+    let _ = stream.take(8192).read_to_end(&mut raw);
+    let response = String::from_utf8_lossy(&raw);
+    let (head, body) = response.split_once("\r\n\r\n")?;
+    let status = head.split_whitespace().nth(1)?.parse::<u16>().ok()?;
+    Some((status, body.to_string()))
+}
+
+fn nexo_health(url: &str, timeout: Duration) -> bool {
+    let endpoint = format!("{}/api/health", url.trim_end_matches('/'));
+    matches!(
+        http_get(&endpoint, timeout),
+        Some((200, body)) if body.contains("\"name\":\"Nexo\"")
+    )
+}
+
+fn resolve_data_dir(app: &AppHandle) -> PathBuf {
+    if let Ok(value) = std::env::var("NEXO_DATA_DIR") {
+        let trimmed = value.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+    #[cfg(target_os = "windows")]
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        if !local.trim().is_empty() {
+            return PathBuf::from(local).join("NexoData");
+        }
+    }
+    app.path()
+        .app_local_data_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join("NexoData")
+}
+
+/// Busca el Node y el servidor incluidos como recursos de la app instalada.
+fn find_bundled_server(app: &AppHandle) -> Option<(PathBuf, PathBuf, PathBuf)> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Ok(dir) = app.path().resource_dir() {
+        roots.push(dir.join("resources"));
+        roots.push(dir);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            roots.push(parent.join("resources"));
+            roots.push(parent.to_path_buf());
+        }
+    }
+    roots.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources"));
+    let node_name = if cfg!(windows) { "node.exe" } else { "node" };
+    for root in roots {
+        let node = root.join("server").join(node_name);
+        let script = root.join("server").join("dist").join("index.js");
+        let web = root.join("web");
+        if node.is_file() && script.is_file() && web.join("index.html").is_file() {
+            return Some((node, script, web));
+        }
+    }
+    None
+}
+
+fn port_is_free(port: u16) -> bool {
+    TcpListener::bind(("127.0.0.1", port)).is_ok()
+}
+
+fn pick_server_port() -> u16 {
+    if port_is_free(4000) {
+        return 4000;
+    }
+    TcpListener::bind(("127.0.0.1", 0))
+        .ok()
+        .and_then(|listener| listener.local_addr().ok())
+        .map(|address| address.port())
+        .unwrap_or(4100)
+}
+
+fn stop_server_inner(state: &ServerRuntime) {
+    if let Ok(mut guard) = state.child.lock() {
+        if let Some(mut child) = guard.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+    state.managed.store(false, Ordering::SeqCst);
+}
+
+fn stop_server(app: &AppHandle) {
+    if let Some(state) = app.try_state::<ServerRuntime>() {
+        stop_server_inner(&state);
+    }
+}
+
+fn spawn_bundled_server(app: &AppHandle, state: &ServerRuntime) -> Result<String, String> {
+    let (node, script, web) = find_bundled_server(app)
+        .ok_or_else(|| "No se encontró el servidor incluido de Nexo.".to_string())?;
+    fs::create_dir_all(&state.data_dir).map_err(|error| {
+        format!(
+            "No se pudo crear la carpeta de datos {}: {error}",
+            state.data_dir.display()
+        )
+    })?;
+    let log_path = state.data_dir.join("server.log");
+    let log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+        .map_err(|error| {
+            format!(
+                "No se pudo abrir el registro del servidor {}: {error}",
+                log_path.display()
+            )
+        })?;
+    let log_err = log.try_clone().map_err(|error| error.to_string())?;
+    let port = pick_server_port();
+    let mut command = Command::new(&node);
+    command
+        .arg(&script)
+        .current_dir(
+            script
+                .parent()
+                .and_then(|dist| dist.parent())
+                .unwrap_or_else(|| Path::new(".")),
+        )
+        .env("NEXO_DATA_DIR", &state.data_dir)
+        .env("NEXO_WEB_DIST_DIR", &web)
+        .env("HOST", "127.0.0.1")
+        .env("PORT", port.to_string())
+        .env("NODE_ENV", "production")
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(log))
+        .stderr(Stdio::from(log_err));
+    #[cfg(target_os = "windows")]
+    command.creation_flags(CREATE_NO_WINDOW);
+    let child = command
+        .spawn()
+        .map_err(|error| format!("No se pudo iniciar el servidor local de Nexo: {error}"))?;
+    let url = format!("http://127.0.0.1:{port}");
+    if let Ok(mut guard) = state.child.lock() {
+        *guard = Some(child);
+    }
+    if let Ok(mut guard) = state.url.lock() {
+        *guard = url.clone();
+    }
+    state.managed.store(true, Ordering::SeqCst);
+    Ok(url)
+}
+
+fn ensure_server(app: &AppHandle, state: &ServerRuntime) -> Result<String, String> {
+    if let Some(url) = override_server_url() {
+        if let Ok(mut guard) = state.url.lock() {
+            *guard = url.clone();
+        }
+        state.managed.store(false, Ordering::SeqCst);
+        return Ok(url);
+    }
+    let default_url = DEFAULT_SERVER_URL.to_string();
+    if nexo_health(&default_url, Duration::from_millis(800)) {
+        if let Ok(mut guard) = state.url.lock() {
+            *guard = default_url.clone();
+        }
+        state.managed.store(false, Ordering::SeqCst);
+        return Ok(default_url);
+    }
+    let existing = {
+        let mut guard = state.child.lock().expect("cerrojo del servidor");
+        match guard.as_mut() {
+            Some(child) => match child.try_wait() {
+                Ok(None) => state.url.lock().ok().map(|value| value.clone()),
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    *guard = None;
+                    None
+                }
+            },
+            None => None,
+        }
+    };
+    if let Some(url) = existing {
+        if nexo_health(&url, Duration::from_millis(800)) {
+            return Ok(url);
+        }
+        stop_server_inner(state);
+    }
+    if find_bundled_server(app).is_none() {
+        return Err(format!(
+            "No se encontró el servidor local de Nexo. Arranca el servidor con «pnpm start» en la carpeta del proyecto o define la variable de entorno NEXO_URL con la dirección correcta.\n\nSi estás usando la app instalada, vuelve a instalarla."
+        ));
+    }
+    spawn_bundled_server(app, state)
+}
+
+fn wait_for_managed_server(
+    state: &ServerRuntime,
+    url: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if nexo_health(url, Duration::from_millis(700)) {
+            return Ok(());
+        }
+        {
+            let mut guard = state.child.lock().expect("cerrojo del servidor");
+            if let Some(child) = guard.as_mut() {
+                if let Ok(Some(status)) = child.try_wait() {
+                    *guard = None;
+                    return Err(format!(
+                        "El servidor local de Nexo terminó inesperadamente ({status}).\n\nRevisa el registro en {}.",
+                        state.data_dir.join("server.log").display()
+                    ));
+                }
+            }
+        }
+        if Instant::now() >= deadline {
+            stop_server_inner(state);
+            return Err(format!(
+                "El servidor local de Nexo no respondió a tiempo.\n\nRevisa el registro en {}.",
+                state.data_dir.join("server.log").display()
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -69,6 +370,7 @@ fn hide_main(app: &AppHandle) {
 
 fn quit(app: &AppHandle) {
     QUITTING.store(true, Ordering::SeqCst);
+    stop_server(app);
     app.exit(0);
 }
 
@@ -77,6 +379,7 @@ fn emit(app: &AppHandle, event: &str) {
 }
 
 fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let version = app.package_info().version.to_string();
     let nexo = Submenu::with_items(
         app,
         "Nexo",
@@ -161,6 +464,7 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     view_items.push(&devtools);
     let view = Submenu::with_items(app, "Ver", true, &view_items)?;
 
+    let about_label = format!("Acerca de Nexo {version}");
     let help = Submenu::with_items(
         app,
         "Ayuda",
@@ -173,7 +477,7 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                 true,
                 None::<&str>,
             )?,
-            &MenuItem::with_id(app, "help-about", "Acerca de Nexo", true, None::<&str>)?,
+            &MenuItem::with_id(app, "help-about", &about_label, true, None::<&str>)?,
         ],
     )?;
 
@@ -216,9 +520,26 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 
 fn show_about(app: &AppHandle) {
     let version = app.package_info().version.to_string();
+    let details = app
+        .try_state::<ServerRuntime>()
+        .map(|state| {
+            let url = state
+                .url
+                .lock()
+                .map(|value| value.clone())
+                .unwrap_or_default();
+            let url = if url.is_empty() { server_url() } else { url };
+            let mode = if state.managed.load(Ordering::SeqCst) {
+                "Servidor local incluido"
+            } else {
+                "Servidor conectado"
+            };
+            format!("{mode}: {url}\nDatos: {}", state.data_dir.display())
+        })
+        .unwrap_or_else(|| format!("Servidor: {}", server_url()));
     app.dialog()
         .message(format!(
-            "Nexo {version}\nConversaciones que mueven cosas.\n\nCliente de escritorio open source (AGPL-3.0).\nSe conecta al servidor indicado en NEXO_URL o, por defecto, a {DEFAULT_SERVER_URL}."
+            "Nexo {version}\nConversaciones que mueven cosas.\n\nApp de escritorio open source (AGPL-3.0).\n{details}"
         ))
         .title("Acerca de Nexo")
         .kind(MessageDialogKind::Info)
@@ -283,56 +604,249 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
     }
 }
 
-/// Espera a que el servidor responda, navega a su interfaz y muestra la ventana.
-/// Si no está disponible, ofrece reintentar o salir con un diálogo nativo.
+fn show_loaded_window(app: &AppHandle, url: &str) {
+    if let Some(window) = app.get_webview_window("main") {
+        if let Ok(parsed) = url.parse() {
+            let _ = window.navigate(parsed);
+        }
+        let _ = window.set_title(&format!("Nexo {}", app.package_info().version));
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// Arranca el servidor incluido si hace falta, reutiliza uno existente en el puerto
+/// por defecto y navega a la interfaz cuando está lista.
 fn start_server_watch(app: AppHandle) {
-    std::thread::spawn(move || {
-        let url = server_url();
-        loop {
-            if server_reachable(&url) {
-                if let Some(window) = app.get_webview_window("main") {
-                    if let Ok(parsed) = url.parse() {
-                        let _ = window.navigate(parsed);
+    std::thread::spawn(move || loop {
+        let result = {
+            let state = app.state::<ServerRuntime>();
+            match ensure_server(&app, &state) {
+                Ok(url) => {
+                    if override_server_url().is_some() {
+                        if wait_reachable(&url, Duration::from_secs(8)) {
+                            Ok(url)
+                        } else {
+                            Err(format!(
+                                "No se pudo conectar con el servidor de Nexo en {url}.\n\nArranca el servidor con «pnpm start» en la carpeta del proyecto o define la variable de entorno NEXO_URL con la dirección correcta."
+                            ))
+                        }
+                    } else if state.managed.load(Ordering::SeqCst) {
+                        wait_for_managed_server(&state, &url, Duration::from_secs(30))
+                            .map(|()| url)
+                    } else {
+                        Ok(url)
                     }
-                    let _ = window.show();
-                    let _ = window.set_focus();
                 }
+                Err(message) => Err(message),
+            }
+        };
+        match result {
+            Ok(url) => {
+                if let Some(state) = app.try_state::<ServerRuntime>() {
+                    if let Ok(mut guard) = state.url.lock() {
+                        *guard = url.clone();
+                    }
+                }
+                show_loaded_window(&app, &url);
                 break;
             }
-            let (tx, rx) = mpsc::channel::<bool>();
-            let message = format!(
-                "No se pudo conectar con el servidor de Nexo en {url}.\n\nArranca el servidor con «pnpm start» en la carpeta del proyecto o define la variable de entorno NEXO_URL con la dirección correcta.\n\nPulsa «Reintentar» para volver a probar o «Salir» para cerrar."
-            );
-            app.dialog()
-                .message(message)
-                .title("Nexo")
-                .kind(MessageDialogKind::Warning)
-                .buttons(MessageDialogButtons::OkCancelCustom(
-                    "Reintentar".to_string(),
-                    "Salir".to_string(),
-                ))
-                .show(move |retry| {
-                    let _ = tx.send(retry);
-                });
-            match rx.recv() {
-                Ok(true) => continue,
-                _ => {
-                    QUITTING.store(true, Ordering::SeqCst);
-                    app.exit(0);
-                    break;
+            Err(message) => {
+                if let Some(state) = app.try_state::<ServerRuntime>() {
+                    stop_server_inner(&state);
+                }
+                let (tx, rx) = mpsc::channel::<bool>();
+                let full = format!(
+                    "{message}\n\nPulsa «Reintentar» para volver a probar o «Salir» para cerrar."
+                );
+                app.dialog()
+                    .message(full)
+                    .title("Nexo")
+                    .kind(MessageDialogKind::Warning)
+                    .buttons(MessageDialogButtons::OkCancelCustom(
+                        "Reintentar".to_string(),
+                        "Salir".to_string(),
+                    ))
+                    .show(move |retry| {
+                        let _ = tx.send(retry);
+                    });
+                match rx.recv() {
+                    Ok(true) => continue,
+                    _ => {
+                        QUITTING.store(true, Ordering::SeqCst);
+                        app.exit(0);
+                        break;
+                    }
                 }
             }
         }
     });
 }
 
+fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
+    let mut output = Vec::with_capacity(input.len() * 3 / 4);
+    let mut buffer: u32 = 0;
+    let mut bits: u32 = 0;
+    for byte in input.bytes() {
+        if byte == b'=' || byte == b'\n' || byte == b'\r' {
+            continue;
+        }
+        let value = match byte {
+            b'A'..=b'Z' => (byte - b'A') as u32,
+            b'a'..=b'z' => (byte - b'a' + 26) as u32,
+            b'0'..=b'9' => (byte - b'0' + 52) as u32,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return Err("Los datos de la descarga no son válidos.".to_string()),
+        };
+        buffer = (buffer << 6) | value;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            output.push(((buffer >> bits) & 0xff) as u8);
+            buffer &= if bits == 0 { 0 } else { (1 << bits) - 1 };
+        }
+    }
+    Ok(output)
+}
+
+fn sanitize_file_name(input: &str) -> String {
+    let base = input.rsplit(['/', '\\']).next().unwrap_or("");
+    let cleaned: String = base
+        .chars()
+        .map(|character| {
+            if character.is_control() || matches!(character, '<' | '>' | ':' | '"' | '|' | '?' | '*')
+            {
+                '_'
+            } else {
+                character
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.').to_string();
+    if trimmed.is_empty() {
+        "nexo-descarga".to_string()
+    } else {
+        trimmed
+    }
+}
+
+fn launch_external(url: &str) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", url])
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(url)
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        Command::new("xdg-open")
+            .arg(url)
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+}
+
+#[tauri::command]
+fn desktop_info(app: AppHandle, state: State<'_, ServerRuntime>) -> DesktopInfo {
+    let mut url = state
+        .url
+        .lock()
+        .map(|value| value.clone())
+        .unwrap_or_default();
+    if url.is_empty() {
+        url = server_url();
+    }
+    DesktopInfo {
+        version: app.package_info().version.to_string(),
+        server_url: url,
+        data_dir: state.data_dir.to_string_lossy().into_owned(),
+        managed_server: state.managed.load(Ordering::SeqCst),
+    }
+}
+
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    let allowed = trimmed.starts_with("http://")
+        || trimmed.starts_with("https://")
+        || trimmed.starts_with("mailto:");
+    if !allowed || trimmed.chars().any(|character| character.is_control() || character == '"') {
+        return Err("Enlace no permitido.".to_string());
+    }
+    launch_external(trimmed)
+}
+
+#[tauri::command]
+async fn pick_save_path(app: AppHandle, default_name: String) -> Option<String> {
+    let name = sanitize_file_name(&default_name);
+    let (tx, rx) = mpsc::channel();
+    let mut dialog = app.dialog().file();
+    if let Ok(downloads) = app.path().download_dir() {
+        if downloads.is_dir() {
+            dialog = dialog.set_directory(downloads);
+        }
+    }
+    dialog.set_file_name(name).save_file(move |path| {
+        let _ = tx.send(path);
+    });
+    tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
+        .await
+        .ok()
+        .flatten()
+        .and_then(|file| file.into_path().ok())
+        .map(|path| path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn write_download_chunk(path: String, chunk: String, append: bool) -> Result<(), String> {
+    let bytes = if chunk.is_empty() {
+        Vec::new()
+    } else {
+        decode_base64(&chunk)?
+    };
+    let mut file = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .append(append)
+        .truncate(!append)
+        .open(&path)
+        .map_err(|error| format!("No se pudo guardar el archivo: {error}"))?;
+    file.write_all(&bytes)
+        .map_err(|error| format!("No se pudo escribir el archivo: {error}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+fn desktop_quit(app: AppHandle) {
+    quit(&app);
+}
+
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main(app);
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .invoke_handler(tauri::generate_handler![
+            desktop_info,
+            open_external,
+            pick_save_path,
+            write_download_chunk,
+            desktop_quit
+        ])
         .on_menu_event(|app, event| handle_menu_event(app, event.id().as_ref()))
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -344,12 +858,28 @@ pub fn run() {
         })
         .setup(|app| {
             let handle = app.handle().clone();
+            let data_dir = resolve_data_dir(&handle);
+            let _ = fs::create_dir_all(&data_dir);
+            app.manage(ServerRuntime {
+                child: Mutex::new(None),
+                url: Mutex::new(String::new()),
+                data_dir,
+                managed: AtomicBool::new(false),
+            });
             let menu = build_app_menu(&handle)?;
             app.set_menu(menu)?;
             build_tray(&handle)?;
+            if let Some(window) = handle.get_webview_window("main") {
+                let _ = window.set_title(&format!("Nexo {}", handle.package_info().version));
+            }
             start_server_watch(handle);
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("error al iniciar Nexo");
+    app.run(|app_handle, event| {
+        if let RunEvent::Exit = event {
+            stop_server(app_handle);
+        }
+    });
 }

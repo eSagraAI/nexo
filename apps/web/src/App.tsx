@@ -49,8 +49,11 @@ import { useRealtime } from './hooks/useRealtime'
 import { type AppLink, type AppLinkType, parseAppLink, parseLocationTarget } from './lib/app-links'
 import { findOtherCallForUser } from './lib/calls'
 import {
+  type DesktopInfo,
   ensureNotificationPermission,
+  getDesktopInfo,
   initDesktopBridge,
+  installDesktopLinks,
   showDesktopNotification,
 } from './lib/desktop'
 import { EMPTY_EMOJIS, EmojiProvider } from './lib/emoji-context'
@@ -315,6 +318,7 @@ function readNotifyPref(): boolean {
 
 export function App() {
   const [sessionChecked, setSessionChecked] = useState(false)
+  const [desktopInfo, setDesktopInfo] = useState<DesktopInfo | null>(null)
   const [me, setMe] = useState<User | null>(null)
   const [myWorkspaces, setMyWorkspaces] = useState<WorkspaceSummary[]>([])
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null)
@@ -3295,8 +3299,9 @@ export function App() {
     : 0
 
   useEffect(() => {
-    document.title = totalUnread > 0 ? `(${totalUnread}) Nexo` : 'Nexo'
-  }, [totalUnread])
+    const prefix = totalUnread > 0 ? `(${totalUnread}) ` : ''
+    document.title = `${prefix}Nexo${desktopInfo ? ` ${desktopInfo.version}` : ''}`
+  }, [totalUnread, desktopInfo])
 
   useEffect(() => {
     if (!boot || initialLoadRecordedRef.current) return
@@ -3409,10 +3414,28 @@ export function App() {
     ],
   )
 
-  // Menú nativo y atajos del escritorio (solo dentro de Tauri).
+  // Menú nativo, enlaces y atajos del escritorio (solo dentro de Tauri).
+  useEffect(() => {
+    let cancelled = false
+    void getDesktopInfo().then((info) => {
+      if (!cancelled) setDesktopInfo(info)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   useEffect(() => {
     let dispose: (() => void) | undefined
+    let cancelLinks: (() => void) | undefined
     let cancelled = false
+    void installDesktopLinks({
+      onError: (message) => toast(message, 'error'),
+      onSaved: (name) => toast(`Archivo guardado: ${name}`, 'success'),
+    }).then((cleanup) => {
+      if (cancelled) cleanup()
+      else cancelLinks = cleanup
+    })
     void initDesktopBridge({
       onOpenPalette: () => setPaletteOpen(true),
       onOpenActivity: openActivity,
@@ -3428,8 +3451,9 @@ export function App() {
     return () => {
       cancelled = true
       dispose?.()
+      cancelLinks?.()
     }
-  }, [openActivity, openSaved, openSearchPanel, toggleDensity, toggleTheme])
+  }, [openActivity, openSaved, openSearchPanel, toggleDensity, toggleTheme, toast])
 
   const isInvitePath = inviteCode !== null
   const alreadyInInvitedWorkspace = Boolean(
@@ -3454,6 +3478,7 @@ export function App() {
         inviteCode={isInvitePath ? inviteCode : null}
         inviteInfo={inviteInfo}
         inviteError={inviteError}
+        desktop={desktopInfo}
         onAuthed={handleAuthed}
       />
     )
@@ -3481,6 +3506,7 @@ export function App() {
             onlineIds={onlineIds}
             activeChannelId={activeChannelId}
             connection={connection}
+            desktop={desktopInfo}
             mobileOpen={sidebarOpen}
             onCloseMobile={() => setSidebarOpen(false)}
             onOpenChannel={handlers.onOpenChannel}

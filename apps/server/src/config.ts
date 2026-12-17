@@ -142,7 +142,11 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     backupIntervalHours:
       overrides.backupIntervalHours ?? parseBackupIntervalHours(env.NEXO_BACKUP_INTERVAL_HOURS),
     backupKeep: overrides.backupKeep ?? parseBackupKeep(env.NEXO_BACKUP_KEEP),
-    webDistDir: overrides.webDistDir ?? path.join(repoRoot, 'apps', 'web', 'dist'),
+    webDistDir:
+      overrides.webDistDir ??
+      (env.NEXO_WEB_DIST_DIR
+        ? path.resolve(env.NEXO_WEB_DIST_DIR)
+        : path.join(repoRoot, 'apps', 'web', 'dist')),
     cookieSecure: overrides.cookieSecure ?? parseCookieSecure(env.COOKIE_SECURE),
     sessionTtlDays: overrides.sessionTtlDays ?? 30,
     logger: overrides.logger ?? env.NODE_ENV !== 'test',

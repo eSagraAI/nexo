@@ -19,7 +19,7 @@ import {
 } from './logic.js'
 
 const AGENT_NAME = 'Demo'
-const AGENT_VERSION = '0.1.0'
+const AGENT_VERSION = '0.2.0'
 
 function numberFromEnv(name: string, fallback: number): number {
   const raw = process.env[name]

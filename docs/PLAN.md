@@ -110,7 +110,8 @@ Metas p95 para la 1.0: eco local < 50 ms, acuse < 200 ms, entrega < 300 ms, camb
 
 En esta etapa se mide lo que se puede repetir en local:
 
-- `pnpm bundle:check` falla si el bundle web supera 213 KB de JS gzip, 44 KB de CSS gzip o 255 KB en total. Medido el 17 de diciembre de 2026 tras el hito de importación desde Slack y Discord: 210,60 KB JS (708,10 KB sin comprimir), 43,25 KB CSS (215,36 KB sin comprimir) y 253,85 KB en total (gzip).
+- `pnpm bundle:check` falla si el bundle web supera 213 KB de JS gzip, 44 KB de CSS gzip o 256 KB en total. Medido el 17 de diciembre de 2026 tras el hito del instalador de escritorio 0.2.0: 211,68 KB JS (710,99 KB sin comprimir), 43,40 KB CSS (216,14 KB sin comprimir) y 255,07 KB en total (gzip).
+  - **Instalador de escritorio 0.2.0 (213/44/256 KB, antes 213/44/255 KB):** el cliente suma +1,08 KB de JS y +0,15 KB de CSS gzip respecto al hito anterior (211,68/43,40/255,07 KB). El incremento está en `lib/desktop.ts` y `App.tsx` (estado de conexión de escritorio, título con versión, apertura de enlaces externos en el navegador y descarga por bloques con diálogo nativo para el ZIP de exportación y adjuntos) y en los estilos `.desktop-status*` de `Sidebar.tsx`/`app.css`. No hay librerías nuevas: los comandos de escritorio son Rust y el servidor incluido va como recurso del instalador. Solo sube 1 KB el límite total para acomodar el código nuevo; los límites de JS (213 KB) y CSS (44 KB) no cambian. Los márgenes quedan en 1,32 KB JS, 0,60 KB CSS y 0,93 KB total, todos menores que los 2,40/0,75/1,15 KB del hito anterior, así que la comprobación no se relaja: el código nuevo se compactó en `desktop.ts` y cualquier regresión futura salta antes.
   - **Importación desde Slack y Discord (213/44/255 KB, antes 207/42/249 KB):** el cliente suma +5,40 KB de JS y +1,75 KB de CSS gzip. `SourceImportPanel` es un trozo perezoso nuevo (4,32 KB de JS y 1,71 KB de CSS gzip) con la selección de origen, análisis, resumen previo, progreso cancelable y resultado; solo se descarga al abrir el importador desde acceso o administración. `WorkspaceAdminPanel` añade la pestaña **Importar** con su carga perezosa (9,40 KB de JS y 2,36 KB de CSS gzip) y el trozo principal crece por los selectores de origen en `AuthScreen`, los métodos de `api.ts` y los estilos de `auth.css`. No hay librerías nuevas: el ZIP, los parsers y la transacción viven en el servidor. El presupuesto queda con margen de 2,40 KB JS, 0,75 KB CSS y 1,15 KB total.
   - **Copias, exportación e importación (207/42/249 KB, antes 205/42/247 KB):** el cliente suma +2,08 KB de JS y +0,41 KB de CSS gzip. La pestaña **Copias** (última copia, programación, historial, botón de copia y descarga ZIP) vive en `WorkspaceAdminPanel`, que sigue en carga perezosa: su trozo pasa de 7,80 a 9,43 KB gzip de JS y de 2,05 a 2,43 KB de CSS. El resto del incremento (el trozo principal pasa de 130,19 a 131,46 KB gzip de JS) viene de la pantalla de acceso con el flujo de importación (`AuthScreen`), los métodos de `api.ts` y los estilos de `auth.css`; no hay trozos nuevos ni librerías añadidas (el ZIP se lee y escribe en el servidor). El presupuesto queda con margen de 1,81 KB JS, 0,50 KB CSS y 2,31 KB total.
   - **Acceso remoto (205/42/247 KB, sin cambio en su hito):** sumó +0,83 KB de JS y +0,02 KB de CSS gzip y quedó en 203,11 KB JS, 41,09 KB CSS y 244,20 KB total. El presupuesto 205/42/247 KB se había revisado en administración desde 191/39/230 KB: `WorkspaceAdminPanel` y `ProfileModal` se cargan con `React.lazy` (el detalle histórico está en el README y en el historial de git).
@@ -149,18 +150,20 @@ La interfaz será REST, eventos, WebSocket, SDK TypeScript/Python y MCP. Hay una
 | F6   | Workflows                                           | Parcial (automatizaciones locales)                             |
 | F7   | Agentes, SDK y MCP                                  | Parcial (ACP y control)                                        |
 | F8   | SSO/SCIM, auditoría, federación, importador         | Pendiente                                                      |
-| F9   | Escritorio, móvil, escala y alta disponibilidad     | Pendiente                                                      |
+| F9   | Escritorio, móvil, escala y alta disponibilidad     | Parcial (instalador Windows 0.2.0 con servidor incluido)       |
 
 ## 13. Riesgos
 
-| Riesgo                                        | Mitigación                                                                     |
-| --------------------------------------------- | ------------------------------------------------------------------------------ |
-| SQLite no escala a un equipo grande           | Camino documentado a Postgres; medir antes                                     |
-| Un solo proceso pierde presencia al reiniciar | Reintentos y bootstrap al reconectar; Valkey en fase posterior                 |
-| Búsqueda FTS5 local no cubre escala grande    | Medido con 10.000 mensajes (p95 ~4 ms); OpenSearch queda como camino de escala |
-| Permisos incompletos                          | Pruebas de aislamiento y revisión obligatoria                                  |
-| Complejidad de agentes                        | Empezar con herramientas de solo lectura y aprobaciones                        |
-| Copia de recursos de Slack                    | Guía clean-room y revisión de licencias                                        |
+| Riesgo                                        | Mitigación                                                                                                                 |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| SQLite no escala a un equipo grande           | Camino documentado a Postgres; medir antes                                                                                 |
+| Un solo proceso pierde presencia al reiniciar | Reintentos y bootstrap al reconectar; Valkey en fase posterior                                                             |
+| Búsqueda FTS5 local no cubre escala grande    | Medido con 10.000 mensajes (p95 ~4 ms); OpenSearch queda como camino de escala                                             |
+| Permisos incompletos                          | Pruebas de aislamiento y revisión obligatoria                                                                              |
+| Complejidad de agentes                        | Empezar con herramientas de solo lectura y aprobaciones                                                                    |
+| Copia de recursos de Slack                    | Guía clean-room y revisión de licencias                                                                                    |
+| Instalador sin firma y actualización manual   | Aviso claro de SmartScreen y actualización manual documentada; firma y actualizaciones automáticas en los siguientes hitos |
+| Datos locales sin cifrado propio              | Cifrado de disco del sistema como mitigación temporal; cifrado en reposo en los siguientes hitos                           |
 
 ## 14. Definición de terminado
 
@@ -172,3 +175,12 @@ Una función está terminada cuando:
 4. Pasa lint, tipos, pruebas y build.
 5. Está documentada en la matriz de paridad.
 6. Se probó en el navegador o se indicó explícitamente qué no se pudo probar.
+
+## 15. Siguientes hitos
+
+El instalador de Windows 0.2.0 (`releases/Nexo_0.2.0_x64-setup.exe`, 28 997 777 bytes / 27,65 MiB, SHA-256 `555573a7899caa97e5a8410acfa2dbc3dea477322bb635e739ef94071b0bf876`) deja la app instalable, usable de punta a punta y con los datos en `%LOCALAPPDATA%\NexoData`. Se instala ejecutando el `.exe` con doble clic (o en silencio con `/S`) sin pedir administrador. No está firmado con un certificado de pago, así que SmartScreen puede avisar: **Más información → Ejecutar de todas formas**. La actualización es manual: cerrar Nexo, ejecutar el instalador nuevo (se instala encima) y conservar `%LOCALAPPDATA%\NexoData`; las actualizaciones automáticas y la firma de código quedan para los hitos siguientes. El desinstalador elimina programa, accesos directos y claves de registro (incluida `HKCU\Software\Nexo`) y conserva solo los datos de usuario. El detalle está en [docs/DESKTOP.md](DESKTOP.md). Quedan expresamente para hitos siguientes:
+
+- **Actualizaciones automáticas** y firma de código de los instaladores (por ahora la actualización es manual y SmartScreen avisa porque el instalador no está firmado).
+- **Cifrado** de los datos en reposo y de las copias de seguridad, y cifrado adicional de extremo a extremo si se añade.
+- **Agentes en llamadas:** participación de agentes en llamadas de voz y vídeo, además de las mejoras de llamadas grandes con un SFU como LiveKit.
+- Instaladores firmados para macOS y Linux y app móvil con Expo.

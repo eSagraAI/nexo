@@ -325,6 +325,58 @@
   flex: none;
 }
 
+.desktop-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 2px 7px;
+  padding: 5px 8px;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--sidebar-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.desktop-status strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.desktop-status small {
+  flex: none;
+  color: var(--sidebar-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-status.is-online {
+  color: var(--sidebar-ink);
+}
+
+.desktop-status-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f0ba5b;
+  box-shadow: 0 0 0 3px rgba(240, 186, 91, 0.14);
+}
+
+.desktop-status.is-online .desktop-status-dot {
+  background: #58c9a5;
+  box-shadow: 0 0 0 3px rgba(88, 201, 165, 0.14);
+}
+
+.desktop-status.is-offline .desktop-status-dot {
+  background: #f0865d;
+  box-shadow: 0 0 0 3px rgba(240, 134, 93, 0.14);
+}
+
 .sidebar-scroll {
   flex: 1;
   min-height: 0;

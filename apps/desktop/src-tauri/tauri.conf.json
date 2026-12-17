@@ -1,17 +1,16 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Nexo",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "app.nexo.desktop",
   "build": {
-    "frontendDist": "../../web/dist",
-    "beforeBuildCommand": "pnpm --filter @nexo/web build"
+    "frontendDist": "../../web/dist"
   },
   "app": {
     "windows": [
       {
         "label": "main",
-        "title": "Nexo",
+        "title": "Nexo 0.2.0",
         "width": 1240,
         "height": 820,
         "minWidth": 900,
@@ -32,11 +31,16 @@
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
     "publisher": "Nexo",
     "shortDescription": "Espacio de trabajo open source, local y ligero",
-    "longDescription": "Nexo reúne mensajería, canales, hilos, archivos y búsqueda en una app propia, local y open source.",
+    "longDescription": "Nexo reúne mensajería, canales, hilos, foros, archivos, agentes, automatizaciones, copias e importación en una app propia, local y open source. El instalador incluye el servidor local y arranca todo sin pasos manuales.",
     "category": "SocialNetworking",
+    "resources": ["resources/**/*"],
     "windows": {
       "nsis": {
-        "languages": ["Spanish", "English"]
+        "installMode": "currentUser",
+        "languages": ["Spanish", "English"],
+        "displayLanguageSelector": false,
+        "startMenuFolder": "Nexo",
+        "installerHooks": "nsis/hooks.nsh"
       },
       "webviewInstallMode": {
         "type": "downloadBootstrapper"

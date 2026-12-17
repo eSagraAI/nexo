@@ -4,7 +4,7 @@
 
 Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio ordenador, sin depender de servicios de pago. Une mensajería, canales, foros, hilos, archivos y búsqueda en una interfaz propia, rápida y tranquila. El proyecto nace con una idea sencilla: las conversaciones y el contexto de tu equipo deberían vivir en un sitio que puedas entender, ejecutar y controlar.
 
-**Estado:** alpha local (`0.1.0`). El servidor y el cliente web funcionan en un solo proceso, con SQLite integrado. No hay servicios externos obligatorios. Hay app de escritorio para Windows con Tauri 2.
+**Estado:** alpha local (`0.2.0`). El servidor y el cliente web funcionan en un solo proceso, con SQLite integrado. No hay servicios externos obligatorios. Hay instalador de escritorio para Windows (Tauri 2) que incluye el servidor y arranca todo sin pasos manuales: `releases/Nexo_0.2.0_x64-setup.exe` (27,65 MiB).
 
 ## Lo que ya funciona
 
@@ -30,7 +30,7 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 - Rediseño de interfaz con identidad propia: barra lateral con secciones plegables (Favoritos, Canales, Mensajes directos, Personas), cabecera con miembros y búsqueda, mensajes agrupados por autor, separadores de día fijos, acciones flotantes, menú contextual con clic derecho, estados vacíos y esqueletos de carga.
 - Compositor con barra de formato, autocompletado de menciones con `@` y atajos (`Ctrl/Cmd+B`, `I`, `E`).
 - Notificaciones propias tipo Slack: preferencias por persona (todo, solo menciones y respuestas a mis hilos, nada), ajustes por canal y por tema de foro, palabras clave sin distinguir tildes ni mayúsculas, centro de notificaciones con filtros y leído/no leído, No molestar con duración opcional y estado visible junto al nombre, horario de silencio con zona horaria, agrupación de avisos consecutivos del mismo canal y resumen único al volver sin conexión. Las notificaciones del sistema (navegador o app de Windows) respetan No molestar y el horario de silencio y, al pulsarlas, abren el mensaje concreto. Sin push ni correo externo.
-- App de escritorio para Windows con Tauri 2: ventana propia, icono, menú, bandeja del sistema, instancia única y notificaciones nativas.
+- **App de escritorio para Windows con Tauri 2 e instalador NSIS 0.2.0:** la app instalada arranca su propio servidor local (Node.js, servidor y web incluidos en el instalador) si hace falta, reutiliza un Nexo que ya escuche en el puerto 4000 o elige otro puerto libre, y guarda los datos en `%LOCALAPPDATA%\NexoData`. Ventana con título y versión (`Nexo 0.2.0`), estado de conexión en la barra lateral, menú nativo, bandeja del sistema, instancia única, enlaces externos en el navegador, descargas con diálogo nativo (ZIP de exportación y adjuntos), subida de archivos, avisos de llamada y notificaciones nativas. Guía en [docs/DESKTOP.md](docs/DESKTOP.md).
 - Agentes ACP como miembros: se crean desde la interfaz, tienen usuario, avatar, perfil y chip «Agente», se unen a canales o DM con permisos por canal, reciben el historial reciente y responden en streaming con «escribiendo…» y el texto creciendo.
 - Puente ACP por WebSocket (`/acp`) en el servidor y paquete `@nexo/acp` para conectar agentes locales por stdio desde otro proceso u otra máquina, con adaptadores listos para Claude Code, Codex y un agente de demostración local gratuito.
 - Herramientas y control de agentes: llamadas visibles en el canal, aprobaciones humanas con botones cuando el agente pide permiso, botón **Detener turno**, panel **Agentes** con presencia, aprobaciones y auditoría, y rotación de tokens.
@@ -51,7 +51,7 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 
 ## Lo que todavía no está
 
-Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: grabación, transcripción y moderación de llamadas, Clips, workflows avanzados con cola persistente y reintentos, SDK y MCP para agentes, SSO/SCIM, retención, federación entre espacios, notificaciones push, aplicación móvil y firma de los instaladores. La auditoría del espacio (`workspace_audit`) ya cubre ajustes, invitaciones, miembros, canales y emojis, y foros, agentes y automatizaciones tienen la suya propia; falta ampliarla a mensajes y sesiones. Las llamadas funcionan en malla WebRTC para grupos pequeños (máximo 6 participantes, sin SFU LiveKit todavía) y las activas viven en memoria de un solo proceso. Canvas y Listas ya tienen una primera versión propia; faltan vistas guardadas y edición colaborativa con Yjs/TipTap si la carga lo pide. El merge de notas es por bloque de texto, sin CRDT; las imágenes son enlaces URL; los programados, recordatorios y automatizaciones usan un planificador en un solo proceso. Las copias de seguridad son locales (carpeta configurable, sin nube ni cifrado propio), la exportación solo incluye un espacio y no secretos, y la importación acepta ZIP propios, exportaciones estándar de Slack y JSON o ZIP de DiscordChatExporter; los foros e hilos de Discord se tratan como canales de texto normales y no se importan integraciones, tokens, contraseñas ni funciones activas como llamadas, Canvas, listas, Huddles o Clips. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
+Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: grabación, transcripción y moderación de llamadas, Clips, workflows avanzados con cola persistente y reintentos, SDK y MCP para agentes, SSO/SCIM, retención, federación entre espacios, notificaciones push, aplicación móvil y firma de los instaladores. **Las actualizaciones automáticas, el cifrado en reposo y los agentes en llamadas quedan para los siguientes hitos** (la actualización del instalador es manual por ahora y SmartScreen avisa porque no está firmado; ver [docs/DESKTOP.md](docs/DESKTOP.md)). La auditoría del espacio (`workspace_audit`) ya cubre ajustes, invitaciones, miembros, canales y emojis, y foros, agentes y automatizaciones tienen la suya propia; falta ampliarla a mensajes y sesiones. Las llamadas funcionan en malla WebRTC para grupos pequeños (máximo 6 participantes, sin SFU LiveKit todavía) y las activas viven en memoria de un solo proceso. Canvas y Listas ya tienen una primera versión propia; faltan vistas guardadas y edición colaborativa con Yjs/TipTap si la carga lo pide. El merge de notas es por bloque de texto, sin CRDT; las imágenes son enlaces URL; los programados, recordatorios y automatizaciones usan un planificador en un solo proceso. Las copias de seguridad son locales (carpeta configurable, sin nube ni cifrado propio), la exportación solo incluye un espacio y no secretos, y la importación acepta ZIP propios, exportaciones estándar de Slack y JSON o ZIP de DiscordChatExporter; los foros e hilos de Discord se tratan como canales de texto normales y no se importan integraciones, tokens, contraseñas ni funciones activas como llamadas, Canvas, listas, Huddles o Clips. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
 
 ## Empezar
 
@@ -72,6 +72,8 @@ pnpm start
 ```
 
 Abre <http://127.0.0.1:4000>. El servidor sirve el cliente compilado y la API desde el mismo origen. Para cambiar la configuración, copia `.env.example` a `.env` (Nexo lo carga al arrancar sin sobrescribir variables ya definidas).
+
+¿Solo quieres usar Nexo en Windows? Instala `releases/Nexo_0.2.0_x64-setup.exe`: no hace falta Node ni pnpm (ver [docs/DESKTOP.md](docs/DESKTOP.md)).
 
 ### Primeros pasos dentro de Nexo
 
@@ -159,60 +161,38 @@ pnpm --filter @nexo/web exec vitest run src/components/CallRoom.test.ts src/lib/
 
 ## App de escritorio para Windows (Tauri 2)
 
-La app abre la misma web de Nexo en una ventana propia con WebView2, icono de marca, menú nativo en español, bandeja del sistema, instancia única y notificaciones nativas. No duplica la lógica: se conecta al servidor de Nexo que tengas arrancado.
+La app de escritorio 0.2.0 instala Nexo como un programa normal de Windows: al abrirla arranca su propio servidor local si hace falta y muestra la interfaz lista para usar, sin terminal ni pasos manuales. Incluye la web completa (mensajería, foros, administración, perfiles, emojis, copias, exportar e importar, acceso remoto, notificaciones, llamadas, agentes y automatizaciones) y el servidor con Node.js 24 dentro del instalador. La guía detallada está en [docs/DESKTOP.md](docs/DESKTOP.md).
 
-### Requisitos
+### Instalador 0.2.0
 
-- Windows 10 u 11 con **WebView2** (viene con Windows 11 y con Edge actualizado).
-- **Rust** estable para Windows (`x86_64-pc-windows-msvc`).
-- **Visual Studio Build Tools 2022** con la carga de trabajo «Desarrollo para escritorio con C++» y el Windows SDK.
-- **Node.js 24** y **pnpm 11** para compilar la web.
+- **Ruta:** `releases/Nexo_0.2.0_x64-setup.exe` (copia en `apps/desktop/src-tauri/target/release/bundle/nsis/Nexo_0.2.0_x64-setup.exe`).
+- **Tamaño:** 28 997 777 bytes (27,65 MiB). Producto `Nexo`, editor `Nexo`, icono propio, textos del instalador NSIS en español e inglés e instalación por usuario en `%LOCALAPPDATA%\Nexo` sin pedir administrador.
+- **SHA-256:** `555573a7899caa97e5a8410acfa2dbc3dea477322bb635e739ef94071b0bf876` (se puede comprobar con `sha256sum releases/Nexo_0.2.0_x64-setup.exe` o `Get-FileHash releases/Nexo_0.2.0_x64-setup.exe -Algorithm SHA256`).
+- **Instalar:** ejecuta el `.exe` y sigue el asistente; crea accesos directos en el escritorio y en el menú Inicio. También admite instalación silenciosa: `Nexo_0.2.0_x64-setup.exe /S`. Requiere Windows 10/11 de 64 bits; WebView2 viene con Windows 11 y Edge actualizado, y si falta el instalador descarga el bootstrapper oficial.
+- **SmartScreen:** el instalador no está firmado con un certificado de pago. Si Windows muestra «Windows protegió su PC», pulsa **Más información** y **Ejecutar de todas formas** (solo si has descargado el archivo de una fuente fiable); es el aviso esperado. La firma de código queda pendiente.
+- **Datos:** la base SQLite, `uploads/`, `backups/` y `server.log` viven en `%LOCALAPPDATA%\NexoData`, fuera de la carpeta del programa, y se conservan al actualizar o desinstalar. Se puede cambiar con `NEXO_DATA_DIR`.
+- **Actualizar más adelante:** cierra Nexo por completo (**Nexo → Salir de Nexo** o bandeja → **Salir**), ejecuta el instalador nuevo (se instala encima y conserva `%LOCALAPPDATA%\NexoData`) y vuelve a abrir; la ventana y **Acerca de Nexo** mostrarán la versión nueva. No hay actualizaciones automáticas todavía.
+- **Desinstalar:** desde **Aplicaciones instaladas** o `%LOCALAPPDATA%\Nexo\uninstall.exe` (silencioso con `/S`). Borra programa, accesos directos y claves de registro (incluida `HKCU\Software\Nexo`); conserva `%LOCALAPPDATA%\NexoData` a propósito por si reinstalas.
 
-Comprueba en una terminal nueva que responden `cargo --version` y `rustc --version`. Si acabas de instalar Rust, abre otra terminal para que se actualice el PATH.
+### Qué hace la app instalada
 
-### Compilar y ejecutar
+- **Arranque automático:** lanza `resources/server/node.exe resources/server/dist/index.js` en `127.0.0.1:4000` y espera a que responda. Si el puerto 4000 está libre, lo usa; si hay otro servicio, elige un puerto libre sin romperlo; si ya hay un Nexo sano en el puerto (`/api/health` con `"name":"Nexo"`), lo reutiliza y no lo cierra al salir. Con `NEXO_URL` se conecta a otro servidor.
+- **Ventana y estado:** título `Nexo 0.2.0`; en la barra lateral se ve el estado de conexión (`Escritorio conectado`, `reconectando…` o `sin conexión`) y la versión, con URL y carpeta de datos al pasar el ratón. **Ayuda → Acerca de Nexo** muestra versión, servidor y datos.
+- **Escritorio integrado:** los enlaces externos (`http`, `https`, `mailto`) se abren en el navegador o cliente de correo del sistema; la exportación ZIP y los adjuntos se guardan con el diálogo nativo **Guardar como** (abre en Descargas); el compositor sube archivos con el selector nativo; las llamadas piden permiso de micrófono a WebView2 y muestran sus avisos; las notificaciones nativas usan el permiso del sistema y respetan No molestar y el horario de silencio.
+- **Menú, bandeja y atajos:** menú nativo **Nexo** (recargar, salir), **Editar**, **Ir**, **Ver** y **Ayuda**; cerrar con la X oculta en la bandeja (**Abrir Nexo**, **Ocultar Nexo**, **Salir**); `Ctrl+Q` o **Nexo → Salir de Nexo** cierran la app y detienen el servidor hijo. Instancia única y tema del sistema.
 
-1. Arranca el servidor en una terminal y déjala abierta:
+### Compilar desde el código
 
-   ```bash
-   pnpm install
-   pnpm build
-   pnpm start
-   ```
+Requisitos: Windows 10 u 11 con WebView2, **Rust** estable (`x86_64-pc-windows-msvc`), **Visual Studio Build Tools 2022** con «Desarrollo para escritorio con C++» y el Windows SDK, **Node.js 24** y **pnpm 11**. Comprueba con `cargo --version` y `rustc --version` en una terminal nueva.
 
-   Queda escuchando en `http://127.0.0.1:4000`.
+```bash
+pnpm install
+pnpm desktop:build
+```
 
-2. En otra terminal, compila y abre la app:
+`pnpm desktop:build` compila la web y el servidor, prepara los recursos (Node, servidor desplegado con dependencias y web compilada) en `apps/desktop/src-tauri/resources/`, ejecuta `tauri build` y copia el instalador NSIS a `releases/`. El primer build tarda varios minutos; los siguientes son incrementales. El ejecutable queda en `apps/desktop/src-tauri/target/release/nexo-desktop.exe`; para generar solo el ejecutable sin instalador usa `pnpm desktop:app`.
 
-   ```bash
-   pnpm desktop:build
-   ```
-
-   El primer build descarga dependencias de Rust y tarda varios minutos; los siguientes son mucho más rápidos. El ejecutable queda en `apps/desktop/src-tauri/target/release/nexo-desktop.exe` y el instalador NSIS en `apps/desktop/src-tauri/target/release/bundle/nsis/`.
-
-   Para generar solo el ejecutable sin instalador usa `pnpm desktop:app`.
-
-3. Para desarrollar la interfaz con recarga en caliente: `pnpm dev` en una terminal y `pnpm desktop:dev` en otra. Si el servidor no está en `http://127.0.0.1:4000`, define `NEXO_URL` antes de lanzar la app:
-
-   ```powershell
-   $env:NEXO_URL = "http://127.0.0.1:4000"
-   pnpm desktop:dev
-   ```
-
-### Cómo se comporta
-
-- Al abrirse comprueba que el servidor responda. Si no está, muestra un diálogo nativo con **Reintentar** y **Salir** y explica cómo arrancarlo.
-- Cerrar la ventana con la X la oculta en la **bandeja del sistema**. Un clic en el icono de la bandeja la vuelve a mostrar; el menú de la bandeja tiene **Abrir Nexo**, **Ocultar Nexo** y **Salir**. `Ctrl+Q` o **Nexo → Salir de Nexo** cierran del todo.
-- Menú nativo: **Nexo** (recargar, salir), **Editar** (deshacer, rehacer, cortar, copiar, pegar, seleccionar todo), **Ir** (paleta, actividad, guardados, búsqueda en el canal), **Ver** (recargar, pantalla completa, tema, modo compacto) y **Ayuda** (atajos, acerca de).
-- Los atajos del menú se suman a los de la web (`Ctrl+K` paleta, `Ctrl+Shift+F` búsqueda, `?` atajos y el resto en la ayuda de la app).
-- Las notificaciones nativas usan el permiso del sistema. Actívalas en el menú de tu avatar o en la paleta (`Ctrl+K` → «notificaciones»). Respetan **No molestar** y el horario de silencio, y al pulsarlas abren el canal y el mensaje concretos; en Windows el clic se comunica mientras el aviso sigue en pantalla.
-- El tema sigue al de Windows si no has elegido uno en la app.
-- Si abres la app dos veces, se enfoca la ventana existente.
-- La app necesita el servidor de Nexo. Por defecto apunta a `http://127.0.0.1:4000`; puedes cambiarlo con la variable de entorno `NEXO_URL` (por ejemplo `http://192.168.1.20:4000`). Si usas un origen distinto de `127.0.0.1` o `localhost`, añádelo a `remote.urls` en `apps/desktop/src-tauri/capabilities/default.json` y vuelve a compilar.
-
-### Distribuir
-
-El instalador NSIS no está firmado: Windows SmartScreen avisará al ejecutarlo. Para distribuirlo sin avisos hace falta un certificado de firma de código. El icono se regenera desde `apps/desktop/src-tauri/icons/icon.svg` con `pnpm --filter @nexo/desktop icon`.
+Para desarrollar la interfaz con recarga en caliente: `pnpm dev` en una terminal y `pnpm desktop:dev` en otra (con `NEXO_URL` si el servidor no está en `http://127.0.0.1:4000`). El icono se regenera desde `apps/desktop/src-tauri/icons/icon.svg` con `pnpm --filter @nexo/desktop icon`.
 
 ## Agentes ACP (Claude Code, Codex y demo local)
 
@@ -457,7 +437,7 @@ apps/
 packages/
   shared/        Tipos, constantes y eventos compartidos
   acp/           Cliente y agente ACP, puente WebSocket ↔ stdio
-docs/            Plan, paridad, arquitectura, acceso remoto, copias, agentes y decisiones
+docs/            Plan, paridad, arquitectura, escritorio, acceso remoto, copias, agentes y decisiones
 ```
 
 ## Scripts
@@ -497,9 +477,9 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 
 | Medida                                      | Resultado                           | Presupuesto |
 | ------------------------------------------- | ----------------------------------- | ----------- |
-| Bundle JS (gzip)                            | 210,60 KB (sin comprimir 708,10 KB) | 213 KB      |
-| Bundle CSS (gzip)                           | 43,25 KB (sin comprimir 215,36 KB)  | 44 KB       |
-| JS + CSS (gzip)                             | 253,85 KB                           | 255 KB      |
+| Bundle JS (gzip)                            | 211,68 KB (sin comprimir 710,99 KB) | 213 KB      |
+| Bundle CSS (gzip)                           | 43,40 KB (sin comprimir 216,14 KB)  | 44 KB       |
+| JS + CSS (gzip)                             | 255,07 KB                           | 256 KB      |
 | Acuse del servidor al enviar (p95, n=40)    | 1,46 ms                             | < 200 ms    |
 | Carga de mensajes del canal (p95, n=20)     | 4,18 ms                             | < 150 ms    |
 | Búsqueda global FTS5 (p95, n=10)            | 6,78 ms                             | < 300 ms    |

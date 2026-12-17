@@ -5,7 +5,7 @@ import multipart from '@fastify/multipart'
 import rateLimit from '@fastify/rate-limit'
 import fastifyStatic from '@fastify/static'
 import websocket from '@fastify/websocket'
-import { FILE_MAX_BYTES } from '@nexo/shared'
+import { FILE_MAX_BYTES, NEXO_VERSION } from '@nexo/shared'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { AgentManager, type AgentManagerOptions, registerAcpRoute } from './agents/manager.js'
 import { AutomationEngine, startAutomationScheduler } from './automations.js'
@@ -196,6 +196,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     request.log.error(error)
     return reply.code(500).send({ error: 'Algo salió mal por nuestra parte. Inténtalo de nuevo.' })
   })
+
+  app.get('/api/health', async () => ({ name: 'Nexo', version: NEXO_VERSION }))
 
   registerAuthRoutes(app, deps)
   registerCallRoutes(app, deps)

@@ -23,6 +23,7 @@ import {
   type AgentTurnState,
   type AgentTurnTool,
   MESSAGE_MAX_LENGTH,
+  NEXO_VERSION,
 } from '@nexo/shared'
 import type { FastifyInstance } from 'fastify'
 import type { WebSocket } from 'ws'
@@ -588,7 +589,7 @@ export class AgentManager {
     }, this.initializeTimeoutMs)
     conn.handshakeTimer.unref?.()
     try {
-      const info = await conn.client.initialize({ name: 'Nexo', version: '0.1.0' })
+      const info = await conn.client.initialize({ name: 'Nexo', version: NEXO_VERSION })
       const session = await conn.client.newSession({ cwd: this.agentCwd, mcpServers: [] })
       if (conn.closed) return
       conn.info = info

@@ -31,6 +31,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import type { DesktopInfo } from '../lib/desktop'
 import { moveFavorite, orderFavoriteChannels } from '../lib/favorites'
 import { cn } from '../lib/format'
 import { isDndActive } from '../lib/notifications'
@@ -103,6 +104,7 @@ interface SidebarProps {
   onlineIds: Set<string>
   activeChannelId: string | null
   connection: 'online' | 'connecting' | 'offline'
+  desktop?: DesktopInfo | null
   mobileOpen: boolean
   onCloseMobile: () => void
   onOpenChannel: (channelId: string) => void
@@ -147,6 +149,7 @@ export function Sidebar({
   onlineIds,
   activeChannelId,
   connection,
+  desktop = null,
   mobileOpen,
   onCloseMobile,
   onOpenChannel,
@@ -539,7 +542,7 @@ export function Sidebar({
           )}
         </nav>
 
-        {connection !== 'online' && (
+        {connection !== 'online' && !desktop && (
           <div className="connection-pill" role="status">
             <WifiOff size={13} aria-hidden="true" />
             {connection === 'connecting' ? 'Reconectando…' : 'Sin conexión en directo'}
@@ -818,6 +821,23 @@ export function Sidebar({
         </div>
 
         <footer className="sidebar-foot">
+          {desktop && (
+            <div
+              className={`desktop-status is-${connection}`}
+              role="status"
+              title={`${desktop.serverUrl} · ${desktop.dataDir}`}
+            >
+              <span className="desktop-status-dot" aria-hidden="true" />
+              <strong>
+                {connection === 'online'
+                  ? 'Escritorio conectado'
+                  : connection === 'connecting'
+                    ? 'Escritorio · reconectando…'
+                    : 'Escritorio sin conexión'}
+              </strong>
+              <small>v{desktop.version}</small>
+            </div>
+          )}
           <button
             type="button"
             className="me-card"

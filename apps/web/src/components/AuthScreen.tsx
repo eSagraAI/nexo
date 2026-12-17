@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { type FormEvent, lazy, Suspense, useEffect, useState } from 'react'
 import { ApiError, api } from '../api'
+import type { DesktopInfo } from '../lib/desktop'
 import { Brand } from './Logo'
 
 const SourceImportPanel = lazy(() => import('./SourceImportPanel'))
@@ -21,10 +22,17 @@ interface AuthScreenProps {
   inviteCode: string | null
   inviteInfo: InviteInfo | null
   inviteError: string | null
+  desktop?: DesktopInfo | null
   onAuthed: (me: MeResponse) => void
 }
 
-export function AuthScreen({ inviteCode, inviteInfo, inviteError, onAuthed }: AuthScreenProps) {
+export function AuthScreen({
+  inviteCode,
+  inviteInfo,
+  inviteError,
+  desktop = null,
+  onAuthed,
+}: AuthScreenProps) {
   const [mode, setMode] = useState<'login' | 'register' | 'import'>('register')
   const [importSource, setImportSource] = useState<'nexo' | 'slack' | 'discord'>('nexo')
   const [name, setName] = useState('')
@@ -446,7 +454,11 @@ export function AuthScreen({ inviteCode, inviteInfo, inviteError, onAuthed }: Au
           </p>
         </div>
         <footer className="auth-legal">
-          <span>Nexo 0.1 · proyecto personal open source</span>
+          <span>
+            {desktop
+              ? `Nexo ${desktop.version} · escritorio conectado`
+              : 'Nexo 0.2 · proyecto personal open source'}
+          </span>
           <span>Licencia AGPL-3.0</span>
         </footer>
       </section>

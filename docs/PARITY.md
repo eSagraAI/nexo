@@ -90,18 +90,18 @@ Estados: **Hecho** (funciona y está probado), **Parcial** (hay una base utiliza
 
 ## Empresa y escala
 
-| Capacidad                     | Estado    | Notas                                                                             |
-| ----------------------------- | --------- | --------------------------------------------------------------------------------- |
-| SSO SAML/OIDC                 | Pendiente | —                                                                                 |
-| SCIM                          | Pendiente | —                                                                                 |
-| Auditoría y retención         | Pendiente | Retención pendiente; auditoría del espacio en **Búsqueda y datos**                |
-| Federación entre espacios     | Pendiente | «Connect» propio en fase 8                                                        |
-| Importador de Slack           | Pendiente | Solo exportaciones oficiales                                                      |
-| Gateway separado              | Pendiente | Un proceso hoy                                                                    |
-| Postgres/Valkey/S3/OpenSearch | Pendiente | Camino documentado, no implementado                                               |
-| Alta disponibilidad           | Pendiente | —                                                                                 |
-| Aplicación de escritorio      | Parcial   | Tauri 2 para Windows funcionando; falta firma e instaladores de otras plataformas |
-| Aplicación móvil              | Pendiente | Expo en fase 9                                                                    |
+| Capacidad                     | Estado    | Notas                                                                                                                                        |
+| ----------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| SSO SAML/OIDC                 | Pendiente | —                                                                                                                                            |
+| SCIM                          | Pendiente | —                                                                                                                                            |
+| Auditoría y retención         | Pendiente | Retención pendiente; auditoría del espacio en **Búsqueda y datos**                                                                           |
+| Federación entre espacios     | Pendiente | «Connect» propio en fase 8                                                                                                                   |
+| Importador de Slack           | Pendiente | Solo exportaciones oficiales                                                                                                                 |
+| Gateway separado              | Pendiente | Un proceso hoy                                                                                                                               |
+| Postgres/Valkey/S3/OpenSearch | Pendiente | Camino documentado, no implementado                                                                                                          |
+| Alta disponibilidad           | Pendiente | —                                                                                                                                            |
+| Aplicación de escritorio      | Parcial   | Tauri 2 para Windows con instalador 0.2.0 y servidor incluido; faltan firma, actualizaciones automáticas e instaladores de otras plataformas |
+| Aplicación móvil              | Pendiente | Expo en fase 9                                                                                                                               |
 
 ## Acceso remoto y operación
 

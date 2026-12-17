@@ -7,5 +7,14 @@
   "remote": {
     "urls": ["http://127.0.0.1:*/**", "http://localhost:*/**"]
   },
-  "permissions": ["core:default", "core:event:default", "notification:default"]
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "notification:default",
+    "allow-desktop-info",
+    "allow-open-external",
+    "allow-pick-save-path",
+    "allow-write-download-chunk",
+    "allow-desktop-quit"
+  ]
 }

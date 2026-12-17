@@ -180,6 +180,20 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Fixtures reales de ambos formatos, 6 pruebas de integración, `SourceImportPanel` en trozo perezoso y presupuesto del bundle revisado a 213/44/255 KB gzip con justificación.
 - [ ] Integraciones activas, llamadas, Huddles, Clips, Canvas y listas de Slack, hilos nativos de foros de Discord y adjuntos enlazados a la CDN de Discord (no se descargan).
 
+## Hito — Instalador de escritorio 0.2.0 para Windows (fase 9)
+
+**Estado: completado en lo esencial (instalador por usuario sin firma y actualización manual).**
+
+- [x] Versión 0.2.0 en todos los paquetes, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`, título de la ventana, pantalla de acceso, estado de escritorio y `GET /api/health` (`{"name":"Nexo","version":"0.2.0"}`).
+- [x] Instalador NSIS por usuario (`currentUser`) con producto `Nexo`, editor `Nexo`, icono propio, textos en español e inglés, accesos directos en escritorio y menú Inicio; archivo final `releases/Nexo_0.2.0_x64-setup.exe` (28 997 777 bytes / 27,65 MiB; SHA-256 `555573a7899caa97e5a8410acfa2dbc3dea477322bb635e739ef94071b0bf876`), copia idéntica del bundle NSIS. Gancho NSIS `NSIS_HOOK_POSTUNINSTALL` (`nsis/hooks.nsh`) para borrar siempre `HKCU\Software\Nexo` al desinstalar aunque se conserven los datos.
+- [x] Servidor incluido como recurso: Node.js 24, servidor desplegado con dependencias (`pnpm deploy --legacy`) y web compilada en `resources/`. La app instalada arranca el servidor en `127.0.0.1:4000`, reutiliza un Nexo que ya escuche ahí, elige un puerto libre si el 4000 está ocupado por otro servicio, espera a que esté listo y detiene el servidor hijo al salir.
+- [x] Datos estables en `%LOCALAPPDATA%\NexoData` (`nexo.db`, `uploads/`, `backups/`, `server.log`), fuera de la carpeta del programa (`%LOCALAPPDATA%\Nexo`), con `NEXO_DATA_DIR` como alternativa.
+- [x] Escritorio: estado de conexión y versión en la barra lateral, título `Nexo 0.2.0`, **Acerca de** con versión/servidor/datos, enlaces externos abiertos en el navegador, descargas con diálogo nativo (ZIP de exportación y adjuntos, por bloques, con Descargas como carpeta inicial), subida de archivos, avisos de llamada y notificaciones nativas.
+- [x] Permisos ACL de Tauri para los comandos propios (`desktop_info`, `open_external`, `pick_save_path`, `write_download_chunk`, `desktop_quit`) generados desde `build.rs` y declarados en `capabilities/default.json`.
+- [x] Prueba real del artefacto final: instalación silenciosa como usuario y apertura desde el acceso directo del menú Inicio, cuenta nueva, espacio inicial y segundo espacio, mensajes, foro con tema y respuesta, adjunto subido y descargado con diálogo nativo, notificaciones, notificación nativa, llamada con permiso de micrófono y aviso, exportación ZIP con diálogo nativo abierto en Descargas y contenido verificado, enlace externo abierto en el navegador y URL no permitida rechazada, cierre limpio, reapertura sin pérdida de datos, reutilización de servidor existente en el puerto 4000, puerto ocupado por otro servicio, y desinstalación limpia (`/S`) que elimina programa, accesos directos, entrada de desinstalación y `HKCU\Software\Nexo`, conservando `%LOCALAPPDATA%\NexoData`.
+- [x] Documentación: `docs/DESKTOP.md`, README, `docs/PLAN.md`, `docs/PARITY.md`, `ROADMAP.md` y `CHANGELOG.md` con ruta, tamaño y SHA-256 del instalador, instalación, aviso de SmartScreen, actualización manual, datos y desinstalación.
+- [ ] **Para los siguientes hitos:** actualizaciones automáticas y firma de código del instalador; cifrado de datos en reposo y copias; agentes en llamadas; instaladores para macOS y Linux.
+
 ## Fase 3 — Búsqueda, archivos y retención
 
 **Estado: parcial, con búsqueda de texto completo local funcionando.**
@@ -199,6 +213,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Compartir pantalla (destacada en escritorio y desplegable en móvil).
 - [ ] Migrar a LiveKit para llamadas grandes (más de 6 participantes).
 - [ ] Grabación y transcripción.
+- [ ] Agentes en llamadas (participación de agentes en voz y vídeo; siguiente hito).
 - [ ] Clips de vídeo y audio.
 - [ ] Controles de moderación y permisos por canal para llamadas.
 
@@ -259,6 +274,9 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 ## Fase 9 — Aplicaciones y escala
 
 - [x] Aplicación de escritorio para Windows con Tauri 2 (ventana propia, icono, menú nativo, atajos, notificaciones, bandeja, tema del sistema y comprobación del servidor al arrancar).
+- [x] Instalador Windows 0.2.0 por usuario con servidor incluido, arranque automático, datos en `%LOCALAPPDATA%\NexoData` y prueba real de instalación, uso y desinstalación (hito del instalador de escritorio).
+- [ ] Actualizaciones automáticas y firma de código del instalador (siguientes hitos; la actualización actual es manual y SmartScreen avisa).
+- [ ] Cifrado en reposo de datos y copias (siguiente hito).
 - [ ] Aplicación móvil con React Native y Expo.
 - [ ] Gateway WebSocket separado y workers.
 - [ ] Despliegue Kubernetes/Helm y recuperación a un punto en el tiempo.
@@ -290,4 +308,4 @@ Las metas se medirán en CI y en pruebas de carga antes de una 1.0:
 - **Seguridad.** Faltan verificación de correo, recuperación de contraseña, auditoría general del espacio y límites distribuidos. Los foros tienen auditoría propia (`forum_audit`) y permisos de publicación/moderación; los agentes tienen auditoría propia (`agent_audit`), aprobaciones humanas, límites, modo de prueba y defensa básica ante inyección. Las notas y listas comprueban pertenencia al canal, pero no tienen auditoría propia ni cifrado en reposo.
 - **Programados y notas.** El ticker de mensajes programados y recordatorios corre en el proceso del servidor; con varias réplicas hará falta un coordinador o cola persistente. La edición concurrente de notas usa merge de texto por bloque, no CRDT, y las imágenes son enlaces externos.
 - **Agentes.** El puente y el flujo ACP funcionan y están medidos en loopback; la calidad y la latencia con Claude Code o Codex dependen de sus adaptadores y de sus modelos externos, que no se incluyen en el repositorio.
-- **Clientes nativos.** La app de escritorio de Windows (Tauri 2) se compila y funciona; la app móvil con Expo y las compilaciones firmadas para distribuir quedan pendientes.
+- **Clientes nativos y escritorio.** La app de escritorio de Windows (Tauri 2) tiene instalador 0.2.0 y funciona de punta a punta, pero no está firmada (SmartScreen avisa) y se actualiza a mano; las actualizaciones automáticas, la firma, el cifrado en reposo y los agentes en llamadas quedan para los siguientes hitos, igual que la app móvil con Expo.

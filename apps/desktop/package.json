@@ -1,13 +1,15 @@
 {
   "name": "@nexo/desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "App de escritorio de Nexo para Windows, construida con Tauri 2.",
   "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "tauri dev",
-    "build": "tauri build",
-    "build:app": "tauri build --no-bundle",
+    "prepare": "node scripts/prepare-resources.mjs",
+    "collect": "node scripts/copy-installer.mjs",
+    "build": "pnpm run prepare && tauri build && pnpm run collect",
+    "build:app": "pnpm run prepare && tauri build --no-bundle",
     "icon:png": "node scripts/icon.mjs",
     "icon": "node scripts/icon.mjs && tauri icon src-tauri/icons/source.png"
   },

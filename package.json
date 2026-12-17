@@ -1,6 +1,6 @@
 {
   "name": "nexo",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Nexo: espacio de trabajo open source, local y ligero para personas y agentes.",
   "license": "AGPL-3.0-only",
@@ -18,8 +18,8 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "desktop:dev": "pnpm --filter @nexo/desktop dev",
-    "desktop:build": "pnpm --filter @nexo/desktop build",
-    "desktop:app": "pnpm --filter @nexo/desktop build:app",
+    "desktop:build": "pnpm build && pnpm --filter @nexo/desktop build",
+    "desktop:app": "pnpm build && pnpm --filter @nexo/desktop build:app",
     "bundle:check": "node scripts/check-bundle.mjs",
     "perf": "node scripts/perf-check.mjs",
     "perf:agents": "node scripts/agent-check.mjs",
