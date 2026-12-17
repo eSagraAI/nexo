@@ -56,11 +56,17 @@ afterEach(async () => {
 
 async function makeApp(
   label = 'app',
+  options: { withWebBuild?: boolean } = {},
 ): Promise<{ app: FastifyInstance; dataDir: string; uploadsDir: string }> {
   appCounter += 1
   const dataDir = path.join(rootDir, `${label}-${appCounter}`)
   const uploadsDir = path.join(dataDir, 'uploads')
+  const webDistDir = path.join(dataDir, 'missing-web')
   fs.mkdirSync(dataDir, { recursive: true })
+  if (options.withWebBuild) {
+    fs.mkdirSync(webDistDir, { recursive: true })
+    fs.writeFileSync(path.join(webDistDir, 'index.html'), '<!doctype html><title>build web</title>')
+  }
   const app = await buildApp({
     config: {
       dataDir,
@@ -68,7 +74,7 @@ async function makeApp(
       uploadsDir,
       backupDir: path.join(dataDir, 'backups'),
       backupIntervalHours: 0,
-      webDistDir: path.join(dataDir, 'missing-web'),
+      webDistDir,
       logger: false,
     },
     logger: false,
@@ -1249,6 +1255,26 @@ describe('rechazo de copias inválidas', () => {
     )
     expect(response.statusCode).toBe(400)
     expect((response.json() as { error: string }).error).toMatch(/copia no es válida/i)
+    expect((await app.inject({ method: 'GET', url: '/api/import/available' })).json()).toEqual({
+      available: true,
+    })
+  })
+
+  it('conserva el mensaje claro de error de importación cuando existe el build web', async () => {
+    const { app } = await makeApp('with-web-build', { withWebBuild: true })
+    const home = await app.inject({ method: 'GET', url: '/' })
+    expect(home.statusCode).toBe(200)
+    expect(home.body).toContain('build web')
+    const response = await importZip(
+      app,
+      buildTestZip([{ name: 'uploads/suelto', data: Buffer.from('sin manifiesto') }]),
+      { name: 'Alice', email: 'alice@example.com', secret: NEW_PASSWORD },
+    )
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toEqual({
+      error: expect.stringMatching(/La copia no es válida/i),
+      code: 'INVALID_EXPORT',
+    })
     expect((await app.inject({ method: 'GET', url: '/api/import/available' })).json()).toEqual({
       available: true,
     })

@@ -18,7 +18,7 @@ Hay dos mecanismos distintos y complementarios:
 
 - Carpeta por defecto: `data/backups/` (dentro de `NEXO_DATA_DIR`, que por defecto es `./data`).
 - Se cambia con `NEXO_BACKUP_DIR`. No puede estar dentro de `data/uploads` (ni ser la misma carpeta), para no copiarse a sí misma.
-- Cada copia es una carpeta con nombre `backup-AAAAMMDDTHHMMSSmmm-manual` o `backup-…-automatic`:
+- Cada copia es una carpeta con nombre `backup-AAAAMMDDHHMMSSmmm-manual` o `backup-…-automatic` (fecha y hora UTC con milisegundos):
   - `nexo.db`: instantánea consistente de SQLite tomada con la API de copia en línea de `node:sqlite`, con el servidor en marcha y sin pararlo.
   - `uploads/`: adjuntos (`uploads/<clave>`), avatares (`uploads/avatars/`), emojis (`uploads/emojis/`) e iconos de espacio (`uploads/workspace-icons/`).
   - `manifest.json`: formato `nexo-backup`, versión `1`, tipo (`manual`, `automatic` o `pre-restore`), fecha, tamaño y número de archivos.
@@ -56,10 +56,10 @@ El comando usa las mismas variables que el servidor (`NEXO_DATA_DIR`, `NEXO_BACK
 pnpm backup:restore
 
 # Restaura una copia concreta (pide confirmación escribiendo RESTAURAR)
-pnpm backup:restore data/backups/backup-20261217T100000123-manual
+pnpm backup:restore data/backups/backup-20261217100000123-manual
 
 # Para scripts o automatizaciones, sin pregunta interactiva
-pnpm backup:restore data/backups/backup-20261217T100000123-manual --yes
+pnpm backup:restore data/backups/backup-20261217100000123-manual --yes
 ```
 
 Pasos que hace el script, en este orden:
@@ -67,7 +67,7 @@ Pasos que hace el script, en este orden:
 1. **Valida la copia antes de tocar nada**: existe la carpeta, `manifest.json` es válido (`format: nexo-backup`, versión 1, `dbFile: nexo.db`, `uploadsDir: uploads`, tipo y fecha válidos), `uploads/` es una carpeta normal sin enlaces simbólicos, y `nexo.db` abre como SQLite con `PRAGMA integrity_check = ok`, versión de esquema compatible (1–11) y tablas obligatorias.
 2. Muestra un resumen (fecha, tipo, usuarios, espacios, canales, mensajes, archivos y tamaño) y advierte de que reemplazará la base y los archivos actuales.
 3. Pide confirmación escribiendo exactamente `RESTAURAR`. Cualquier otra respuesta o cerrar la entrada cancela sin cambiar nada. `--yes` salta este paso.
-4. Guarda una **copia previa** de la base actual y de `uploads/` en `pre-restore-AAAAMMDDTHHMMSS` dentro de `NEXO_BACKUP_DIR`, con su propio `manifest.json`.
+4. Guarda una **copia previa** de la base actual y de `uploads/` en `pre-restore-AAAAMMDDHHMMSSmmm` dentro de `NEXO_BACKUP_DIR`, con su propio `manifest.json`.
 5. Copia la base y los archivos restaurados a una carpeta temporal, vuelve a validar la base copiada y sustituye `nexo.db`, sus `-wal`/`-shm` y `uploads/` de forma atómica por lotes, con vuelta atrás si algo falla.
 6. Termina con `✔ Copia restaurada. Nexo está listo para arrancar con «pnpm start».`
 

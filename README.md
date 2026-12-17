@@ -93,7 +93,7 @@ Nexo hace copias en caliente de toda la instalación (base SQLite y archivos sub
 # NEXO_BACKUP_KEEP=7              # 1–365
 
 # Restaurar una copia con el servidor detenido (pide escribir RESTAURAR)
-pnpm backup:restore data/backups/backup-20261217T100000123-manual
+pnpm backup:restore data/backups/backup-20261217100000123-manual
 pnpm start
 ```
 

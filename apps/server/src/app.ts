@@ -164,6 +164,38 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     return payload
   })
 
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof HttpError) {
+      return reply.code(error.statusCode).send({ error: error.message, code: error.code })
+    }
+    const candidate = error as {
+      code?: string
+      statusCode?: number
+      message?: string
+      validation?: unknown
+    }
+    if (candidate.code === 'FST_REQ_FILE_TOO_LARGE' || candidate.code === 'FST_FILES_LIMIT') {
+      return reply.code(413).send({ error: 'El archivo supera el límite de 10 MB.' })
+    }
+    if (candidate.statusCode === 429) {
+      return reply.code(429).send({ error: 'Demasiadas peticiones. Espera un momento.' })
+    }
+    if (candidate.validation || candidate.statusCode === 400) {
+      return reply.code(400).send({ error: 'Revisa los datos enviados.' })
+    }
+    if (
+      typeof candidate.statusCode === 'number' &&
+      candidate.statusCode >= 400 &&
+      candidate.statusCode < 500
+    ) {
+      return reply
+        .code(candidate.statusCode)
+        .send({ error: candidate.message ?? 'Solicitud no válida.' })
+    }
+    request.log.error(error)
+    return reply.code(500).send({ error: 'Algo salió mal por nuestra parte. Inténtalo de nuevo.' })
+  })
+
   registerAuthRoutes(app, deps)
   registerCallRoutes(app, deps)
   registerWorkspaceRoutes(app, deps)
@@ -242,38 +274,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       return reply.type('text/html; charset=utf-8').sendFile('index.html')
     }
     return reply.code(404).send({ error: 'No encontrado.' })
-  })
-
-  app.setErrorHandler((error, request, reply) => {
-    if (error instanceof HttpError) {
-      return reply.code(error.statusCode).send({ error: error.message, code: error.code })
-    }
-    const candidate = error as {
-      code?: string
-      statusCode?: number
-      message?: string
-      validation?: unknown
-    }
-    if (candidate.code === 'FST_REQ_FILE_TOO_LARGE' || candidate.code === 'FST_FILES_LIMIT') {
-      return reply.code(413).send({ error: 'El archivo supera el límite de 10 MB.' })
-    }
-    if (candidate.statusCode === 429) {
-      return reply.code(429).send({ error: 'Demasiadas peticiones. Espera un momento.' })
-    }
-    if (candidate.validation || candidate.statusCode === 400) {
-      return reply.code(400).send({ error: 'Revisa los datos enviados.' })
-    }
-    if (
-      typeof candidate.statusCode === 'number' &&
-      candidate.statusCode >= 400 &&
-      candidate.statusCode < 500
-    ) {
-      return reply
-        .code(candidate.statusCode)
-        .send({ error: candidate.message ?? 'Solicitud no válida.' })
-    }
-    request.log.error(error)
-    return reply.code(500).send({ error: 'Algo salió mal por nuestra parte. Inténtalo de nuevo.' })
   })
 
   app.addHook('onClose', async () => {
