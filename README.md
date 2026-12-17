@@ -457,9 +457,9 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 
 | Medida                                      | Resultado                           | Presupuesto |
 | ------------------------------------------- | ----------------------------------- | ----------- |
-| Bundle JS (gzip)                            | 203,09 KB (sin comprimir 681,36 KB) | 205 KB      |
+| Bundle JS (gzip)                            | 203,11 KB (sin comprimir 681,35 KB) | 205 KB      |
 | Bundle CSS (gzip)                           | 41,09 KB (sin comprimir 204,86 KB)  | 42 KB       |
-| JS + CSS (gzip)                             | 244,18 KB                           | 247 KB      |
+| JS + CSS (gzip)                             | 244,20 KB                           | 247 KB      |
 | Acuse del servidor al enviar (p95, n=40)    | 1,46 ms                             | < 200 ms    |
 | Carga de mensajes del canal (p95, n=20)     | 4,18 ms                             | < 150 ms    |
 | Búsqueda global FTS5 (p95, n=10)            | 6,78 ms                             | < 300 ms    |
@@ -478,7 +478,7 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 | Programar mensaje (p95, n=10)               | 1,58 ms                             | < 200 ms    |
 | Crear recordatorio (p95, n=10)              | 1,01 ms                             | < 200 ms    |
 
-El presupuesto del bundle (205/42/247 KB gzip) se mantiene tras el hito de acceso remoto: el cliente suma +0,81 KB de JS y +0,02 KB de CSS gzip respecto al hito de administración (sincronización de `publicUrl`, URLs ICE extra en `iceServers` del `RTCPeerConnection`, candidatos host de Tailscale, aviso de conexión insegura y punto de inyección para su prueba de render), sin trozos nuevos, y queda en 203,09 KB JS, 41,09 KB CSS y 244,18 KB total, con margen de 1,91/0,91/2,82 KB. El presupuesto se había revisado en el hito de administración y personalización de 191/39/230 KB a 205/42/247 KB gzip: `WorkspaceAdminPanel` (7,80 KB gzip de JS y 2,05 KB de CSS `admin-*.css`) y `ProfileModal` (2,92 KB gzip de JS y 0,38 KB de CSS `profile-*.css`) se cargan con `React.lazy`, solo al abrir cada uno. La justificación completa y el historial están en [docs/PLAN.md](docs/PLAN.md).
+El presupuesto del bundle (205/42/247 KB gzip) se mantiene tras el hito de acceso remoto: el cliente suma +0,83 KB de JS y +0,02 KB de CSS gzip respecto al hito de administración (sincronización de `publicUrl`, URLs ICE extra en `iceServers` del `RTCPeerConnection`, candidatos host de Tailscale, aviso de conexión insegura y punto de inyección para su prueba de render), sin trozos nuevos, y queda en 203,11 KB JS, 41,09 KB CSS y 244,20 KB total, con margen de 1,89/0,91/2,80 KB. El presupuesto se había revisado en el hito de administración y personalización de 191/39/230 KB a 205/42/247 KB gzip: `WorkspaceAdminPanel` (7,80 KB gzip de JS y 2,05 KB de CSS `admin-*.css`) y `ProfileModal` (2,92 KB gzip de JS y 0,38 KB de CSS `profile-*.css`) se cargan con `React.lazy`, solo al abrir cada uno. La justificación completa y el historial están en [docs/PLAN.md](docs/PLAN.md).
 
 Medidas de interfaz en Chromium local con `window.__nexoPerf.summary()` (escritorio 1360×860, build de producción y pocos mensajes):
 
