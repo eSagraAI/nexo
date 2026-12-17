@@ -548,6 +548,36 @@ export interface ClientConfigResponse {
   publicUrl: string | null
 }
 
+export type BackupRunKind = 'manual' | 'automatic'
+export type BackupRunStatus = 'success' | 'error'
+
+export interface BackupRunInfo {
+  id: string
+  kind: BackupRunKind
+  status: BackupRunStatus
+  backupName: string | null
+  createdAt: string
+  durationMs: number
+  sizeBytes: number
+  error: string | null
+  triggeredByName: string
+}
+
+export interface BackupStatusResponse {
+  last: BackupRunInfo | null
+  runs: BackupRunInfo[]
+  config: {
+    directory: string
+    intervalHours: number
+    keep: number
+    automatic: boolean
+  }
+}
+
+export interface ImportAvailabilityResponse {
+  available: boolean
+}
+
 export type InviteStatus = 'active' | 'expired' | 'used_up' | 'revoked'
 
 export interface WorkspaceInvite {

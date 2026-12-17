@@ -9,6 +9,7 @@ import { FILE_MAX_BYTES } from '@nexo/shared'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { AgentManager, type AgentManagerOptions, registerAcpRoute } from './agents/manager.js'
 import { AutomationEngine, startAutomationScheduler } from './automations.js'
+import { BackupManager, startBackupScheduler } from './backups.js'
 import { CallManager } from './calls.js'
 import { type AppConfig, loadConfig } from './config.js'
 import { openDatabase } from './db.js'
@@ -27,6 +28,7 @@ import { registerAdminRoutes } from './routes/admin.js'
 import { registerAgentRoutes } from './routes/agents.js'
 import { registerAuthRoutes } from './routes/auth.js'
 import { registerAutomationRoutes } from './routes/automations.js'
+import { registerBackupRoutes } from './routes/backup.js'
 import { registerCallRoutes } from './routes/calls.js'
 import { registerChannelRoutes } from './routes/channels.js'
 import { registerFileRoutes } from './routes/files.js'
@@ -46,6 +48,8 @@ export interface BuildAppOptions {
   agents?: AgentManagerOptions
   schedulerIntervalMs?: number
   automationIntervalMs?: number
+  backupCheckIntervalMs?: number
+  backupIntervalMs?: number
   automationNow?: () => Date
   notificationNow?: () => Date
   now?: () => Date
@@ -143,7 +147,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const collab = new NoteCollab(db, hub)
   const calls = new CallManager(db, hub, agents)
   const clock = options.now ?? (() => new Date())
-  const deps = { db, config, hub, agents, calls, automations, notifications, now: clock }
+  const backups = new BackupManager(db, config, clock)
+  const deps = { db, config, hub, agents, calls, automations, notifications, backups, now: clock }
 
   app.addHook('onSend', async (request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff')
@@ -163,6 +168,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerCallRoutes(app, deps)
   registerWorkspaceRoutes(app, deps)
   registerAdminRoutes(app, deps)
+  registerBackupRoutes(app, deps)
   registerChannelRoutes(app, deps)
   registerMessageRoutes(app, deps)
   registerForumRoutes(app, deps)
@@ -211,6 +217,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     automations,
     options.automationIntervalMs ?? 1000,
   )
+  const stopBackupScheduler = startBackupScheduler(backups, {
+    checkIntervalMs: options.backupCheckIntervalMs,
+    intervalMs: options.backupIntervalMs,
+  })
 
   const hasWebBuild = fs.existsSync(path.join(config.webDistDir, 'index.html'))
   if (hasWebBuild) {
@@ -269,6 +279,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.addHook('onClose', async () => {
     stopScheduler()
     stopAutomationScheduler()
+    stopBackupScheduler()
     collab.close()
     calls.close()
     agents.close()

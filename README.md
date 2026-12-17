@@ -42,6 +42,7 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 - Enlaces internos con tarjeta: al pegar `/notes/:id`, `/lists/:id`, `/forum/topics/:id` o `/m/:id` en el chat se muestra una tarjeta con título y contexto (en mensajes, autor, canal y texto); también se puede insertar una nota o lista como vista previa.
 - Llamadas de voz y vídeo en canales de chat y DM, estilo Huddles: WebRTC directo en malla para hasta 6 personas con señalización propia por WebSocket, cámara y pantalla compartida (destacada en escritorio y en panel desplegable en móvil), indicador de quién habla, silencio, minimizar, aviso en el canal al empezar, tono y aviso al entrar alguien, confirmación si ya estás en otra llamada, estado «En llamada» junto al nombre, aviso si la conexión no es segura y mensaje final con duración y participantes. Sin servicios de pago; para llamadas entre redes se usan candidatos ICE de Tailscale (`100.x`) o coturn, documentado en [docs/CALLS.md](docs/CALLS.md).
 - **Acceso remoto** detrás de Cloudflare Tunnel (`cloudflared`) o Tailscale Serve/Funnel: cabeceras reenviadas (`X-Forwarded-For`, `X-Forwarded-Proto`, `CF-Connecting-IP`) confiables solo desde `NEXO_TRUSTED_PROXIES`, IP real del limitador, cookies `Secure` automáticas por HTTPS real, URL pública para invitaciones y enlaces (`NEXO_PUBLIC_URL`), CORS configurable (`NEXO_CORS_ORIGINS`), comprobación de origen en `/ws` y `pnpm remote:check`. Guía paso a paso en [docs/REMOTE.md](docs/REMOTE.md).
+- **Copias de seguridad, restauración y exportación:** copias automáticas y manuales en caliente de toda la instalación (SQLite + `uploads/`) en una carpeta configurable con programación y retención; botón **Crear copia ahora** en **Administrar espacio → Copias** con estado de la última copia, historial, permisos y auditoría; `pnpm backup:restore` valida la copia, pide confirmación, guarda una copia previa `pre-restore-*` y restaura base y archivos; exportación ZIP en streaming solo para el propietario (canales, mensajes, hilos, foros, notas, listas, miembros, reacciones y archivos, sin contraseñas, tokens ni invitaciones) e importación en una instalación vacía con validación estricta de formato, versión y rutas. Guía en [docs/BACKUP.md](docs/BACKUP.md).
 - Emojis personalizados del espacio: los administradores suben imágenes propias (PNG/JPG/GIF/WebP validadas por bytes mágicos, 128 KB, hasta 100 por espacio) con nombre normalizado, las buscan en el selector, las usan en reacciones y en el texto con `:nombre:` y las borran de forma segura (se eliminan sus reacciones y su archivo del servidor).
 - Interfaz adaptable: en móvil la conversación ocupa el ancho, la navegación es un cajón lateral y los paneles se abren a pantalla completa.
 - Listas largas con pintado diferido (`content-visibility`), paneles pesados con carga perezosa (`WorkspaceAdminPanel`, `ProfileModal` y su CSS propio incluidos), trampa de foco en modales, pestañas de administración navegables con flechas/Inicio/Fin y componentes de mensaje memoizados.
@@ -49,7 +50,7 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 
 ## Lo que todavía no está
 
-Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: grabación, transcripción y moderación de llamadas, Clips, workflows avanzados con cola persistente y reintentos, SDK y MCP para agentes, SSO/SCIM, retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. La auditoría del espacio (`workspace_audit`) ya cubre ajustes, invitaciones, miembros, canales y emojis, y foros, agentes y automatizaciones tienen la suya propia; falta ampliarla a mensajes y sesiones. Las llamadas funcionan en malla WebRTC para grupos pequeños (máximo 6 participantes, sin SFU LiveKit todavía) y las activas viven en memoria de un solo proceso. Canvas y Listas ya tienen una primera versión propia; faltan vistas guardadas y edición colaborativa con Yjs/TipTap si la carga lo pide. El merge de notas es por bloque de texto, sin CRDT; las imágenes son enlaces URL; los programados, recordatorios y automatizaciones usan un planificador en un solo proceso. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
+Nexo no es todavía un reemplazo completo de Slack. Están en la hoja de ruta: grabación, transcripción y moderación de llamadas, Clips, workflows avanzados con cola persistente y reintentos, SDK y MCP para agentes, SSO/SCIM, retención, federación entre espacios, importador de Slack, notificaciones push, aplicación móvil y firma de los instaladores. La auditoría del espacio (`workspace_audit`) ya cubre ajustes, invitaciones, miembros, canales y emojis, y foros, agentes y automatizaciones tienen la suya propia; falta ampliarla a mensajes y sesiones. Las llamadas funcionan en malla WebRTC para grupos pequeños (máximo 6 participantes, sin SFU LiveKit todavía) y las activas viven en memoria de un solo proceso. Canvas y Listas ya tienen una primera versión propia; faltan vistas guardadas y edición colaborativa con Yjs/TipTap si la carga lo pide. El merge de notas es por bloque de texto, sin CRDT; las imágenes son enlaces URL; los programados, recordatorios y automatizaciones usan un planificador en un solo proceso. Las copias de seguridad son locales (carpeta configurable, sin nube ni cifrado propio), la exportación solo incluye un espacio y no secretos, y la importación acepta únicamente ZIP propios en una instalación vacía; el importador de Slack sigue pendiente. La [matriz de paridad](docs/PARITY.md) dice qué está hecho, qué es parcial y qué falta.
 
 ## Empezar
 
@@ -80,6 +81,30 @@ Abre <http://127.0.0.1:4000>. El servidor sirve el cliente compilado y la API de
 5. Pulsa `Ctrl/Cmd + K` para abrir la paleta de comandos o `?` para ver todos los atajos.
 
 Los datos se guardan en `data/nexo.db` y `data/uploads/`. Puedes cambiar la carpeta con `NEXO_DATA_DIR`.
+
+## Copias de seguridad, restauración y exportación
+
+Nexo hace copias en caliente de toda la instalación (base SQLite y archivos subidos) en `NEXO_BACKUP_DIR` (por defecto `data/backups`), con programación y retención configurables, botón **Crear copia ahora** en **Administrar espacio → Copias**, estado de la última copia e historial auditado. El propietario puede descargar un ZIP portable del espacio (sin contraseñas ni tokens) y subirlo en una instalación vacía para recuperar canales, mensajes, hilos, foros, notas, listas, miembros y archivos. La guía completa (variables, restauración paso a paso, validación estricta, qué no incluye y limitaciones) está en [docs/BACKUP.md](docs/BACKUP.md).
+
+```bash
+# Copia automática cada 24 h y retención de 7 (por defecto). Ejemplo en .env:
+# NEXO_BACKUP_DIR=./data/backups
+# NEXO_BACKUP_INTERVAL_HOURS=24   # 0 desactiva las automáticas
+# NEXO_BACKUP_KEEP=7              # 1–365
+
+# Restaurar una copia con el servidor detenido (pide escribir RESTAURAR)
+pnpm backup:restore data/backups/backup-20261217T100000123-manual
+pnpm start
+```
+
+Pruebas del hito:
+
+```bash
+pnpm --filter @nexo/server exec vitest run test/backup.test.ts test/export-import.test.ts
+pnpm check
+```
+
+`backup.test.ts` cubre copia manual consistente de base y archivos, estado, permisos, auditoría, retención, planificador automático, fallo auditado, restauración real con el CLI (confirmación, cancelación, copia previa y comprobación de datos) y rechazo de copias corruptas o con manifiesto malicioso. `export-import.test.ts` cubre exportación rica en streaming, ausencia de contraseñas/tokens/invitaciones, importación en instalación vacía conservando canales, hilos, foros, notas, listas, miembros y archivos, y rechazo de ZIP corruptos, versiones incorrectas, campos no permitidos, rutas maliciosas, archivos extra o ausentes y espacios no vacíos.
 
 ## Acceso remoto (Cloudflare Tunnel y Tailscale)
 
@@ -418,32 +443,33 @@ apps/
 packages/
   shared/        Tipos, constantes y eventos compartidos
   acp/           Cliente y agente ACP, puente WebSocket ↔ stdio
-docs/            Plan, paridad, arquitectura, acceso remoto, agentes y decisiones
+docs/            Plan, paridad, arquitectura, acceso remoto, copias, agentes y decisiones
 ```
 
 ## Scripts
 
-| Comando              | Qué hace                                                              |
-| -------------------- | --------------------------------------------------------------------- |
-| `pnpm dev`           | Compila `shared` y arranca servidor y cliente en modo desarrollo      |
-| `pnpm build`         | Compila `shared`, servidor y cliente                                  |
-| `pnpm start`         | Sirve la versión compilada en `127.0.0.1:4000`                        |
-| `pnpm test`          | Pruebas del servidor y del cliente                                    |
-| `pnpm typecheck`     | Comprueba tipos en todo el monorepo                                   |
-| `pnpm lint`          | Biome sobre el repositorio                                            |
-| `pnpm format`        | Aplica formato y arreglos seguros de Biome                            |
-| `pnpm bundle:check`  | Falla si el bundle web supera el presupuesto de peso                  |
-| `pnpm perf`          | Mide latencias del servidor compilado con una base temporal           |
-| `pnpm perf:agents`   | Mide latencias reales de agentes por ACP con el demo local            |
-| `pnpm remote:check`  | Valida la configuración para Cloudflare Tunnel o Tailscale            |
-| `pnpm agent:demo`    | Conecta el agente de demostración local al puente ACP                 |
-| `pnpm agent:claude`  | Conecta Claude Code por ACP (requiere tu cuenta o sesión)             |
-| `pnpm agent:codex`   | Conecta Codex por ACP (requiere tu cuenta o sesión)                   |
-| `pnpm agent:bridge`  | Puente ACP genérico: `-- -- <comando> --stdio`                        |
-| `pnpm desktop:dev`   | Abre la app de escritorio en modo desarrollo                          |
-| `pnpm desktop:build` | Compila la web y genera el ejecutable y el instalador de Windows      |
-| `pnpm desktop:app`   | Genera solo el ejecutable de Windows, sin instalador                  |
-| `pnpm check`         | Lint, tipos, pruebas, build, bundle y mediciones (servidor y agentes) |
+| Comando               | Qué hace                                                              |
+| --------------------- | --------------------------------------------------------------------- |
+| `pnpm dev`            | Compila `shared` y arranca servidor y cliente en modo desarrollo      |
+| `pnpm build`          | Compila `shared`, servidor y cliente                                  |
+| `pnpm start`          | Sirve la versión compilada en `127.0.0.1:4000`                        |
+| `pnpm test`           | Pruebas del servidor y del cliente                                    |
+| `pnpm typecheck`      | Comprueba tipos en todo el monorepo                                   |
+| `pnpm lint`           | Biome sobre el repositorio                                            |
+| `pnpm format`         | Aplica formato y arreglos seguros de Biome                            |
+| `pnpm bundle:check`   | Falla si el bundle web supera el presupuesto de peso                  |
+| `pnpm perf`           | Mide latencias del servidor compilado con una base temporal           |
+| `pnpm perf:agents`    | Mide latencias reales de agentes por ACP con el demo local            |
+| `pnpm remote:check`   | Valida la configuración para Cloudflare Tunnel o Tailscale            |
+| `pnpm backup:restore` | Restaura una copia local con validación, confirmación y copia previa  |
+| `pnpm agent:demo`     | Conecta el agente de demostración local al puente ACP                 |
+| `pnpm agent:claude`   | Conecta Claude Code por ACP (requiere tu cuenta o sesión)             |
+| `pnpm agent:codex`    | Conecta Codex por ACP (requiere tu cuenta o sesión)                   |
+| `pnpm agent:bridge`   | Puente ACP genérico: `-- -- <comando> --stdio`                        |
+| `pnpm desktop:dev`    | Abre la app de escritorio en modo desarrollo                          |
+| `pnpm desktop:build`  | Compila la web y genera el ejecutable y el instalador de Windows      |
+| `pnpm desktop:app`    | Genera solo el ejecutable de Windows, sin instalador                  |
+| `pnpm check`          | Lint, tipos, pruebas, build, bundle y mediciones (servidor y agentes) |
 
 ## Rendimiento y presupuestos
 
@@ -457,9 +483,9 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 
 | Medida                                      | Resultado                           | Presupuesto |
 | ------------------------------------------- | ----------------------------------- | ----------- |
-| Bundle JS (gzip)                            | 203,11 KB (sin comprimir 681,35 KB) | 205 KB      |
-| Bundle CSS (gzip)                           | 41,09 KB (sin comprimir 204,86 KB)  | 42 KB       |
-| JS + CSS (gzip)                             | 244,20 KB                           | 247 KB      |
+| Bundle JS (gzip)                            | 205,19 KB (sin comprimir 689,81 KB) | 207 KB      |
+| Bundle CSS (gzip)                           | 41,50 KB (sin comprimir 207,39 KB)  | 42 KB       |
+| JS + CSS (gzip)                             | 246,69 KB                           | 249 KB      |
 | Acuse del servidor al enviar (p95, n=40)    | 1,46 ms                             | < 200 ms    |
 | Carga de mensajes del canal (p95, n=20)     | 4,18 ms                             | < 150 ms    |
 | Búsqueda global FTS5 (p95, n=10)            | 6,78 ms                             | < 300 ms    |
@@ -478,7 +504,7 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 | Programar mensaje (p95, n=10)               | 1,58 ms                             | < 200 ms    |
 | Crear recordatorio (p95, n=10)              | 1,01 ms                             | < 200 ms    |
 
-El presupuesto del bundle (205/42/247 KB gzip) se mantiene tras el hito de acceso remoto: el cliente suma +0,83 KB de JS y +0,02 KB de CSS gzip respecto al hito de administración (sincronización de `publicUrl`, URLs ICE extra en `iceServers` del `RTCPeerConnection`, candidatos host de Tailscale, aviso de conexión insegura y punto de inyección para su prueba de render), sin trozos nuevos, y queda en 203,11 KB JS, 41,09 KB CSS y 244,20 KB total, con margen de 1,89/0,91/2,80 KB. El presupuesto se había revisado en el hito de administración y personalización de 191/39/230 KB a 205/42/247 KB gzip: `WorkspaceAdminPanel` (7,80 KB gzip de JS y 2,05 KB de CSS `admin-*.css`) y `ProfileModal` (2,92 KB gzip de JS y 0,38 KB de CSS `profile-*.css`) se cargan con `React.lazy`, solo al abrir cada uno. La justificación completa y el historial están en [docs/PLAN.md](docs/PLAN.md).
+El presupuesto del bundle se revisó tras el hito de copias de seguridad de 205/42/247 KB a 207/42/249 KB gzip: el cliente suma +2,08 KB de JS y +0,41 KB de CSS gzip, y queda en 205,19 KB JS, 41,50 KB CSS y 246,69 KB total, con margen de 1,81/0,50/2,31 KB. La pestaña **Copias** vive dentro de `WorkspaceAdminPanel`, que sigue cargándose con `React.lazy` (su trozo pasa de 7,80 a 9,43 KB gzip de JS y de 2,05 a 2,43 KB de CSS); el resto del incremento está en la pantalla de acceso (flujo de importación en `AuthScreen`), los métodos de `api.ts` y estilos de `auth.css`. Antes, el acceso remoto mantuvo 205/42/247 KB con 203,11 KB JS, 41,09 KB CSS y 244,20 KB total. La justificación completa y el historial están en [docs/PLAN.md](docs/PLAN.md).
 
 Medidas de interfaz en Chromium local con `window.__nexoPerf.summary()` (escritorio 1360×860, build de producción y pocos mensajes):
 
@@ -516,23 +542,26 @@ La latencia del primer texto incluye la pausa intencionada del agente demo para 
 
 Copia `.env.example` a `.env` solo si necesitas cambiar algo. Nexo funciona sin configuración adicional.
 
-| Variable                     | Por defecto             | Uso                                      |
-| ---------------------------- | ----------------------- | ---------------------------------------- |
-| `HOST`                       | `127.0.0.1`             | Interfaz de escucha                      |
-| `PORT`                       | `4000`                  | Puerto del servidor                      |
-| `NEXO_DATA_DIR`              | `./data`                | Base de datos y archivos                 |
-| `COOKIE_SECURE`              | `false`                 | Ponlo en `true` detrás de HTTPS          |
-| `LOG_LEVEL`                  | `info`                  | Nivel de registro de Fastify             |
-| `NEXO_AGENT_CWD`             | directorio del servidor | Directorio de trabajo para `session/new` |
-| `NEXO_AGENT_CONNECT_WAIT_MS` | `1500`                  | Espera máxima a que conecte un agente    |
-| `NEXO_AGENT_CANCEL_GRACE_MS` | `4000`                  | Margen para confirmar una cancelación    |
-| `NEXO_TURN_URL`              | vacío                   | URLs de coturn (separadas por comas)     |
-| `NEXO_TURN_USERNAME`         | vacío                   | Usuario de coturn                        |
-| `NEXO_TURN_CREDENTIAL`       | vacío                   | Contraseña de coturn                     |
+| Variable                     | Por defecto               | Uso                                                    |
+| ---------------------------- | ------------------------- | ------------------------------------------------------ |
+| `HOST`                       | `127.0.0.1`               | Interfaz de escucha                                    |
+| `PORT`                       | `4000`                    | Puerto del servidor                                    |
+| `NEXO_DATA_DIR`              | `./data`                  | Base de datos y archivos                               |
+| `NEXO_BACKUP_DIR`            | `<NEXO_DATA_DIR>/backups` | Carpeta de copias de seguridad                         |
+| `NEXO_BACKUP_INTERVAL_HOURS` | `24`                      | Horas entre copias automáticas (`0` las desactiva)     |
+| `NEXO_BACKUP_KEEP`           | `7`                       | Copias manuales y automáticas que se conservan (1–365) |
+| `COOKIE_SECURE`              | `auto`                    | `auto`, `true` o `false` según HTTPS                   |
+| `LOG_LEVEL`                  | `info`                    | Nivel de registro de Fastify                           |
+| `NEXO_AGENT_CWD`             | directorio del servidor   | Directorio de trabajo para `session/new`               |
+| `NEXO_AGENT_CONNECT_WAIT_MS` | `1500`                    | Espera máxima a que conecte un agente                  |
+| `NEXO_AGENT_CANCEL_GRACE_MS` | `4000`                    | Margen para confirmar una cancelación                  |
+| `NEXO_TURN_URL`              | vacío                     | URLs de coturn (separadas por comas)                   |
+| `NEXO_TURN_USERNAME`         | vacío                     | Usuario de coturn                                      |
+| `NEXO_TURN_CREDENTIAL`       | vacío                     | Contraseña de coturn                                   |
 
 ## Seguridad y alcance
 
-Nexo está diseñado para uso local o para un equipo pequeño en una red de confianza. Antes de exponerlo a Internet necesitas HTTPS, copias de seguridad, revisión de permisos y un despliegue con un proxy inverso. No hay verificación de correo, recuperación de contraseña, auditoría ni cifrado en reposo en esta versión. Lee [SECURITY.md](SECURITY.md) antes de publicarlo.
+Nexo está diseñado para uso local o para un equipo pequeño en una red de confianza. Antes de exponerlo a Internet necesitas HTTPS, copias de seguridad, revisión de permisos y un despliegue con un proxy inverso. No hay verificación de correo, recuperación de contraseña ni cifrado en reposo en esta versión. Las copias de seguridad son locales; protégelas porque contienen la base completa. Lee [SECURITY.md](SECURITY.md) antes de publicarlo.
 
 ## Licencia
 
@@ -546,6 +575,7 @@ Nexo no contiene código, marca, iconos, textos ni recursos de Slack. La compati
 - [Matriz de paridad con Slack](docs/PARITY.md)
 - [Arquitectura](docs/ARCHITECTURE.md)
 - [Agentes ACP](docs/AGENTS.md)
+- [Copias de seguridad, restauración y exportación](docs/BACKUP.md)
 - [Llamadas de voz y vídeo y coturn local](docs/CALLS.md)
 - [Decisiones de arquitectura](docs/DECISIONS/0001-local-first-sqlite.md)
 - [Hoja de ruta](ROADMAP.md)

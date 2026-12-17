@@ -17,6 +17,8 @@ import type {
   AutomationsOverviewResponse,
   AutomationTriggerConfig,
   AutomationTriggerType,
+  BackupRunInfo,
+  BackupStatusResponse,
   BootstrapResponse,
   CallsConfigResponse,
   CallsResponse,
@@ -35,6 +37,7 @@ import type {
   ForumTopicDetailResponse,
   ForumTopicState,
   ForumTopicsResponse,
+  ImportAvailabilityResponse,
   InviteInfo,
   ListDetail,
   ListRowComment,
@@ -182,6 +185,21 @@ export const api = {
 
   adminOverview: (workspaceId: string) =>
     request<AdminOverviewResponse>(`/workspaces/${workspaceId}/admin`),
+  backupStatus: (workspaceId: string) =>
+    request<BackupStatusResponse>(`/workspaces/${workspaceId}/admin/backups`),
+  createBackup: (workspaceId: string) =>
+    request<{ run: BackupRunInfo }>(`/workspaces/${workspaceId}/admin/backups`, {
+      method: 'POST',
+    }),
+  importAvailable: () => request<ImportAvailabilityResponse>('/import/available'),
+  importWorkspace: (input: { name: string; email: string; password: string; file: File }) => {
+    const form = new FormData()
+    form.append('name', input.name)
+    form.append('email', input.email)
+    form.append('password', input.password)
+    form.append('file', input.file, input.file.name)
+    return uploadForm<AuthResponse>('/import', form)
+  },
   updateWorkspace: (
     workspaceId: string,
     input: {

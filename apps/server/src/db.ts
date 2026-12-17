@@ -833,6 +833,24 @@ const migrations: Migration[] = [
       FROM workspaces;
     `,
   },
+  {
+    version: 11,
+    sql: `
+      CREATE TABLE backup_runs (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL CHECK (kind IN ('manual', 'automatic')),
+        status TEXT NOT NULL CHECK (status IN ('success', 'error')),
+        backup_name TEXT,
+        created_at TEXT NOT NULL,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        error TEXT,
+        triggered_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+        triggered_by_name TEXT NOT NULL DEFAULT ''
+      );
+      CREATE INDEX idx_backup_runs_created ON backup_runs(created_at DESC);
+    `,
+  },
 ]
 
 export function openDatabase(dbPath: string): Db {

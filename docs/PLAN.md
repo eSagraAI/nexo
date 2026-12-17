@@ -74,7 +74,8 @@ En la etapa actual todo vive en un proceso Node.js con SQLite. La separación se
 - `workspace_members.suspended_at`: suspensión temporal; la pertenencia suspendida no cuenta para acceso, listas ni eventos.
 - `channel_favorites`: canales favoritos y su orden por persona y espacio.
 - `custom_emojis`: emojis del espacio con nombre normalizado, clave de archivo y MIME; las reacciones guardan `:nombre:`.
-- `workspace_audit`: registro de ajustes, invitaciones, miembros, canales y emojis del espacio.
+- `workspace_audit`: registro de ajustes, invitaciones, miembros, canales, emojis, copias, exportaciones e importaciones del espacio.
+- `backup_runs`: historial de copias de seguridad (tipo manual/automática, estado, carpeta, tamaño, duración, error, quién la lanzó y fecha). El panel muestra las últimas 20.
 
 La secuencia es por canal. Los mensajes raíz y las respuestas comparten secuencia; el cliente ordena y agrupa por `parent_id`.
 
@@ -109,9 +110,9 @@ Metas p95 para la 1.0: eco local < 50 ms, acuse < 200 ms, entrega < 300 ms, camb
 
 En esta etapa se mide lo que se puede repetir en local:
 
-- `pnpm bundle:check` falla si el bundle web supera 205 KB de JS gzip, 42 KB de CSS gzip o 247 KB en total. Medido el 17 de diciembre de 2026 tras el acceso remoto y su verificación: 203,11 KB JS (681,35 KB sin comprimir), 41,09 KB CSS (204,86 KB sin comprimir) y 244,20 KB en total (gzip).
-  - **Acceso remoto (mismo presupuesto, sin cambio):** el cliente suma +0,83 KB de JS y +0,02 KB de CSS gzip (sincronización de `publicUrl` en `App.tsx`, URL pública para enlaces, URLs ICE extra en `iceServers` del `RTCPeerConnection` con `buildCallIceConfig`/`openPeerConnection`, candidatos host de Tailscale, aviso de conexión insegura con su estilo en `calls.css` y el punto de inyección `location` de `CallRoom` para la prueba de render), sin trozos perezosos nuevos. El presupuesto 205/42/247 KB se mantiene y queda un margen de 1,89 KB JS, 0,91 KB CSS y 2,80 KB total.
-  - **Justificación del presupuesto vigente (administración, antes 191/39/230 KB):** aquel hito añadió ~11,2 KB de JS y ~3,4 KB de CSS gzip. `WorkspaceAdminPanel` (7,80 KB gzip de JS + 2,05 KB de CSS) y `ProfileModal` (2,92 KB gzip de JS + 0,38 KB de CSS) se cargan con `React.lazy`, solo al abrir cada panel; el trozo principal quedó en 130,19 KB gzip (+3,14 KB) con favoritos en servidor, estado compartido, `:emoji:`, archivado, corte de acceso y estilos de avatar/estado/barra lateral. La justificación anterior (notificaciones: 181/36/217 → 191/39/230 KB) sigue en el historial de git y en el README.
+- `pnpm bundle:check` falla si el bundle web supera 207 KB de JS gzip, 42 KB de CSS gzip o 249 KB en total. Medido el 17 de diciembre de 2026 tras el hito de copias de seguridad, exportación e importación: 205,19 KB JS (689,81 KB sin comprimir), 41,50 KB CSS (207,39 KB sin comprimir) y 246,69 KB en total (gzip).
+  - **Copias, exportación e importación (207/42/249 KB, antes 205/42/247 KB):** el cliente suma +2,08 KB de JS y +0,41 KB de CSS gzip. La pestaña **Copias** (última copia, programación, historial, botón de copia y descarga ZIP) vive en `WorkspaceAdminPanel`, que sigue en carga perezosa: su trozo pasa de 7,80 a 9,43 KB gzip de JS y de 2,05 a 2,43 KB de CSS. El resto del incremento (el trozo principal pasa de 130,19 a 131,46 KB gzip de JS) viene de la pantalla de acceso con el flujo de importación (`AuthScreen`), los métodos de `api.ts` y los estilos de `auth.css`; no hay trozos nuevos ni librerías añadidas (el ZIP se lee y escribe en el servidor). El presupuesto queda con margen de 1,81 KB JS, 0,50 KB CSS y 2,31 KB total.
+  - **Acceso remoto (205/42/247 KB, sin cambio en su hito):** sumó +0,83 KB de JS y +0,02 KB de CSS gzip y quedó en 203,11 KB JS, 41,09 KB CSS y 244,20 KB total. El presupuesto 205/42/247 KB se había revisado en administración desde 191/39/230 KB: `WorkspaceAdminPanel` y `ProfileModal` se cargan con `React.lazy` (el detalle histórico está en el README y en el historial de git).
 - `pnpm remote:check` valida la configuración de acceso remoto (proxies de confianza, URL pública HTTPS, cookies, CORS, candidatos ICE, TURN, `.env`, herramientas instaladas y coincidencia con `/api/config` del servidor en marcha) y sale con código 1 si hay errores.
 - `pnpm perf` arranca el servidor compilado con una base temporal y mide un flujo real. Medido (p95): acuse 1,46 ms, carga de mensajes 4,18 ms, búsqueda global FTS5 6,78 ms, actividad 2,26 ms, bootstrap 2,05 ms, guardar nota 1,21 ms, cargar nota 0,60 ms, cargar lista 0,72 ms, actualizar fila 2,16 ms, programar mensaje 1,58 ms y crear recordatorio 1,01 ms.
 - `search-perf.test.ts` crea una base temporal con 10.000 mensajes en 8 canales, construye el índice FTS5 mediante triggers y mide 20 consultas HTTP reales: p50 3,85 ms y p95 4,14 ms (el objetivo es p95 < 300 ms). Supera con holgura la meta local de búsqueda en esta escala, aunque sigue siendo una medición de un equipo sin carga concurrente.
@@ -136,18 +137,18 @@ La interfaz será REST, eventos, WebSocket, SDK TypeScript/Python y MCP. Hay una
 
 ## 12. Fases
 
-| Fase | Resultado                                           | Estado                             |
-| ---- | --------------------------------------------------- | ---------------------------------- |
-| F0   | Definición, marca, licencias, paridad y ADR         | Hecha en lo esencial               |
-| F1   | Monorepo, CI, diseño, cuentas, espacios, roles      | Parcial                            |
-| F2   | Mensajería, archivos, búsqueda global, invitaciones | Alpha local                        |
-| F3   | Búsqueda dedicada, cuotas, retención, exportación   | Parcial (FTS5 local)               |
-| F4   | Huddles, Clips, voz y vídeo                         | Parcial (WebRTC y acceso remoto)   |
-| F5   | Canvas y Listas                                     | Parcial (primera versión)          |
-| F6   | Workflows                                           | Parcial (automatizaciones locales) |
-| F7   | Agentes, SDK y MCP                                  | Parcial (ACP y control)            |
-| F8   | SSO/SCIM, auditoría, federación, importador         | Pendiente                          |
-| F9   | Escritorio, móvil, escala y alta disponibilidad     | Pendiente                          |
+| Fase | Resultado                                           | Estado                                                         |
+| ---- | --------------------------------------------------- | -------------------------------------------------------------- |
+| F0   | Definición, marca, licencias, paridad y ADR         | Hecha en lo esencial                                           |
+| F1   | Monorepo, CI, diseño, cuentas, espacios, roles      | Parcial                                                        |
+| F2   | Mensajería, archivos, búsqueda global, invitaciones | Alpha local                                                    |
+| F3   | Búsqueda dedicada, cuotas, retención, exportación   | Parcial (FTS5 local, copias y exportación/importación propias) |
+| F4   | Huddles, Clips, voz y vídeo                         | Parcial (WebRTC y acceso remoto)                               |
+| F5   | Canvas y Listas                                     | Parcial (primera versión)                                      |
+| F6   | Workflows                                           | Parcial (automatizaciones locales)                             |
+| F7   | Agentes, SDK y MCP                                  | Parcial (ACP y control)                                        |
+| F8   | SSO/SCIM, auditoría, federación, importador         | Pendiente                                                      |
+| F9   | Escritorio, móvil, escala y alta disponibilidad     | Pendiente                                                      |
 
 ## 13. Riesgos
 

@@ -1,6 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { AgentManager } from './agents/manager.js'
 import type { AutomationEngine } from './automations.js'
+import type { BackupManager } from './backups.js'
 import type { CallManager } from './calls.js'
 import type { AppConfig } from './config.js'
 import type { Db } from './db.js'
@@ -18,6 +19,7 @@ export interface AppDeps {
   calls: CallManager
   automations: AutomationEngine
   notifications: NotificationEngine
+  backups: BackupManager
   now: () => Date
 }
 

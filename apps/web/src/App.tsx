@@ -108,7 +108,7 @@ type PanelState =
   | { type: 'lists'; listId?: string | null }
   | { type: 'scheduled' }
   | null
-type AdminTab = 'general' | 'members' | 'invites' | 'channels' | 'emojis' | 'audit'
+type AdminTab = 'general' | 'members' | 'invites' | 'channels' | 'emojis' | 'backups' | 'audit'
 
 type ModalState =
   | { type: 'create-channel' }

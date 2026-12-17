@@ -11,7 +11,7 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { ApiError, api } from '../api'
 import { Brand } from './Logo'
 
@@ -23,17 +23,33 @@ interface AuthScreenProps {
 }
 
 export function AuthScreen({ inviteCode, inviteInfo, inviteError, onAuthed }: AuthScreenProps) {
-  const [mode, setMode] = useState<'login' | 'register'>('register')
+  const [mode, setMode] = useState<'login' | 'register' | 'import'>('register')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [inviteInput, setInviteInput] = useState(inviteCode ?? '')
   const [showInviteField, setShowInviteField] = useState(false)
+  const [importAvailable, setImportAvailable] = useState(false)
+  const [importFile, setImportFile] = useState<File | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const switchMode = (next: 'login' | 'register') => {
+  useEffect(() => {
+    if (inviteCode) return
+    let cancelled = false
+    api
+      .importAvailable()
+      .then((result) => {
+        if (!cancelled) setImportAvailable(result.available)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [inviteCode])
+
+  const switchMode = (next: 'login' | 'register' | 'import') => {
     setMode(next)
     setError(null)
   }
@@ -42,9 +58,16 @@ export function AuthScreen({ inviteCode, inviteInfo, inviteError, onAuthed }: Au
     event.preventDefault()
     if (submitting) return
     setError(null)
+    if (mode === 'import' && !importFile) {
+      setError('Elige el archivo ZIP que quieres importar.')
+      return
+    }
     setSubmitting(true)
     try {
-      if (mode === 'register') {
+      if (mode === 'import' && importFile) {
+        const result = await api.importWorkspace({ name, email, password, file: importFile })
+        onAuthed(result.me)
+      } else if (mode === 'register') {
         const code = (inviteCode && !inviteError ? inviteCode : inviteInput).trim()
         const result = await api.register({ name, email, password, inviteCode: code || undefined })
         if (code) window.history.replaceState(null, '', '/')
@@ -63,6 +86,8 @@ export function AuthScreen({ inviteCode, inviteInfo, inviteError, onAuthed }: Au
       setSubmitting(false)
     }
   }
+
+  const isNewAccount = mode === 'register' || mode === 'import'
 
   return (
     <main className="auth-page">
@@ -138,13 +163,25 @@ export function AuthScreen({ inviteCode, inviteInfo, inviteError, onAuthed }: Au
         <div className="auth-card">
           <div className="auth-card-head">
             <p className="eyebrow">
-              {mode === 'register' ? 'Empieza en un minuto' : 'Qué bueno verte'}
+              {mode === 'import'
+                ? 'Recupera tu espacio'
+                : mode === 'register'
+                  ? 'Empieza en un minuto'
+                  : 'Qué bueno verte'}
             </p>
-            <h2>{mode === 'register' ? 'Crea tu espacio' : 'Entra en tu espacio'}</h2>
+            <h2>
+              {mode === 'import'
+                ? 'Importa tu espacio'
+                : mode === 'register'
+                  ? 'Crea tu espacio'
+                  : 'Entra en tu espacio'}
+            </h2>
             <p className="auth-card-sub">
-              {mode === 'register'
-                ? 'Tu cuenta y tu primer canal se crean al momento. Todo se queda en este equipo.'
-                : 'Usa tu correo y contraseña. Tu sesión se guarda solo en este navegador.'}
+              {mode === 'import'
+                ? 'Sube un ZIP exportado por Nexo en una instalación vacía. Recuperarás canales, mensajes, foros, notas, listas, archivos y miembros.'
+                : mode === 'register'
+                  ? 'Tu cuenta y tu primer canal se crean al momento. Todo se queda en este equipo.'
+                  : 'Usa tu correo y contraseña. Tu sesión se guarda solo en este navegador.'}
             </p>
           </div>
 
@@ -178,29 +215,37 @@ export function AuthScreen({ inviteCode, inviteInfo, inviteError, onAuthed }: Au
             </div>
           )}
 
-          <div className="auth-tabs" role="tablist" aria-label="Acceso">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'register'}
-              className={mode === 'register' ? 'is-active' : ''}
-              onClick={() => switchMode('register')}
-            >
-              Crear cuenta
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'login'}
-              className={mode === 'login' ? 'is-active' : ''}
-              onClick={() => switchMode('login')}
-            >
-              Iniciar sesión
-            </button>
-          </div>
+          {mode === 'import' ? (
+            <div className="auth-import-back">
+              <button type="button" className="link-btn" onClick={() => switchMode('register')}>
+                ← Volver a crear una cuenta
+              </button>
+            </div>
+          ) : (
+            <div className="auth-tabs" role="tablist" aria-label="Acceso">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'register'}
+                className={mode === 'register' ? 'is-active' : ''}
+                onClick={() => switchMode('register')}
+              >
+                Crear cuenta
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'login'}
+                className={mode === 'login' ? 'is-active' : ''}
+                onClick={() => switchMode('login')}
+              >
+                Iniciar sesión
+              </button>
+            </div>
+          )}
 
           <form className="auth-form" onSubmit={handleSubmit}>
-            {mode === 'register' && (
+            {isNewAccount && (
               <label className="field">
                 <span>Tu nombre</span>
                 <input
@@ -236,10 +281,10 @@ export function AuthScreen({ inviteCode, inviteInfo, inviteError, onAuthed }: Au
                   name="password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  placeholder={mode === 'register' ? 'Mínimo 8 caracteres' : 'Tu contraseña'}
-                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                  placeholder={isNewAccount ? 'Mínimo 8 caracteres' : 'Tu contraseña'}
+                  autoComplete={isNewAccount ? 'new-password' : 'current-password'}
                   required
-                  minLength={mode === 'register' ? 8 : 1}
+                  minLength={isNewAccount ? 8 : 1}
                   maxLength={200}
                 />
                 <button
@@ -252,6 +297,25 @@ export function AuthScreen({ inviteCode, inviteInfo, inviteError, onAuthed }: Au
                 </button>
               </div>
             </label>
+
+            {mode === 'import' && (
+              <>
+                <label className="field">
+                  <span>Archivo de copia (.zip)</span>
+                  <input
+                    type="file"
+                    accept=".zip,application/zip"
+                    onChange={(event) => setImportFile(event.target.files?.[0] ?? null)}
+                    required
+                  />
+                </label>
+                <p className="auth-import-note">
+                  Si usas el mismo correo que el propietario original, recuperarás su perfil con la
+                  contraseña que escribas. El resto de miembros conserva su perfil, pero no sus
+                  contraseñas ni tokens.
+                </p>
+              </>
+            )}
 
             {mode === 'register' && !inviteCode && (
               <div className="invite-field">
@@ -291,16 +355,28 @@ export function AuthScreen({ inviteCode, inviteInfo, inviteError, onAuthed }: Au
               {submitting ? (
                 <>
                   <LoaderCircle size={18} className="spin" aria-hidden="true" />
-                  Un momento…
+                  {mode === 'import' ? 'Importando…' : 'Un momento…'}
                 </>
               ) : (
                 <>
-                  {mode === 'register' ? 'Crear mi espacio' : 'Entrar'}
+                  {mode === 'import'
+                    ? 'Importar espacio'
+                    : mode === 'register'
+                      ? 'Crear mi espacio'
+                      : 'Entrar'}
                   <ArrowRight size={18} aria-hidden="true" />
                 </>
               )}
             </button>
           </form>
+
+          {importAvailable && mode !== 'import' && !inviteCode && (
+            <div className="auth-import-link">
+              <button type="button" className="link-btn" onClick={() => switchMode('import')}>
+                ¿Tienes una copia? Importa un espacio desde un ZIP
+              </button>
+            </div>
+          )}
 
           <p className="auth-footnote">
             <LockKeyhole size={14} aria-hidden="true" />

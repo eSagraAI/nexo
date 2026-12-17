@@ -14,6 +14,11 @@ export interface AppConfig {
   dataDir: string
   dbPath: string
   uploadsDir: string
+  backupDir: string
+  /** Cada cuántas horas se hace una copia automática. 0 desactiva las copias automáticas. */
+  backupIntervalHours: number
+  /** Cuántas copias manuales y automáticas se conservan. */
+  backupKeep: number
   webDistDir: string
   /** `auto` marca Secure solo cuando la petición llega por HTTPS real (o tras proxy confiable). */
   cookieSecure: CookieSecureSetting
@@ -89,6 +94,20 @@ function parseIceCandidates(raw: string | undefined): string[] {
   return candidates
 }
 
+function parseBackupIntervalHours(raw: string | undefined): number {
+  if (raw === undefined || raw.trim() === '') return 24
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value < 0) return 24
+  return Math.min(value, 24 * 365)
+}
+
+function parseBackupKeep(raw: string | undefined): number {
+  if (raw === undefined || raw.trim() === '') return 7
+  const value = Number(raw)
+  if (!Number.isInteger(value) || value < 1) return 7
+  return Math.min(value, 365)
+}
+
 export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   const repoRoot = resolveRepoRoot()
   if (fs.existsSync(path.join(repoRoot, '.env'))) loadEnvFile(repoRoot)
@@ -117,6 +136,12 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     dataDir,
     dbPath: overrides.dbPath ?? path.join(dataDir, 'nexo.db'),
     uploadsDir: overrides.uploadsDir ?? path.join(dataDir, 'uploads'),
+    backupDir:
+      overrides.backupDir ??
+      (env.NEXO_BACKUP_DIR ? path.resolve(env.NEXO_BACKUP_DIR) : path.join(dataDir, 'backups')),
+    backupIntervalHours:
+      overrides.backupIntervalHours ?? parseBackupIntervalHours(env.NEXO_BACKUP_INTERVAL_HOURS),
+    backupKeep: overrides.backupKeep ?? parseBackupKeep(env.NEXO_BACKUP_KEEP),
     webDistDir: overrides.webDistDir ?? path.join(repoRoot, 'apps', 'web', 'dist'),
     cookieSecure: overrides.cookieSecure ?? parseCookieSecure(env.COOKIE_SECURE),
     sessionTtlDays: overrides.sessionTtlDays ?? 30,

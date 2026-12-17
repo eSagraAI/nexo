@@ -435,6 +435,25 @@
   gap: 13px;
 }
 
+.auth-import-back {
+  margin: 18px 0 4px;
+}
+
+.auth-import-note {
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.auth-import-link {
+  margin-top: 14px;
+  text-align: center;
+}
+
+.auth-import-link .link-btn {
+  font-size: 12.5px;
+}
+
 .password-wrap {
   position: relative;
 }

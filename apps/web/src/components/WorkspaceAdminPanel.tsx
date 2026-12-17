@@ -1,6 +1,7 @@
 import {
   type AdminMember,
   type AdminOverviewResponse,
+  type BackupStatusResponse,
   CUSTOM_EMOJI_MAX_BYTES,
   CUSTOM_EMOJI_MAX_PER_WORKSPACE,
   type CustomEmoji,
@@ -17,6 +18,8 @@ import {
   ArchiveRestore,
   Check,
   Copy,
+  DatabaseBackup,
+  Download,
   Hash,
   History,
   Link2,
@@ -54,7 +57,8 @@ import { StatusChip } from './StatusChip'
 import { WorkspaceMark } from './WorkspaceMark'
 import '../styles/admin.css'
 
-export type AdminTab = 'general' | 'members' | 'invites' | 'channels' | 'emojis' | 'audit'
+export type AdminTab =
+  'general' | 'members' | 'invites' | 'channels' | 'emojis' | 'backups' | 'audit'
 
 const TABS: Array<{ id: AdminTab; label: string; icon: typeof Settings }> = [
   { id: 'general', label: 'Ajustes', icon: Settings },
@@ -62,6 +66,7 @@ const TABS: Array<{ id: AdminTab; label: string; icon: typeof Settings }> = [
   { id: 'invites', label: 'Invitaciones', icon: Link2 },
   { id: 'channels', label: 'Canales', icon: Hash },
   { id: 'emojis', label: 'Emojis', icon: Smile },
+  { id: 'backups', label: 'Copias', icon: DatabaseBackup },
   { id: 'audit', label: 'Auditoría', icon: History },
 ]
 
@@ -98,6 +103,10 @@ const AUDIT_TYPE_LABELS: Record<string, string> = {
   'channel.unarchived': 'Canal',
   'emoji.created': 'Emoji',
   'emoji.deleted': 'Emoji',
+  'backup.created': 'Copias',
+  'backup.failed': 'Copias',
+  'workspace.exported': 'Exportación',
+  'workspace.imported': 'Importación',
 }
 
 const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -1180,6 +1189,263 @@ function AuditTab({ overview, onToast, onDataChanged }: TabProps) {
   )
 }
 
+const BACKUP_KIND_LABELS: Record<string, string> = {
+  manual: 'Manual',
+  automatic: 'Automática',
+}
+
+function BackupsTab({ workspaceId, overview, me, onToast, onDataChanged }: TabProps) {
+  const [status, setStatus] = useState<BackupStatusResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true)
+      setError(null)
+      try {
+        setStatus(await api.backupStatus(workspaceId))
+      } catch (caught) {
+        const message = errorMessage(caught)
+        setError(message)
+        if (silent) onToast(message, 'error')
+      } finally {
+        if (!silent) setLoading(false)
+      }
+    },
+    [workspaceId, onToast],
+  )
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const refresh = async () => {
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      await load(true)
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  const createBackup = async () => {
+    if (creating) return
+    setCreating(true)
+    setError(null)
+    try {
+      await api.createBackup(workspaceId)
+      onToast('Copia de seguridad creada.', 'success')
+      await onDataChanged()
+      await load(true)
+    } catch (caught) {
+      const message = errorMessage(caught)
+      setError(message)
+      onToast(message, 'error')
+      await load(true)
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const isOwner = overview.members.some((member) => member.id === me.id && member.role === 'owner')
+
+  return (
+    <div className="admin-section backup-section">
+      <div className="admin-section-head">
+        <div>
+          <h3>Copias de seguridad y exportación</h3>
+          <p>Copias completas de esta instalación y descarga portable del contenido del espacio.</p>
+        </div>
+        <button
+          type="button"
+          className="btn-secondary btn-sm"
+          onClick={() => void refresh()}
+          disabled={refreshing || loading || creating}
+        >
+          <RefreshCw size={14} className={cn(refreshing && 'spin')} aria-hidden="true" />
+          Actualizar estado
+        </button>
+      </div>
+
+      {loading && !status ? (
+        <div className="admin-loading" role="status">
+          <LoaderCircle size={20} className="spin" aria-hidden="true" />
+          Consultando las copias…
+        </div>
+      ) : error && !status ? (
+        <div className="form-error" role="alert">
+          <AlertCircle size={16} aria-hidden="true" />
+          <span>{error}</span>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => void load()}>
+            Reintentar
+          </button>
+        </div>
+      ) : status ? (
+        <>
+          {error && (
+            <div className="form-error" role="alert">
+              <AlertCircle size={16} aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="backup-grid">
+            <article className="backup-card">
+              <div className="backup-card-head">
+                <span className="backup-card-icon" aria-hidden="true">
+                  <DatabaseBackup size={18} />
+                </span>
+                <div>
+                  <h4>Última copia</h4>
+                  <p>Base de datos y archivos subidos de toda la instalación.</p>
+                </div>
+              </div>
+              {status.last ? (
+                <div className="backup-last">
+                  <div className="backup-last-line">
+                    <span
+                      className={cn(
+                        'admin-badge',
+                        status.last.status === 'success' ? 'is-online' : 'is-danger',
+                      )}
+                    >
+                      {status.last.status === 'success' ? 'Correcta' : 'Con error'}
+                    </span>
+                    <strong>{formatFullDate(status.last.createdAt)}</strong>
+                  </div>
+                  <p className="admin-member-meta">
+                    {formatBytes(status.last.sizeBytes)} ·{' '}
+                    {BACKUP_KIND_LABELS[status.last.kind] ?? status.last.kind} ·{' '}
+                    {status.last.triggeredByName} · {formatRelativeShort(status.last.createdAt)}
+                  </p>
+                  {status.last.error && <p className="backup-error">{status.last.error}</p>}
+                </div>
+              ) : (
+                <p className="admin-empty">
+                  Todavía no se ha creado ninguna copia. Lanza una ahora o espera a la siguiente
+                  copia automática.
+                </p>
+              )}
+              <button
+                type="button"
+                className="btn-primary backup-create-btn"
+                onClick={() => void createBackup()}
+                disabled={creating}
+              >
+                {creating ? (
+                  <LoaderCircle size={15} className="spin" aria-hidden="true" />
+                ) : (
+                  <ArchiveRestore size={15} aria-hidden="true" />
+                )}
+                {creating ? 'Creando copia…' : 'Crear copia ahora'}
+              </button>
+              <p className="admin-hint">
+                La copia se hace en caliente, sin detener el servidor. Queda registrada en la
+                auditoría del espacio.
+              </p>
+            </article>
+
+            <article className="backup-card">
+              <div className="backup-card-head">
+                <span className="backup-card-icon" aria-hidden="true">
+                  <History size={18} />
+                </span>
+                <div>
+                  <h4>Programación y retención</h4>
+                  <p>Cada cuánto se copia y cuántas copias se conservan.</p>
+                </div>
+              </div>
+              <dl className="backup-facts">
+                <div>
+                  <dt>Copias automáticas</dt>
+                  <dd>
+                    {status.config.automatic
+                      ? `Cada ${status.config.intervalHours} h`
+                      : 'Desactivadas'}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Retención</dt>
+                  <dd>
+                    {status.config.keep} {status.config.keep === 1 ? 'copia' : 'copias'}
+                  </dd>
+                </div>
+                <div className="is-wide">
+                  <dt>Carpeta</dt>
+                  <dd>
+                    <code>{status.config.directory}</code>
+                  </dd>
+                </div>
+              </dl>
+              <p className="admin-hint">
+                Configurable con NEXO_BACKUP_DIR, NEXO_BACKUP_INTERVAL_HOURS y NEXO_BACKUP_KEEP. Los
+                archivos de copia se pueden restaurar con <code>pnpm backup:restore</code>.
+              </p>
+            </article>
+          </div>
+
+          {status.runs.length > 0 && (
+            <div className="backup-history">
+              <h4>Historial reciente</h4>
+              <ul>
+                {status.runs.slice(0, 6).map((run) => (
+                  <li key={run.id}>
+                    <span
+                      className={cn(
+                        'admin-badge',
+                        run.status === 'success' ? 'is-online' : 'is-danger',
+                      )}
+                    >
+                      {run.status === 'success' ? 'Correcta' : 'Con error'}
+                    </span>
+                    <span className="backup-history-main">
+                      {formatFullDate(run.createdAt)} · {BACKUP_KIND_LABELS[run.kind] ?? run.kind} ·{' '}
+                      {run.triggeredByName}
+                    </span>
+                    <span className="admin-member-meta">{formatBytes(run.sizeBytes)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="backup-export">
+            <div>
+              <h4>Exportar el espacio</h4>
+              <p>
+                Descarga un ZIP con canales, mensajes, hilos, foros, notas, listas, miembros,
+                reacciones y archivos. No incluye contraseñas, tokens, sesiones ni invitaciones.
+              </p>
+            </div>
+            {isOwner ? (
+              <a
+                className="btn-secondary"
+                href={`/api/workspaces/${encodeURIComponent(workspaceId)}/export`}
+                download
+              >
+                <Download size={15} aria-hidden="true" />
+                Exportar espacio (ZIP)
+              </a>
+            ) : (
+              <span className="admin-badge is-neutral">Solo el propietario</span>
+            )}
+          </div>
+
+          <p className="admin-hint">
+            La exportación se genera al vuelo sin cargar todo el espacio en memoria. Para restaurar
+            una copia completa de la instalación, detén el servidor y usa{' '}
+            <code>pnpm backup:restore</code>. Guía completa en docs/BACKUP.md.
+          </p>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
 interface WorkspaceAdminPanelProps {
   workspaceId: string
   me: User
@@ -1284,7 +1550,7 @@ export default function WorkspaceAdminPanel({
       title="Administrar espacio"
       subtitle={
         overview
-          ? `${overview.workspace.name} · ajustes, personas, invitaciones, canales, emojis y auditoría`
+          ? `${overview.workspace.name} · ajustes, personas, invitaciones, canales, emojis, copias y auditoría`
           : 'Cargando la administración del espacio…'
       }
       size="xl"
@@ -1359,6 +1625,7 @@ export default function WorkspaceAdminPanel({
             {activeTab === 'invites' && <InvitesTab {...tabProps} />}
             {activeTab === 'channels' && <ChannelsTab {...tabProps} />}
             {activeTab === 'emojis' && <EmojisTab {...tabProps} />}
+            {activeTab === 'backups' && <BackupsTab {...tabProps} />}
             {activeTab === 'audit' && <AuditTab {...tabProps} />}
           </div>
         ) : null}
