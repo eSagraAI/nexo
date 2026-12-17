@@ -25,6 +25,7 @@ import type {
   ChannelMessagesResponse,
   ChannelSummary,
   ChannelType,
+  ClientConfigResponse,
   CustomEmoji,
   DndResponse,
   ForumAuditEntry,
@@ -152,6 +153,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 }
 
 export const api = {
+  config: () => request<ClientConfigResponse>('/config'),
   me: () => request<MeResponse>('/me'),
   register: (input: { name: string; email: string; password: string; inviteCode?: string }) =>
     request<AuthResponse>('/auth/register', { method: 'POST', body: input }),

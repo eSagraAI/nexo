@@ -536,10 +536,16 @@ export interface InviteInfo {
   description: string
   memberCount: number
   inviteCode: string
+  /** Enlace absoluto si NEXO_PUBLIC_URL está configurado; null en caso contrario. */
+  inviteUrl: string | null
   expiresAt: string | null
   maxUses: number | null
   uses: number
   label: string
+}
+
+export interface ClientConfigResponse {
+  publicUrl: string | null
 }
 
 export type InviteStatus = 'active' | 'expired' | 'used_up' | 'revoked'
@@ -1248,6 +1254,38 @@ export interface CallsResponse {
 export interface CallsConfigResponse {
   maxParticipants: number
   iceServers: Array<{ urls: string[]; username?: string; credential?: string }>
+  /** IPs extra (por ejemplo Tailscale 100.x) para anunciar como candidatos host alternativos. */
+  extraIceCandidates: string[]
+}
+
+/**
+ * Devuelve una copia de un candidato ICE de tipo host con otra IP, conservando
+ * puerto y resto de campos. Sirve para anunciar la IP de Tailscale cuando el
+ * navegador oculta la IP local detrás de un nombre mDNS `.local`.
+ */
+export function replaceIceCandidateHost(candidate: string, host: string): string | null {
+  const target = host.trim()
+  if (!target || /\s/.test(target)) return null
+  const trimmed = candidate.trim()
+  if (!trimmed) return null
+  const tokens = trimmed.split(/\s+/)
+  if (tokens.length < 8) return null
+  if (!/^(?:a=)?candidate:/.test(tokens[0] ?? '')) return null
+  if (tokens[6] !== 'typ' || tokens[7] !== 'host') return null
+  const current = tokens[4] ?? ''
+  if (!current || current.toLowerCase() === target.toLowerCase()) return null
+  tokens[4] = target
+  return tokens.join(' ')
+}
+
+/** Todos los candidatos host alternativos únicos para una lista de IPs. */
+export function extraIceCandidatesForHost(candidate: string, hosts: string[]): string[] {
+  const result: string[] = []
+  for (const host of hosts) {
+    const next = replaceIceCandidateHost(candidate, host)
+    if (next && !result.includes(next)) result.push(next)
+  }
+  return result
 }
 
 export type ServerRealtimeEvent =

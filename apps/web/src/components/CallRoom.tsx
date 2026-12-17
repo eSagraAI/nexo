@@ -1,9 +1,10 @@
-import type {
-  CallParticipant,
-  CallSignal,
-  CallSnapshot,
-  ClientRealtimeEvent,
-  User,
+import {
+  type CallParticipant,
+  type CallSignal,
+  type CallSnapshot,
+  type ClientRealtimeEvent,
+  extraIceCandidatesForHost,
+  type User,
 } from '@nexo/shared'
 import {
   AlertCircle,
@@ -22,7 +23,12 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
-import { describeMediaError, diffCallParticipants, formatCallTimer } from '../lib/calls'
+import {
+  describeMediaError,
+  diffCallParticipants,
+  formatCallTimer,
+  isInsecureCallOrigin,
+} from '../lib/calls'
 import { cn } from '../lib/format'
 import { subscribeRealtime } from '../lib/realtime-bus'
 import { Avatar } from './Avatar'
@@ -179,6 +185,7 @@ export default function CallRoom({
     let joined = false
     let leftExplicitly = false
     let iceServers: RTCIceServer[] = []
+    let iceExtraCandidates: string[] = []
     let micStream: MediaStream | null = null
     let camStream: MediaStream | null = null
     let screenStream: MediaStream | null = null
@@ -403,15 +410,23 @@ export default function CallRoom({
       pc.onicecandidate = (event) => {
         const candidate = event.candidate
         if (!candidate?.candidate) return
+        const base = {
+          sdpMid: candidate.sdpMid ?? null,
+          sdpMLineIndex: candidate.sdpMLineIndex ?? null,
+          usernameFragment: candidate.usernameFragment ?? null,
+        }
         sendSignal(remoteId, {
           kind: 'candidate',
-          candidate: {
-            candidate: candidate.candidate,
-            sdpMid: candidate.sdpMid ?? null,
-            sdpMLineIndex: candidate.sdpMLineIndex ?? null,
-            usernameFragment: candidate.usernameFragment ?? null,
-          },
+          candidate: { candidate: candidate.candidate, ...base },
         })
+        // Anuncia también las IPs extra configuradas (por ejemplo Tailscale 100.x)
+        // conservando el puerto del candidato host original.
+        for (const extra of extraIceCandidatesForHost(candidate.candidate, iceExtraCandidates)) {
+          sendSignal(remoteId, {
+            kind: 'candidate',
+            candidate: { candidate: extra, ...base },
+          })
+        }
       }
       pc.ontrack = (event) => handleRemoteTrack(remoteId, pc, event)
       pc.onconnectionstatechange = () => {
@@ -873,6 +888,7 @@ export default function CallRoom({
     const loadConfig = async () => {
       try {
         const config = await api.callConfig()
+        iceExtraCandidates = config.extraIceCandidates ?? []
         iceServers = config.iceServers.map((server) => {
           const { username, credential } = server
           return {
@@ -950,6 +966,7 @@ export default function CallRoom({
   const liveCount = participants.length
   const maxParticipants = snapshot?.maxParticipants ?? 6
   const title = channelKind === 'dm' ? `Llamada con ${channelName}` : `Llamada en #${channelName}`
+  const insecureConnection = isInsecureCallOrigin(window.location)
 
   const callEngine = (action: keyof EngineControls) => {
     const engine = engineRef.current
@@ -1068,6 +1085,17 @@ export default function CallRoom({
             </div>
           )}
         </header>
+
+        {insecureConnection && (
+          <div className="call-alert call-insecure-warning" role="alert">
+            <AlertCircle size={16} aria-hidden="true" />
+            <span className="call-alert-text">
+              La conexión no es segura (HTTP fuera de localhost): la cámara y el micrófono pueden no
+              estar disponibles. Abre Nexo por HTTPS con Tailscale Serve, Cloudflare Tunnel o un
+              proxy con TLS.
+            </span>
+          </div>
+        )}
 
         {status === 'joining' && (
           <div className="call-state" role="status">

@@ -13,7 +13,8 @@ Nexo incorpora llamadas de voz y vídeo propias en canales de chat y mensajes di
   - Confirmación antes de unirte si ya estás en otra llamada: «Ya estás en otra llamada», con la opción de salir y unirte.
   - Estado «En llamada» junto al nombre en la barra lateral (Personas y DM), en el pie de tu cuenta, en el panel de personas y en los mensajes.
   - Al terminar, mensaje en el canal con la duración y todas las personas que participaron (aunque hayan salido antes): `Llamada finalizada · 2 min 5 s` y `Participaron: …`.
-- Si el navegador niega cámara o micrófono, la sala explica el motivo real (`NotAllowedError`, `NotFoundError`, `NotReadableError`, etc.) y permite seguir solo escuchando con un botón para reintentar el micrófono. Los errores de cámara y pantalla se explican en un aviso descartable.
+  - Si el navegador niega cámara o micrófono, la sala explica el motivo real (`NotAllowedError`, `NotFoundError`, `NotReadableError`, etc.) y permite seguir solo escuchando con un botón para reintentar el micrófono. Los errores de cámara y pantalla se explican en un aviso descartable.
+  - **Aviso de conexión no segura:** si la página se abre por `http://` fuera de `localhost`/`127.0.0.1`, la sala muestra un aviso (`call-insecure-warning`) que explica que la cámara y el micrófono pueden no estar disponibles porque los navegadores exigen un contexto seguro. La solución es entrar por HTTPS con Tailscale Serve, Cloudflare Tunnel u otro proxy con TLS.
 - Todo se maneja con teclado: botones nativos con `aria-label`, foco inicial en la sala, `Esc` minimiza, `aria-pressed` en silencio/cámara/pantalla y regiones `role="status"`/`role="alert"` para avisos. Se respeta `prefers-reduced-motion`.
 
 ## Cómo funciona
@@ -49,7 +50,8 @@ Servidor → cliente:
 REST autenticado:
 
 - `GET /api/calls` devuelve las llamadas activas de canales o DM a los que pertenece el usuario, con `maxParticipants`.
-- `GET /api/calls/config` devuelve `maxParticipants` e `iceServers` construidos desde `NEXO_TURN_URL`, `NEXO_TURN_USERNAME` y `NEXO_TURN_CREDENTIAL`.
+- `GET /api/calls/config` devuelve `maxParticipants`, `iceServers` construidos desde `NEXO_TURN_URL`, `NEXO_TURN_USERNAME` y `NEXO_TURN_CREDENTIAL`, y `extraIceCandidates` con las IPs de `NEXO_ICE_EXTRA_CANDIDATES` (por ejemplo IPs `100.x` de Tailscale).
+- Si el WebSocket de un participante entra desde una IP de Tailscale (`100.64.0.0/10` o `fd7a:115c:a1e0::/48`), el servidor añade a cada candidato ICE `host` que reenvía una copia con esa IP `100.x` y el mismo puerto; así los demás navegadores reciben una ruta alcanzable por la tailnet aunque el primero haya ocultado su IP local con mDNS.
 
 El servidor aplica estas comprobaciones:
 
@@ -70,9 +72,55 @@ Cuando el último participante sale (o se desconecta), `CallManager` calcula la 
 - La detección de quién habla analiza el volumen con `AnalyserNode` sobre el micrófono local y el audio remoto, con un umbral y una ventana de sostenimiento de ~0,65 s.
 - Al minimizar, la sala sigue montada (audio y conexiones siguen activos) y se muestra un botón flotante para volver o colgar.
 
-## Coturn local para NAT estricta
+## Llamadas entre redes distintas: Tailscale, Cloudflare y coturn
 
-Sin configuración, el navegador usa candidatos locales (host y reflexivos si el navegador los descubre); suele bastar en `localhost` o en una red local sin aislamiento. En redes con NAT estricta o cortafuegos hace falta un servidor TURN. **coturn** es open source y gratuito; Nexo no incluye ninguna dependencia de pago.
+La señalización (WebSocket `/ws`, ofertas/respuestas SDP y candidatos ICE) viaja por Nexo y funciona a través de Cloudflare Tunnel y de Tailscale Serve/Funnel. El **audio, el vídeo y la pantalla compartida van por WebRTC** entre navegadores o por TURN. Ni Cloudflare Tunnel ni Tailscale Funnel/Serve transportan ese tráfico UDP: si los participantes están en redes distintas, el túnel solo no basta para las llamadas.
+
+La guía completa de acceso remoto (instalación, variables y comprobaciones de Cloudflare Tunnel y Tailscale) está en [docs/REMOTE.md](REMOTE.md). Resumen para llamadas:
+
+### Tailscale como atajo (candidato ICE 100.x)
+
+- Todos los participantes instalan Tailscale y entran en la misma tailnet. Nexo escucha en `127.0.0.1:4000` y se publica con `tailscale serve --bg 4000`; `NEXO_TRUSTED_PROXIES=127.0.0.1,::1` permite leer la IP real del visitante.
+- **Automático:** si el WebSocket del participante entra desde su IP `100.x` (directamente o vía `tailscale serve`), el servidor añade el candidato `host` alternativo con esa IP. No hay que configurar nada más en las llamadas.
+- **Opcional (`NEXO_ICE_EXTRA_CANDIDATES=100.101.102.103`):** si el servidor no ve la IP `100.x` (por ejemplo, porque entras por Funnel o Cloudflare Tunnel), esta lista hace que cada cliente anuncie candidatos `host` extra con esas IPs y el mismo puerto. Es una ayuda experimental: los navegadores pueden ocultar interfaces y mDNS varía; suele bastar con que un lado anuncie una IP alcanzable para que ICE descubra el otro con un candidato peer-reflexive.
+- El cliente sigue anunciando su candidato original; Firefox/Chrome ocultan las IP locales tras nombres `.local` (mDNS), por lo que el candidato `100.x` es el que da una dirección IP real alcanzable dentro de la tailnet. No requiere abrir puertos en el router ni un TURN para redes sencillas.
+
+### Combinar Tailscale y coturn
+
+Para máxima fiabilidad (NAT estricta, firewalls que bloquean mDNS o navegadores que no exponen la interfaz de Tailscale), ejecuta **coturn en la IP `100.x` del servidor** y usa la web por `tailscale serve`. Así los medios van por la tailnet cifrados por WireGuard y no dependen de candidatos directos.
+
+En `turnserver.conf` (sustituye `100.x.y.z` por `tailscale ip -4`):
+
+```ini
+listening-port=3478
+listening-ip=100.x.y.z
+relay-ip=100.x.y.z
+realm=nexo.tailnet.ts.net
+min-port=49160
+max-port=49200
+fingerprint
+lt-cred-mech
+user=nexo:secreto-local
+no-cli
+```
+
+No uses `external-ip` aquí y no bloquees el rango `100.64.0.0/10` (por ejemplo con `denied-peer-ip`): es justo la red que debe atravesar coturn. Abre UDP `3478` y `49160-49200/udp` en el cortafuegos del servidor (y en las ACL de Tailscale si restringen puertos). En Nexo:
+
+```bash
+NEXO_TRUSTED_PROXIES=127.0.0.1,::1
+NEXO_PUBLIC_URL=https://<maquina>.<tailnet>.ts.net
+NEXO_TURN_URL=turn:100.x.y.z:3478?transport=udp,turn:100.x.y.z:3478?transport=tcp
+NEXO_TURN_USERNAME=nexo
+NEXO_TURN_CREDENTIAL=secreto-local
+```
+
+- **Solo tailnet:** la web y los medios van por Tailscale (`tailscale serve`); coturn en `100.x` es el relay fiable. El candidato automático `100.x` sigue activo como atajo directo.
+- **Con Cloudflare Tunnel o `tailscale funnel`:** la web y la señalización salen por el túnel HTTPS, pero los medios deben ir por una ruta alcanzable por todos. Los participantes de la tailnet pueden usar el coturn de la IP `100.x`; quienes estén fuera de la tailnet necesitan un coturn con IP pública (ver abajo) o no tendrán una ruta de medios hacia la tailnet. No uses el túnel como relay de vídeo: no transporta WebRTC.
+- **coturn público:** si alguien no está en la tailnet, levanta coturn en una máquina con IP pública alcanzable, con `external-ip=IP_PUBLICA/IP_LOCAL`, `relay-ip=IP_LOCAL`, puertos `3478/udp`, `3478/tcp` y rango de relay abiertos, y configura `NEXO_TURN_URL=turn:IP_PUBLICA:3478?transport=udp,...`. Si los usuarios de la tailnet no alcanzan esa IP pública, añade también el coturn `100.x`. Documentación de la combinación: [docs/REMOTE.md](REMOTE.md#combinar-cloudflare-tunnel-o-funnel-con-coturn).
+
+## Coturn local o público para NAT estricta
+
+Sin configuración, el navegador usa candidatos locales (host y reflexivos si el navegador los descubre); suele bastar en `localhost`, en una red local sin aislamiento o entre dispositivos de la misma tailnet. En redes con NAT estricta o cortafuegos hace falta un servidor TURN. **coturn** es open source y gratuito; Nexo no incluye ninguna dependencia de pago.
 
 ### 1. Levantar coturn
 
@@ -125,7 +173,7 @@ Reinicia el servidor y comprueba con la sesión iniciada:
 curl -b cookies.txt http://127.0.0.1:4000/api/calls/config
 ```
 
-Debe devolver `iceServers` con las URLs y credenciales. El cliente ya las pide al abrir una llamada; no hace falta recompilar la web. Para otros equipos, sustituye `127.0.0.1` por la IP o nombre del servidor coturn y usa `turns:` con TLS si Nexo está publicado detrás de HTTPS. En producción, las credenciales estáticas de TURN se sirven a usuarios autenticados; lo recomendable es generar credenciales efímeras (el mecanismo `use-auth-secret` de coturn) en una iteración futura.
+Debe devolver `iceServers` con las URLs y credenciales (y `extraIceCandidates` si defines `NEXO_ICE_EXTRA_CANDIDATES`). El cliente ya las pide al abrir una llamada; no hace falta recompilar la web. Para otros equipos, sustituye `127.0.0.1` por la IP o nombre del servidor coturn (la `100.x` si van por Tailscale) y usa `turns:` con TLS si Nexo está publicado detrás de HTTPS. En producción, las credenciales estáticas de TURN se sirven a usuarios autenticados; lo recomendable es generar credenciales efímeras (el mecanismo `use-auth-secret` de coturn) en una iteración futura.
 
 ## Pruebas automáticas
 
@@ -134,8 +182,9 @@ pnpm --filter @nexo/server test -- calls.test.ts
 pnpm --filter @nexo/web test -- calls.test.ts
 ```
 
-- `apps/server/test/calls.test.ts`: unirse, estado inicial, actualización de silencio/cámara/pantalla, oferta/respuesta/candidato reenviados, señal inválida y destinatario inexistente, salida y mensaje final con duración y todos los participantes (incluidos quienes salieron antes), tope de 6 con `call_full` y liberación de plaza, aviso `already_in_call`, permisos de canal privado y foro, limpieza al cerrar socket, lista `/api/calls`, cabecera `Permissions-Policy` y configuración ICE de coturn desde entorno. También hay pruebas unitarias de `formatCallDuration` y `buildCallSummaryContent`.
-- `apps/web/src/lib/calls.test.ts`: temporizador, diferencia de participantes para avisos (sin avisar de uno mismo ni de los que ya estaban, salidas y reentradas), aviso de otra llamada, tope y textos de error de micrófono/cámara/pantalla.
+- `apps/server/test/calls.test.ts`: unirse, estado inicial, actualización de silencio/cámara/pantalla, oferta/respuesta/candidato reenviados, señal inválida y destinatario inexistente, salida y mensaje final con duración y todos los participantes (incluidos quienes salieron antes), tope de 6 con `call_full` y liberación de plaza, aviso `already_in_call`, permisos de canal privado y foro, limpieza al cerrar socket, lista `/api/calls`, cabecera `Permissions-Policy` y configuración ICE de coturn y `extraIceCandidates` desde entorno. También hay pruebas unitarias de `formatCallDuration` y `buildCallSummaryContent`.
+- `apps/server/test/remote.test.ts`: añade un candidato ICE con la IP `100.x` del emisor cuando su WebSocket entra desde Tailscale y expone `NEXO_ICE_EXTRA_CANDIDATES` en `/api/calls/config`.
+- `apps/web/src/lib/calls.test.ts`: temporizador, diferencia de participantes para avisos (sin avisar de uno mismo ni de los que ya estaban, salidas y reentradas), aviso de otra llamada, tope, textos de error de micrófono/cámara/pantalla, reemplazo de candidatos host con IPs extra y detección de conexión insegura.
 
 ## Prueba manual documentada
 
@@ -165,11 +214,14 @@ Capturas revisadas en escritorio (1280×720) y móvil (390×720):
 
 ## Variables de entorno
 
-| Variable               | Por defecto | Uso                                                                  |
-| ---------------------- | ----------- | -------------------------------------------------------------------- |
-| `NEXO_TURN_URL`        | vacío       | Una o varias URLs de TURN separadas por comas (`turn:…`, `turns:…`). |
-| `NEXO_TURN_USERNAME`   | vacío       | Usuario de coturn.                                                   |
-| `NEXO_TURN_CREDENTIAL` | vacío       | Contraseña de coturn.                                                |
+| Variable                    | Por defecto | Uso                                                                                                                           |
+| --------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `NEXO_TURN_URL`             | vacío       | Una o varias URLs de TURN separadas por comas (`turn:…`, `turns:…`).                                                          |
+| `NEXO_TURN_USERNAME`        | vacío       | Usuario de coturn.                                                                                                            |
+| `NEXO_TURN_CREDENTIAL`      | vacío       | Contraseña de coturn.                                                                                                         |
+| `NEXO_ICE_EXTRA_CANDIDATES` | vacío       | IPs separadas por comas (por ejemplo `100.x` de Tailscale) que los clientes anuncian como candidatos ICE `host` alternativos. |
+| `NEXO_TRUSTED_PROXIES`      | vacío       | IPs/CIDR de proxies de confianza (para leer la IP real `100.x` del visitante detrás de `tailscale serve`).                    |
+| `NEXO_PUBLIC_URL`           | vacío       | URL pública HTTPS para invitaciones y enlaces permanentes (ver [docs/REMOTE.md](REMOTE.md)).                                  |
 
 ## Limitaciones actuales y siguientes pasos
 

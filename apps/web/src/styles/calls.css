@@ -158,6 +158,11 @@
   height: 26px;
 }
 
+.call-insecure-warning {
+  flex: none;
+  margin: 10px 18px 0;
+}
+
 .call-screen {
   flex: none;
   display: flex;

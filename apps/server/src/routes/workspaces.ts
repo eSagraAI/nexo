@@ -1,9 +1,11 @@
+import type { ClientConfigResponse } from '@nexo/shared'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { logWorkspaceAudit } from '../audit.js'
 import { get, tx } from '../db.js'
 import { HttpError } from '../errors.js'
 import { type AppDeps, param, parseBody, requireUser } from '../http.js'
+import { buildPublicUrl } from '../remote.js'
 import {
   getActivity,
   getMembership,
@@ -31,7 +33,12 @@ const createWorkspaceSchema = z.object({
 })
 
 export function registerWorkspaceRoutes(app: FastifyInstance, deps: AppDeps): void {
-  const { db, hub, now } = deps
+  const { db, config, hub, now } = deps
+
+  app.get('/api/config', async () => {
+    const response: ClientConfigResponse = { publicUrl: config.publicUrl ?? null }
+    return response
+  })
 
   app.post('/api/workspaces', async (request, reply) => {
     const user = requireUser(request, db)
@@ -95,7 +102,11 @@ export function registerWorkspaceRoutes(app: FastifyInstance, deps: AppDeps): vo
         'SELECT COUNT(*) AS count FROM workspace_members WHERE workspace_id = ? AND suspended_at IS NULL',
         workspace.id,
       )?.count ?? 0
-    return { ...inviteInfoOf(workspace, invite), memberCount }
+    return {
+      ...inviteInfoOf(workspace, invite),
+      memberCount,
+      inviteUrl: buildPublicUrl(config.publicUrl, `/invite/${invite.code}`),
+    }
   })
 
   app.post('/api/invites/:code/accept', async (request) => {

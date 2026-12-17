@@ -1,5 +1,5 @@
 import type { ServerRealtimeEvent } from '@nexo/shared'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { WebSocket } from 'ws'
 import { all, type Db } from './db.js'
 import { getUserBySessionToken, parseCookieHeader, SESSION_COOKIE } from './security.js'
@@ -138,9 +138,13 @@ export class RealtimeHub {
 }
 
 export interface RealtimeHooks {
-  attach?: (socket: WebSocket, userId: string) => void
+  attach?: (socket: WebSocket, userId: string, clientIp: string) => void
   handleMessage?: (socket: WebSocket, userId: string, message: Record<string, unknown>) => boolean
   detach?: (socket: WebSocket) => void
+}
+
+export interface RealtimeRouteOptions {
+  isOriginAllowed?: (origin: string, request: FastifyRequest) => boolean
 }
 
 export function registerRealtimeRoute(
@@ -148,8 +152,15 @@ export function registerRealtimeRoute(
   db: Db,
   hub: RealtimeHub,
   hooks: RealtimeHooks = {},
+  options: RealtimeRouteOptions = {},
 ): void {
   app.get('/ws', { websocket: true }, (socket, request) => {
+    const originHeader = request.headers.origin
+    const origin = typeof originHeader === 'string' ? originHeader.trim() : ''
+    if (origin && options.isOriginAllowed && !options.isOriginAllowed(origin, request)) {
+      socket.close(4403, 'Origen no permitido')
+      return
+    }
     const cookies = parseCookieHeader(request.headers.cookie)
     const user = getUserBySessionToken(db, cookies[SESSION_COOKIE])
     if (!user) {
@@ -158,7 +169,7 @@ export function registerRealtimeRoute(
     }
 
     hub.add(user.id, socket)
-    hooks.attach?.(socket, user.id)
+    hooks.attach?.(socket, user.id, request.ip ?? '')
     socket.send(JSON.stringify({ type: 'hello', onlineUserIds: hub.onlineUserIds() }))
 
     socket.on('message', (raw) => {

@@ -378,7 +378,10 @@ export function revokeWorkspaceInvite(
   return serializeWorkspaceInvite(db, workspaceId, inviteId, now)
 }
 
-export function inviteInfoOf(workspace: WorkspaceRow, invite: InviteRow): InviteInfo {
+export function inviteInfoOf(
+  workspace: WorkspaceRow,
+  invite: InviteRow,
+): Omit<InviteInfo, 'inviteUrl'> {
   return {
     workspaceId: workspace.id,
     workspaceName: workspace.name,

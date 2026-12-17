@@ -40,7 +40,8 @@ Nexo es una alternativa open source a Slack, pensada para funcionar en tu propio
 - Mensajes programados y recordatorios: envío a una hora concreta, recordatorio sobre un mensaje, panel propio y cancelación; el ticker corre en un solo proceso.
 - Automatizaciones por espacio: panel **Automatizaciones** con reglas que se activan, pausan, editan, duplican y borran; disparadores por mensaje (palabra, persona y etiqueta), tema o respuesta de foro, fila añadida o cambiada de lista y hora fija o diaria; acciones encadenadas para enviar mensajes, crear filas, abrir temas, avisar a personas y mencionar agentes con contexto; vista previa antes de activar, historial con resultado y error, límite de 10 ejecuciones por minuto, anti-bucle en cadena, permisos de administrador y auditoría.
 - Enlaces internos con tarjeta: al pegar `/notes/:id`, `/lists/:id`, `/forum/topics/:id` o `/m/:id` en el chat se muestra una tarjeta con título y contexto (en mensajes, autor, canal y texto); también se puede insertar una nota o lista como vista previa.
-- Llamadas de voz y vídeo en canales de chat y DM, estilo Huddles: WebRTC directo en malla para hasta 6 personas con señalización propia por WebSocket, cámara y pantalla compartida (destacada en escritorio y en panel desplegable en móvil), indicador de quién habla, silencio, minimizar, aviso en el canal al empezar, tono y aviso al entrar alguien, confirmación si ya estás en otra llamada, estado «En llamada» junto al nombre y mensaje final con duración y participantes. Sin servicios de pago; coturn es opcional y se documenta en [docs/CALLS.md](docs/CALLS.md).
+- Llamadas de voz y vídeo en canales de chat y DM, estilo Huddles: WebRTC directo en malla para hasta 6 personas con señalización propia por WebSocket, cámara y pantalla compartida (destacada en escritorio y en panel desplegable en móvil), indicador de quién habla, silencio, minimizar, aviso en el canal al empezar, tono y aviso al entrar alguien, confirmación si ya estás en otra llamada, estado «En llamada» junto al nombre, aviso si la conexión no es segura y mensaje final con duración y participantes. Sin servicios de pago; para llamadas entre redes se usan candidatos ICE de Tailscale (`100.x`) o coturn, documentado en [docs/CALLS.md](docs/CALLS.md).
+- **Acceso remoto** detrás de Cloudflare Tunnel (`cloudflared`) o Tailscale Serve/Funnel: cabeceras reenviadas (`X-Forwarded-For`, `X-Forwarded-Proto`, `CF-Connecting-IP`) confiables solo desde `NEXO_TRUSTED_PROXIES`, IP real del limitador, cookies `Secure` automáticas por HTTPS real, URL pública para invitaciones y enlaces (`NEXO_PUBLIC_URL`), CORS configurable (`NEXO_CORS_ORIGINS`), comprobación de origen en `/ws` y `pnpm remote:check`. Guía paso a paso en [docs/REMOTE.md](docs/REMOTE.md).
 - Emojis personalizados del espacio: los administradores suben imágenes propias (PNG/JPG/GIF/WebP validadas por bytes mágicos, 128 KB, hasta 100 por espacio) con nombre normalizado, las buscan en el selector, las usan en reacciones y en el texto con `:nombre:` y las borran de forma segura (se eliminan sus reacciones y su archivo del servidor).
 - Interfaz adaptable: en móvil la conversación ocupa el ancho, la navegación es un cajón lateral y los paneles se abren a pantalla completa.
 - Listas largas con pintado diferido (`content-visibility`), paneles pesados con carga perezosa (`WorkspaceAdminPanel`, `ProfileModal` y su CSS propio incluidos), trampa de foco en modales, pestañas de administración navegables con flechas/Inicio/Fin y componentes de mensaje memoizados.
@@ -68,7 +69,7 @@ pnpm build
 pnpm start
 ```
 
-Abre <http://127.0.0.1:4000>. El servidor sirve el cliente compilado y la API desde el mismo origen.
+Abre <http://127.0.0.1:4000>. El servidor sirve el cliente compilado y la API desde el mismo origen. Para cambiar la configuración, copia `.env.example` a `.env` (Nexo lo carga al arrancar sin sobrescribir variables ya definidas).
 
 ### Primeros pasos dentro de Nexo
 
@@ -79,6 +80,43 @@ Abre <http://127.0.0.1:4000>. El servidor sirve el cliente compilado y la API de
 5. Pulsa `Ctrl/Cmd + K` para abrir la paleta de comandos o `?` para ver todos los atajos.
 
 Los datos se guardan en `data/nexo.db` y `data/uploads/`. Puedes cambiar la carpeta con `NEXO_DATA_DIR`.
+
+## Acceso remoto (Cloudflare Tunnel y Tailscale)
+
+Nexo funciona desde fuera de casa y en redes distintas por HTTPS sin abrir puertos del router, con herramientas gratuitas y open source. La guía paso a paso (instalación, túnel con y sin dominio, túnel rápido `trycloudflare` solo para pruebas, Tailscale Serve/Funnel, variables por caso, comprobaciones y solución de problemas) está en [docs/REMOTE.md](docs/REMOTE.md).
+
+Resumen para un túnel que corre en la misma máquina que Nexo (`cloudflared` o `tailscale serve`):
+
+```bash
+# .env (o variables de entorno)
+HOST=127.0.0.1
+PORT=4000
+NEXO_TRUSTED_PROXIES=127.0.0.1,::1
+NEXO_PUBLIC_URL=https://nexo.tudominio.com
+COOKIE_SECURE=auto
+
+pnpm build && pnpm start
+cloudflared tunnel --url http://127.0.0.1:4000   # pruebas con trycloudflare
+# o: cloudflared tunnel run nexo                 # con dominio propio
+# o: tailscale serve --bg 4000                    # solo tu tailnet
+# o: tailscale funnel --bg 4000                   # abierto a internet
+```
+
+- `NEXO_TRUSTED_PROXIES` es la lista de IPs/CIDR de proxies en los que se confía. Sin ella se ignoran `CF-Connecting-IP`, `X-Forwarded-For` y `X-Forwarded-Proto`, y el limitador vería `127.0.0.1`. Con ella, la IP real del cliente y el esquema HTTPS se resuelven sin permitir falsificaciones; `NEXO_PUBLIC_URL` hace que invitaciones y enlaces permanentes usen el dominio público.
+- `NEXO_CORS_ORIGINS` añade orígenes cruzados permitidos (separados por comas). El mismo origen y `NEXO_PUBLIC_URL` ya están permitidos; el comportamiento local no cambia. El WebSocket `/ws` rechaza orígenes no permitidos con cierre `4403`.
+- `NEXO_ICE_EXTRA_CANDIDATES=100.101.102.103` es opcional para anunciar IPs de Tailscale como candidatos ICE extra. Si el WebSocket de un participante entra desde su IP `100.x`, el servidor añade el candidato automáticamente.
+- **Llamadas:** Cloudflare Tunnel y Tailscale Funnel/Serve transportan la web y la señalización, pero **no el audio ni el vídeo WebRTC**. Para llamadas entre redes usa Tailscale (IP `100.x`) o coturn; la combinación de Tailscale + coturn y los ejemplos están en [docs/CALLS.md](docs/CALLS.md) y [docs/REMOTE.md](docs/REMOTE.md#llamadas-entre-redes-distintas).
+- En `http://` fuera de `localhost`, la sala de llamadas avisa de que cámara y micrófono pueden no estar disponibles; entra siempre por la URL HTTPS del túnel.
+- Comprueba la configuración antes o después de arrancar con `pnpm remote:check` (sale con 1 si falta algo).
+
+Pruebas del hito:
+
+```bash
+pnpm --filter @nexo/server exec vitest run test/remote.test.ts
+pnpm --filter @nexo/web exec vitest run src/lib/public-url.test.ts src/lib/calls.test.ts
+```
+
+`remote.test.ts` cubre proxies de confianza, cabeceras reenviadas y falsificadas, `CF-Connecting-IP`, `X-Forwarded-For`, cookies `Secure` según HTTPS real, URL pública e invitaciones, CORS y preflight, WebSocket con origen permitido o cerrado con `4403`, limitador por IP real, `extraIceCandidates` y candidato Tailscale automático. La prueba manual del build con cabeceras de proxy, CORS, cookie `Secure`, enlaces públicos y `remote:check` está registrada en [CHANGELOG.md](CHANGELOG.md).
 
 ## App de escritorio para Windows (Tauri 2)
 
@@ -335,7 +373,8 @@ Límites y requisitos:
 
 - **WebRTC en malla para grupos pequeños, máximo 6 participantes.** El servidor de Nexo solo señaliza por WebSocket (`/ws`); el audio, el vídeo y la pantalla viajan directos entre navegadores y no se graban. Al llegar al tope, el aviso del canal lo indica y el servidor rechaza nuevas entradas.
 - Hace falta un contexto seguro (`http://127.0.0.1` o `https://`) para que el navegador permita cámara, micrófono y pantalla. Si se deniegan, la sala explica el motivo y deja seguir solo escuchando, con botón para reintentar el micrófono.
-- En la misma máquina o en una red local sin NAT restrictiva no hace falta configurar nada. Para NAT estricta se puede levantar **coturn** (open source) en local y definir `NEXO_TURN_URL`, `NEXO_TURN_USERNAME` y `NEXO_TURN_CREDENTIAL`; los pasos completos están en [docs/CALLS.md](docs/CALLS.md). Hay que reiniciar el servidor; la respuesta de `GET /api/calls/config` lleva los servidores ICE al navegador.
+- En la misma máquina o en una red local sin NAT restrictiva no hace falta configurar nada. Para **llamadas entre redes distintas**: Tailscale sirve la web y, si los participantes están en la tailnet, el servidor añade su IP `100.x` como candidato ICE (o se indica con `NEXO_ICE_EXTRA_CANDIDATES`); para máxima fiabilidad se combina Tailscale con **coturn** en la IP `100.x`. Cloudflare Tunnel y Tailscale Funnel no transportan vídeo/audio: si hay participantes fuera de la tailnet hace falta un coturn público. Todo el detalle, con variables `NEXO_TURN_URL`, `NEXO_TURN_USERNAME` y `NEXO_TURN_CREDENTIAL`, está en [docs/CALLS.md](docs/CALLS.md) y [docs/REMOTE.md](docs/REMOTE.md#llamadas-entre-redes-distintas). Hay que reiniciar el servidor; `GET /api/calls/config` lleva `iceServers` y `extraIceCandidates` al navegador.
+- Si abres Nexo por `http://` fuera de `localhost`/`127.0.0.1`, la sala muestra un aviso de conexión no segura: cámara y micrófono pueden no estar disponibles. Usa HTTPS (Cloudflare Tunnel o Tailscale Serve/Funnel).
 - La pantalla compartida se destaca en escritorio; en móvil se ve en un panel desplegable. Toda la sala se maneja con teclado (`Esc` minimiza) y anuncia cambios con regiones `aria-live`.
 - `CallRoom` y su CSS se cargan con `React.lazy` solo al abrir una llamada; el presupuesto vigente del bundle y su justificación están en [docs/PLAN.md](docs/PLAN.md).
 
@@ -379,7 +418,7 @@ apps/
 packages/
   shared/        Tipos, constantes y eventos compartidos
   acp/           Cliente y agente ACP, puente WebSocket ↔ stdio
-docs/            Plan, paridad, arquitectura, agentes y decisiones
+docs/            Plan, paridad, arquitectura, acceso remoto, agentes y decisiones
 ```
 
 ## Scripts
@@ -396,6 +435,7 @@ docs/            Plan, paridad, arquitectura, agentes y decisiones
 | `pnpm bundle:check`  | Falla si el bundle web supera el presupuesto de peso                  |
 | `pnpm perf`          | Mide latencias del servidor compilado con una base temporal           |
 | `pnpm perf:agents`   | Mide latencias reales de agentes por ACP con el demo local            |
+| `pnpm remote:check`  | Valida la configuración para Cloudflare Tunnel o Tailscale            |
 | `pnpm agent:demo`    | Conecta el agente de demostración local al puente ACP                 |
 | `pnpm agent:claude`  | Conecta Claude Code por ACP (requiere tu cuenta o sesión)             |
 | `pnpm agent:codex`   | Conecta Codex por ACP (requiere tu cuenta o sesión)                   |
@@ -417,9 +457,9 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 
 | Medida                                      | Resultado                           | Presupuesto |
 | ------------------------------------------- | ----------------------------------- | ----------- |
-| Bundle JS (gzip)                            | 202,28 KB (sin comprimir 679,19 KB) | 205 KB      |
-| Bundle CSS (gzip)                           | 41,07 KB (sin comprimir 204,81 KB)  | 42 KB       |
-| JS + CSS (gzip)                             | 243,35 KB                           | 247 KB      |
+| Bundle JS (gzip)                            | 202,89 KB (sin comprimir 680,83 KB) | 205 KB      |
+| Bundle CSS (gzip)                           | 41,09 KB (sin comprimir 204,86 KB)  | 42 KB       |
+| JS + CSS (gzip)                             | 243,98 KB                           | 247 KB      |
 | Acuse del servidor al enviar (p95, n=40)    | 1,46 ms                             | < 200 ms    |
 | Carga de mensajes del canal (p95, n=20)     | 4,18 ms                             | < 150 ms    |
 | Búsqueda global FTS5 (p95, n=10)            | 6,78 ms                             | < 300 ms    |
@@ -438,7 +478,7 @@ Cifras medidas el 16 de diciembre de 2026 en este equipo (Node 24, SQLite local,
 | Programar mensaje (p95, n=10)               | 1,58 ms                             | < 200 ms    |
 | Crear recordatorio (p95, n=10)              | 1,01 ms                             | < 200 ms    |
 
-El presupuesto del bundle se revisó en el hito de administración y personalización de 191/39/230 KB a 205/42/247 KB gzip. El panel de administración y el de perfil se cargan con `React.lazy` y CSS propio: `WorkspaceAdminPanel` (7,80 KB gzip de JS y 2,05 KB de CSS `admin-*.css`) y `ProfileModal` (2,92 KB gzip de JS y 0,38 KB de CSS `profile-*.css`), solo al abrir cada uno. El trozo principal queda en 130,19 KB gzip (+3,14 KB respecto al hito anterior), con la lógica de favoritos en servidor, estados, `:emoji:` en texto enriquecido, archivado y corte de acceso. El total incluye los trozos perezosos; el margen nuevo es de ~2,72 KB JS, ~0,93 KB CSS y ~3,65 KB total. La justificación completa está en [docs/PLAN.md](docs/PLAN.md).
+El presupuesto del bundle (205/42/247 KB gzip) se mantiene tras el hito de acceso remoto: el cliente suma solo +0,61 KB de JS y +0,02 KB de CSS gzip (sincronización de `publicUrl`, candidatos ICE extra y aviso de conexión insegura), sin trozos nuevos, y queda en 202,89 KB JS, 41,09 KB CSS y 243,98 KB total, con margen de 2,11/0,91/3,02 KB. El presupuesto se había revisado en el hito de administración y personalización de 191/39/230 KB a 205/42/247 KB gzip: `WorkspaceAdminPanel` (7,80 KB gzip de JS y 2,05 KB de CSS `admin-*.css`) y `ProfileModal` (2,92 KB gzip de JS y 0,38 KB de CSS `profile-*.css`) se cargan con `React.lazy`, solo al abrir cada uno. La justificación completa y el historial están en [docs/PLAN.md](docs/PLAN.md).
 
 Medidas de interfaz en Chromium local con `window.__nexoPerf.summary()` (escritorio 1360×860, build de producción y pocos mensajes):
 

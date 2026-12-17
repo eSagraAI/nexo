@@ -55,7 +55,7 @@ export function useRealtime({ enabled, onEvent }: UseRealtimeOptions) {
       socket.onclose = (event) => {
         if (stopped) return
         socketRef.current = null
-        if (event.code === 4401) {
+        if (event.code === 4401 || event.code === 4403) {
           setStatus('offline')
           return
         }

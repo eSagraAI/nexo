@@ -16,6 +16,13 @@ import { HttpError } from './errors.js'
 import { NoteCollab } from './notes-collab.js'
 import { NotificationEngine } from './notifications.js'
 import { RealtimeHub, registerRealtimeRoute } from './realtime.js'
+import {
+  attachRemoteContext,
+  getRemoteContext,
+  isAllowedOrigin,
+  resolveClientIp,
+  resolveRemoteContext,
+} from './remote.js'
 import { registerAdminRoutes } from './routes/admin.js'
 import { registerAgentRoutes } from './routes/agents.js'
 import { registerAuthRoutes } from './routes/auth.js'
@@ -42,6 +49,7 @@ export interface BuildAppOptions {
   automationNow?: () => Date
   notificationNow?: () => Date
   now?: () => Date
+  rateLimit?: { max?: number; timeWindow?: number | string }
 }
 
 const CONTENT_SECURITY_POLICY = [
@@ -68,6 +76,44 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     bodyLimit: 1024 * 1024,
   })
 
+  // Resuelve IP real, esquema y origen antes que cualquier ruta o limitador.
+  app.addHook('onRequest', async (request, reply) => {
+    const context = resolveRemoteContext({
+      peerAddress: request.raw.socket?.remoteAddress,
+      headers: request.headers,
+      trustedProxies: config.trustedProxies,
+      publicUrl: config.publicUrl,
+    })
+    attachRemoteContext(request, context)
+
+    const originHeader = request.headers.origin
+    const origin = typeof originHeader === 'string' ? originHeader.trim() : ''
+    if (!origin) return
+    const allowed = isAllowedOrigin(origin, context, config)
+    const isPreflight =
+      request.method === 'OPTIONS' &&
+      typeof request.headers['access-control-request-method'] === 'string'
+    if (!allowed) {
+      if (isPreflight) {
+        return reply.code(403).send({ error: 'Origen no permitido.', code: 'ORIGIN_NOT_ALLOWED' })
+      }
+      return
+    }
+
+    reply.header('Access-Control-Allow-Origin', origin)
+    reply.header('Access-Control-Allow-Credentials', 'true')
+    reply.header('Vary', 'Origin')
+    if (request.method === 'OPTIONS' && isPreflight) {
+      reply.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
+      const requested = request.headers['access-control-request-headers']
+      const allowHeaders =
+        typeof requested === 'string' && requested.trim() ? requested.slice(0, 500) : 'Content-Type'
+      reply.header('Access-Control-Allow-Headers', allowHeaders)
+      reply.header('Access-Control-Max-Age', '600')
+      return reply.code(204).send()
+    }
+  })
+
   await app.register(cookie)
   await app.register(websocket, { options: { maxPayload: 64 * 1024 } })
   await app.register(multipart, {
@@ -75,8 +121,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   })
   await app.register(rateLimit, {
     global: true,
-    max: 1200,
-    timeWindow: '1 minute',
+    max: options.rateLimit?.max ?? 1200,
+    timeWindow: options.rateLimit?.timeWindow ?? '1 minute',
+    keyGenerator: (request) => resolveClientIp(request, config) || 'unknown',
   })
 
   const hub = new RealtimeHub(db)
@@ -127,18 +174,30 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerListRoutes(app, deps)
   registerScheduledRoutes(app, deps)
   registerNotificationRoutes(app, deps)
-  registerRealtimeRoute(app, db, hub, {
-    attach: (socket, userId) => {
-      collab.attachSocket(socket, userId)
-      calls.attachSocket(socket, userId)
+  registerRealtimeRoute(
+    app,
+    db,
+    hub,
+    {
+      attach: (socket, userId, clientIp) => {
+        collab.attachSocket(socket, userId)
+        calls.attachSocket(socket, userId, clientIp)
+      },
+      handleMessage: (socket, userId, message) =>
+        collab.handleMessage(socket, userId, message) ||
+        calls.handleMessage(socket, userId, message),
+      detach: (socket) => {
+        collab.detachSocket(socket)
+        calls.detachSocket(socket)
+      },
     },
-    handleMessage: (socket, userId, message) =>
-      collab.handleMessage(socket, userId, message) || calls.handleMessage(socket, userId, message),
-    detach: (socket) => {
-      collab.detachSocket(socket)
-      calls.detachSocket(socket)
+    {
+      isOriginAllowed: (origin, request) => {
+        const context = getRemoteContext(request)
+        return context ? isAllowedOrigin(origin, context, config) : true
+      },
     },
-  })
+  )
   registerAcpRoute(app, agents)
   const stopScheduler = startScheduler(
     db,

@@ -62,6 +62,7 @@ import {
   systemNotificationsAllowed,
 } from './lib/notifications'
 import { recordPerf } from './lib/perf'
+import { setPublicOrigin } from './lib/public-url'
 import { emitRealtimeEvent } from './lib/realtime-bus'
 import { formatScheduleDate } from './lib/schedule'
 
@@ -591,6 +592,20 @@ export function App() {
         if (!cancelled) setSessionChecked(true)
       }
     })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Origen público opcional para enlaces de invitación y permanentes.
+  useEffect(() => {
+    let cancelled = false
+    api
+      .config()
+      .then((data) => {
+        if (!cancelled) setPublicOrigin(data.publicUrl)
+      })
+      .catch(() => undefined)
     return () => {
       cancelled = true
     }

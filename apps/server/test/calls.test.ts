@@ -78,6 +78,7 @@ describe('señalización de llamadas', () => {
     expect(configResponse.json() as CallsConfigResponse).toEqual({
       maxParticipants: CALL_MAX_PARTICIPANTS,
       iceServers: [],
+      extraIceCandidates: [],
     })
     const policy = await app.inject({ method: 'GET', url: '/api/me' })
     expect(policy.headers['permissions-policy']).toContain('camera=(self)')

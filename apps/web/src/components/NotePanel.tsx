@@ -46,6 +46,7 @@ import {
   NOTE_BLOCK_OPTIONS,
   noteWordCount,
 } from '../lib/notes'
+import { publicUrl } from '../lib/public-url'
 import { subscribeRealtime } from '../lib/realtime-bus'
 import { formatFullDate, formatRelativeShort } from '../lib/time'
 import { Avatar } from './Avatar'
@@ -711,7 +712,7 @@ export default function NotePanel({
     const id = noteIdRef.current
     if (!id) return
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}/notes/${id}`)
+      await navigator.clipboard.writeText(publicUrl(`/notes/${id}`))
       onToast('Enlace de la nota copiado.', 'success')
     } catch {
       onToast('No se pudo copiar el enlace.', 'error')

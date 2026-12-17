@@ -32,6 +32,7 @@ export function registerCallRoutes(app: FastifyInstance, deps: AppDeps): void {
             },
           ]
         : [],
+      extraIceCandidates: [...config.iceExtraCandidates],
     }
     return response
   })

@@ -86,8 +86,9 @@ export class WsClient {
   readonly closed: Promise<{ code: number }>
   readonly opened: Promise<void>
 
-  constructor(url: string, cookie?: string) {
-    this.socket = new WebSocket(url, cookie ? { headers: { Cookie: cookie } } : undefined)
+  constructor(url: string, cookie?: string, headers: Record<string, string> = {}) {
+    const extra = { ...(cookie ? { Cookie: cookie } : {}), ...headers }
+    this.socket = new WebSocket(url, Object.keys(extra).length > 0 ? { headers: extra } : undefined)
     this.opened = new Promise((resolve, reject) => {
       this.socket.on('open', () => resolve())
       this.socket.on('error', (error) => reject(error))

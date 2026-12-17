@@ -50,14 +50,15 @@ Agente ACP de demostración local, determinista y sin red. Interpreta el prompt 
 
 ### `apps/server`
 
-- `config.ts`: variables de entorno y rutas de datos.
+- `config.ts`: variables de entorno, carga de `.env` sin sobrescribir el entorno y rutas de datos; incluye cookies (`COOKIE_SECURE=auto`), proxies de confianza, URL pública, CORS y candidatos ICE extra.
+- `remote.ts`: utilidades de acceso remoto (normalización de IPs/CIDR IPv4 e IPv6, alias `loopback`, proxies de confianza, IP real del cliente desde `CF-Connecting-IP` o `X-Forwarded-For`, protocolo real desde `X-Forwarded-Proto`, `NEXO_PUBLIC_URL`, orígenes CORS permitidos, detección de IP Tailscale `100.x` y `cookieSecureForRequest`).
 - `db.ts`: apertura de SQLite, WAL, claves foráneas y migraciones.
 - `security.ts`: `scrypt`, sesiones, cookies y colores de avatar.
 - `store.ts`: consultas, serialización, no leídos (`firstUnreadSeq`), hilos, detalle de mensaje, guardados con etiqueta/nota y bootstrap.
 - `search.ts`: búsqueda global FTS5 (`globalSearch`), tokens con prefijo, resaltado y snippets sin distinguir tildes, normalización de fechas y filtros por tipo, canal, persona y rango.
 - `forums.ts`: temas, respuestas, permisos de foro, suscripciones, moderación, auditoría y serialización.
 - `notes.ts`, `notes-collab.ts`: notas por ámbito (canal o tema), bloques, versiones, merge de texto de tres vías por bloque (sin CRDT), operaciones y presencia por WebSocket; las imágenes son enlaces URL.
-- `calls.ts`, `routes/calls.ts`: llamadas en memoria por canal o DM (`CallManager`), participantes, silencio/cámara/pantalla, señalización SDP/ICE entre participantes, tope de 6, limpieza al cerrar sesión o socket, mensaje final con duración y participantes mediante `createMessage`, y configuración de servidores ICE desde `NEXO_TURN_*`.
+- `calls.ts`, `routes/calls.ts`: llamadas en memoria por canal o DM (`CallManager`), participantes, silencio/cámara/pantalla, señalización SDP/ICE entre participantes, tope de 6, limpieza al cerrar sesión o socket, mensaje final con duración y participantes mediante `createMessage`, y configuración de servidores ICE desde `NEXO_TURN_*` y `NEXO_ICE_EXTRA_CANDIDATES`. Si el WebSocket del emisor entra desde una IP de Tailscale, la señalización añade un candidato `host` alternativo con esa IP `100.x`.
 - `lists.ts`: listas por canal, plantillas, columnas, filas, celdas, filtros, orden y comentarios por fila.
 - `scheduled.ts`: mensajes programados y recordatorios, ticker del servidor en un solo proceso y entrega reutilizando `createMessage`.
 - `automations.ts`, `routes/automations.ts`: motor `AutomationEngine` con CRUD de reglas, validación, vista previa, disparadores (mensaje, foro, lista y horario), acciones encadenadas, historial, anti-bucle por cadena, límite de ejecuciones por minuto, auditoría y filtrado por permisos; planificador de reglas programadas en el proceso del servidor.
@@ -66,19 +67,19 @@ Agente ACP de demostración local, determinista y sin red. Interpreta el prompt 
 - `images.ts`: validación de imágenes raster por bytes mágicos (PNG, JPEG, GIF y WebP; rechaza SVG y otros formatos), escritura y borrado seguro de archivos de avatar, icono de espacio y emojis.
 - `audit.ts`: helper `audit` para escribir en `workspace_audit` (actor, tipo, resumen, metadatos JSON y fecha).
 - `routes/admin.ts`: panel de administración (resumen y auditoría, ajustes e icono del espacio, invitaciones, roles, suspensión/expulsión y emojis personalizados) con comprobación de rol en cada ruta.
-- `realtime.ts`: hub de WebSocket, presencia y escritura, con hooks para notas y llamadas y envío de `workspace.access_revoked` y `favorites.updated`.
-- `routes/*`: auth (incluye perfil, avatar y estado), espacios, canales (incluye archivar/desarchivar, política de creación y favoritos), mensajes, archivos, búsqueda, foros, agentes, notas, listas, programados/recordatorios, automatizaciones, administración y llamadas (`GET /api/calls`, `GET /api/calls/config`).
+- `realtime.ts`: hub de WebSocket, presencia y escritura, con hooks para notas y llamadas, comprobación de `Origin` permitido antes de autenticar (cierre `4403` si no lo está) y envío de `workspace.access_revoked` y `favorites.updated`.
+- `routes/*`: auth (incluye perfil, avatar y estado), espacios (`GET /api/config` público con `publicUrl` e `inviteUrl` en `/api/invites/:code`), canales (incluye archivar/desarchivar, política de creación y favoritos), mensajes, archivos, búsqueda, foros, agentes, notas, listas, programados/recordatorios, automatizaciones, administración y llamadas (`GET /api/calls`, `GET /api/calls/config`).
 - `agents/*`: tokens de agente, repositorio SQLite (límites, uso y reglas), `security.ts` (detección y neutralización de inyección y menciones cruzadas), `context.ts` (prompt marcado como contenido no confiable), `manager.ts` (`AgentManager`: turnos, cola, límites, timeout, modo de prueba, políticas de aprobación, auditoría) y `routes/agents.ts`.
-- `app.ts`: plugins, cabeceras, límites, estáticos, ruta WebSocket `/acp` y manejo de errores.
+- `app.ts`: plugins, cabeceras, hook `onRequest` remoto (contexto de proxy, CORS y preflight), límites con `keyGenerator` por IP real, estáticos, rutas WebSocket `/ws` y `/acp` y manejo de errores. También se registra en `registerRealtimeRoute` la comprobación de origen de `/ws`.
 - `index.ts`: arranque y cierre ordenado.
 
 ### `apps/web`
 
 - `App.tsx`: estado global, bootstrap, caché por canal, envío optimista, WebSocket y modales.
-- `hooks/useRealtime.ts`: conexión, reconexión y eventos.
+- `hooks/useRealtime.ts`: conexión, reconexión y eventos (no reconecta tras cierres `4401`/`4403` de autenticación u origen).
 - `components/*`: rail, sidebar, chat, mensajes, compositor, paneles, modales, paleta, foros (`ForumView`, carga perezosa), búsqueda global (`SearchPanel`, `React.lazy`), guardados y marcador (`SavedPanel` y `BookmarkModal`, `React.lazy`), componentes de agentes (`AgentStream`, `AgentModal`, `AgentsPanel`, `AgentSettingsModal` con carga perezosa), notas (`NotePanel`), listas (`ListsPanel`), programados (`ScheduledPanel`, `RemindModal`), automatizaciones (`AutomationsPanel` y `AutomationEditor`, ambos con `React.lazy`), administración (`WorkspaceAdminPanel`, `React.lazy`), perfil (`ProfileModal`, `React.lazy`), `EmojiProvider`/`EmojiPicker` (emojis del espacio y búsqueda), `StatusChip` y `WorkspaceMark` (estado y marca/icono del espacio reutilizables), tarjetas de enlace (`ChatEmbeds`) y sala de llamadas (`CallRoom`, carga perezosa, motor WebRTC en malla). `Modal` atrapa el foco con `Tab`/`Shift+Tab` y cierra con `Esc`; `ChatView` pinta el banner de canal archivado (sin compositor), la barra de no leídos, el separador «Nuevo» y guarda la posición de lectura por canal.
 - `styles/*`: tokens, base, autenticación, aplicación, `redesign.css`, `features.css` (incluye tarjeta de mensaje, barra de no leídos y aviso de llamada), `workspace.css` (global: avatar, estado, marca del espacio, favoritos, archivados y banners), `discovery.css` (búsqueda, guardados y marcador; solo se carga con esos paneles), `automations.css` (panel, reglas, historial y editor; solo se carga con el panel), `admin.css` (solo con `WorkspaceAdminPanel`), `profile.css` (solo con `ProfileModal`), overlays y `calls.css` (solo se carga con `CallRoom`).
-- `lib/*`: formato, fechas, texto enriquecido (incluye tokens `:nombre:` de emojis del espacio), `search.ts` (tipos, etiquetas, rangos de fecha hoy/semana/rango, agrupación y recorrido de resultados), `agents.ts`, `notes.ts` (merge y operaciones), `lists.ts`, `schedule.ts`, `automations.ts` (etiquetas, opciones, variables de plantilla y formato de ejecuciones), `status.ts` (estado activo/caducado, texto y caducidad), `favorites.ts` (ordenables, mover arriba/abajo y aplicar orden), `emoji-context.ts`, `app-links.ts`, `calls.ts` (temporizador, diferencia de participantes, aviso de otra llamada, tope y textos de error de medios), `realtime-bus.ts` y pruebas.
+- `lib/*`: formato, fechas, texto enriquecido (incluye tokens `:nombre:` de emojis del espacio), `search.ts` (tipos, etiquetas, rangos de fecha hoy/semana/rango, agrupación y recorrido de resultados), `agents.ts`, `notes.ts` (merge y operaciones), `lists.ts`, `schedule.ts`, `automations.ts` (etiquetas, opciones, variables de plantilla y formato de ejecuciones), `status.ts` (estado activo/caducado, texto y caducidad), `favorites.ts` (ordenables, mover arriba/abajo y aplicar orden), `emoji-context.ts`, `public-url.ts` (origen público configurable, `inviteUrl` y enlaces permanentes), `app-links.ts`, `calls.ts` (temporizador, diferencia de participantes, aviso de otra llamada, tope y textos de error de medios, candidatos ICE extra, detección de conexión insegura), `realtime-bus.ts` y pruebas.
 
 No hay router de terceros: se leen `/invite/:code` y las rutas SPA `/m/:id`, `/notes/:id`, `/lists/:id` y `/forum/topics/:id` (o las query `?note=`, `?list=`, `?topic=`) al arrancar; al cerrar un panel se restaura `/?c=...` con `history.pushState`. `openAppLink` resuelve el tipo y el id con la API y llama a `jumpToMessage` o al panel correspondiente. El resto del estado vive en memoria.
 
@@ -152,104 +153,107 @@ Decisiones importantes:
 1. El registro valida nombre, correo y contraseña (mínimo 8 caracteres).
 2. La contraseña se deriva con `scrypt` y una sal aleatoria.
 3. Se crea un token de sesión aleatorio; en la base solo se guarda su hash.
-4. El token viaja en una cookie `HttpOnly`, `SameSite=Lax` y `Secure` si `COOKIE_SECURE=true`.
+4. El token viaja en una cookie `HttpOnly`, `SameSite=Lax` y `Secure` según `COOKIE_SECURE`: por defecto `auto` la marca `Secure` si `request.protocol === 'https'` (TLS directo o `X-Forwarded-Proto: https` desde un proxy de confianza); `true` la fuerza siempre y `false` la desactiva.
 5. Cada ruta protegida resuelve la sesión y el usuario.
-6. El cierre de sesión borra el registro y limpia la cookie.
+6. El cierre de sesión borra el registro y limpia la cookie con las mismas opciones.
+
+Detrás de un proxy o túnel, `remote.ts` resuelve la IP real y el protocolo solo si la conexión llega desde una IP/CIDR de `NEXO_TRUSTED_PROXIES`; las cabeceras de un cliente directo se ignoran. `GET /api/config` expone el `publicUrl` configurado y el limitador de peticiones usa la IP real como clave.
 
 No hay verificación de correo ni recuperación de contraseña. Los agentes no usan cookies: se autentican con un token propio `nexo_ag_…` cuyo SHA-256 se guarda en `agents.token_hash`.
 
 ## 5. API HTTP
 
-| Método            | Ruta                                                     | Uso                                                                                                   |
-| ----------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `POST`            | `/api/auth/register`                                     | Crear cuenta, con o sin invitación                                                                    |
-| `POST`            | `/api/auth/login`                                        | Iniciar sesión                                                                                        |
-| `POST`            | `/api/auth/logout`                                       | Cerrar sesión                                                                                         |
-| `GET`             | `/api/me`                                                | Usuario y espacios                                                                                    |
-| `PATCH`           | `/api/me`                                                | Perfil y estado (`name`, `title`, `bio`, emoji/texto/caducidad del estado)                            |
-| `POST`            | `/api/me/avatar`                                         | Subir avatar raster (2 MB)                                                                            |
-| `DELETE`          | `/api/me/avatar`                                         | Quitar avatar                                                                                         |
-| `GET`             | `/api/users/:id/avatar`                                  | Ver avatar (autenticado)                                                                              |
-| `POST`            | `/api/workspaces`                                        | Crear espacio                                                                                         |
-| `GET`             | `/api/workspaces/:id/bootstrap`                          | Canales, DMs, personas, presencia, favoritos y emojis del espacio                                     |
-| `GET`             | `/api/invites/:code`                                     | Información pública de la invitación (404 si no existe, caducó, se agotó o se revocó)                 |
-| `POST`            | `/api/invites/:code/accept`                              | Unirse al espacio y consumir un uso                                                                   |
-| `GET`             | `/api/workspaces/:id/admin`                              | Resumen de administración: espacio, miembros, invitaciones, canales, emojis y auditoría (owner/admin) |
-| `GET`             | `/api/workspaces/:id/audit`                              | Auditoría del espacio (owner/admin)                                                                   |
-| `PATCH`           | `/api/workspaces/:id`                                    | Editar nombre, descripción, color y política de creación de canales (owner/admin)                     |
-| `POST` / `DELETE` | `/api/workspaces/:id/icon`                               | Subir o quitar icono del espacio (owner/admin)                                                        |
-| `GET`             | `/api/workspaces/:id/icon`                               | Ver icono del espacio (miembros)                                                                      |
-| `GET` / `POST`    | `/api/workspaces/:id/invites`                            | Listar o crear invitaciones gestionadas (owner/admin)                                                 |
-| `DELETE`          | `/api/workspaces/:id/invites/:inviteId`                  | Revocar invitación al instante (owner/admin)                                                          |
-| `PATCH`           | `/api/workspaces/:id/members/:userId`                    | Cambiar rol o transferir la propiedad (solo owner)                                                    |
-| `POST`            | `/api/workspaces/:id/members/:userId/suspend`            | Suspender o reactivar (`{ suspended }`; owner/admin)                                                  |
-| `DELETE`          | `/api/workspaces/:id/members/:userId`                    | Expulsar del espacio (owner/admin)                                                                    |
-| `POST` / `DELETE` | `/api/workspaces/:id/emojis`, `/emojis/:emojiId`         | Subir o borrar emoji personalizado (owner/admin)                                                      |
-| `GET`             | `/api/workspaces/:id/emojis/:emojiId/image`              | Ver imagen del emoji (miembros del espacio)                                                           |
-| `POST`            | `/api/channels/:id/archive`, `/unarchive`                | Archivar o desarchivar canal o foro (owner/admin)                                                     |
-| `PUT` / `DELETE`  | `/api/workspaces/:id/favorites/:channelId`               | Añadir o quitar un canal favorito (cualquier miembro)                                                 |
-| `PUT`             | `/api/workspaces/:id/favorites`                          | Reordenar favoritos propios (`{ channelIds }`)                                                        |
-| `POST`            | `/api/workspaces/:id/channels`                           | Crear canal                                                                                           |
-| `POST`            | `/api/channels/:id/join`                                 | Unirse a un canal público                                                                             |
-| `POST`            | `/api/channels/:id/members`                              | Añadir miembro                                                                                        |
-| `DELETE`          | `/api/channels/:id/members/:userId`                      | Quitar miembro o salir                                                                                |
-| `POST`            | `/api/workspaces/:id/dms`                                | Abrir DM 1:1                                                                                          |
-| `POST`            | `/api/channels/:id/messages`                             | Enviar mensaje o respuesta                                                                            |
-| `GET`             | `/api/channels/:id/messages`                             | Historial (`limit`, `beforeSeq`, `aroundSeq`)                                                         |
-| `POST`            | `/api/channels/:id/read`                                 | Marcar leído hasta `seq`                                                                              |
-| `GET`             | `/api/messages/:id`                                      | Detalle de mensaje para enlaces permanentes y tarjetas                                                |
-| `GET`             | `/api/messages/:id/thread`                               | Mensaje raíz y respuestas                                                                             |
-| `POST`            | `/api/messages/:id/save`                                 | Guardar, editar o quitar marcador (`saved`, `tag`, `note`)                                            |
-| `PATCH`           | `/api/messages/:id`                                      | Editar mensaje propio                                                                                 |
-| `DELETE`          | `/api/messages/:id`                                      | Borrar mensaje                                                                                        |
-| `POST`            | `/api/messages/:id/reactions`                            | Alternar reacción                                                                                     |
-| `POST`            | `/api/workspaces/:id/files`                              | Subir archivo                                                                                         |
-| `GET`             | `/api/files/:id/content`                                 | Descargar o ver archivo                                                                               |
-| `GET`             | `/api/workspaces/:id/search`                             | Búsqueda global FTS5 (`q`, `type`, `channelId`, `authorId`, `from`, `to`)                             |
-| `GET`             | `/api/workspaces/:id/saved`                              | Guardados privados (`q`, `tag`) con etiquetas disponibles                                             |
-| `POST`            | `/api/workspaces/:id/agents`                             | Crear agente y devolver su token (admin)                                                              |
-| `GET`             | `/api/workspaces/:id/agents`                             | Listar agentes con presencia                                                                          |
-| `GET`             | `/api/workspaces/:id/agents/activity`                    | Agentes, aprobaciones pendientes y auditoría                                                          |
-| `PATCH`           | `/api/workspaces/:id/agents/:agentId`                    | Editar perfil, canales, `testMode`, `limits` o `approvalRules` (admin)                                |
-| `POST`            | `/api/workspaces/:id/agents/:agentId/token`              | Rotar token del agente (admin)                                                                        |
-| `GET`             | `/api/channels/:id/approvals`                            | Aprobaciones pendientes del canal                                                                     |
-| `POST`            | `/api/approvals/:id/decide`                              | Decidir una aprobación (miembro del canal)                                                            |
-| `POST`            | `/api/agent-turns/:id/cancel`                            | Cancelar un turno en curso                                                                            |
-| `GET`             | `/api/channels/:id/forum/topics`                         | Listar temas (`q`, `tag`, `state`, `authorId`, `sort`)                                                |
-| `POST`            | `/api/channels/:id/forum/topics`                         | Crear tema y mensaje raíz                                                                             |
-| `GET`             | `/api/channels/:id/forum/audit`                          | Auditoría del foro (moderadores)                                                                      |
-| `PATCH`           | `/api/channels/:id/forum`                                | Cambiar permiso de publicación (moderadores)                                                          |
-| `GET`             | `/api/forum/topics/by-message/:messageId`                | Localizar el tema de un mensaje                                                                       |
-| `GET`             | `/api/forum/topics/:id`                                  | Detalle: tema, mensaje inicial, respuestas y permisos                                                 |
-| `PATCH`           | `/api/forum/topics/:id`                                  | Editar título y etiquetas                                                                             |
-| `DELETE`          | `/api/forum/topics/:id`                                  | Borrar tema completo                                                                                  |
-| `PATCH`           | `/api/forum/topics/:id/state`                            | Abrir, resolver o cerrar el tema                                                                      |
-| `POST`            | `/api/forum/topics/:id/replies/:messageId/accept`        | Aceptar o quitar solución                                                                             |
-| `POST`            | `/api/forum/topics/:id/replies/:messageId/pin`           | Fijar o quitar respuesta fijada                                                                       |
-| `POST`            | `/api/forum/topics/:id/subscription`                     | Suscribirse o silenciar el tema                                                                       |
-| `POST`            | `/api/forum/topics/:id/move`                             | Mover el tema a otro foro                                                                             |
-| `GET`             | `/api/workspaces/:id/automations`                        | Resumen de reglas, ejecuciones, auditoría y límites (filtrado por permisos)                           |
-| `POST`            | `/api/workspaces/:id/automations`                        | Crear regla (admin)                                                                                   |
-| `POST`            | `/api/workspaces/:id/automations/preview`                | Simular regla sin ejecutar acciones (admin)                                                           |
-| `GET`             | `/api/workspaces/:id/automations/:ruleId/runs`           | Historial de ejecuciones de una regla                                                                 |
-| `PATCH`           | `/api/workspaces/:id/automations/:ruleId`                | Editar regla (admin)                                                                                  |
-| `POST`            | `/api/workspaces/:id/automations/:ruleId/toggle`         | Activar o pausar regla (admin)                                                                        |
-| `POST`            | `/api/workspaces/:id/automations/:ruleId/duplicate`      | Duplicar regla pausada (admin)                                                                        |
-| `DELETE`          | `/api/workspaces/:id/automations/:ruleId`                | Borrar regla e historial (admin)                                                                      |
-| `GET`             | `/api/workspaces/:id/notifications`                      | Preferencias, palabras clave, overrides y bandeja con contadores                                      |
-| `GET`             | `/api/workspaces/:id/notifications/summary`              | Resumen único de avisos no leídos desde `since` (`total`, tipos y canales)                            |
-| `PATCH`           | `/api/workspaces/:id/notifications/preferences`          | Modo global y horario de silencio con zona horaria                                                    |
-| `PUT`             | `/api/workspaces/:id/notifications/keywords`             | Reemplazar palabras clave propias                                                                     |
-| `PUT`             | `/api/workspaces/:id/notifications/overrides`            | Ajustar un canal o tema de foro (`all`/`mentions`/`muted`/`null`)                                     |
-| `POST`            | `/api/workspaces/:id/notifications/read-all`             | Marcar todas las notificaciones como leídas                                                           |
-| `POST`            | `/api/workspaces/:id/notifications/:notificationId/read` | Marcar o desmarcar un aviso como leído                                                                |
-| `PATCH`           | `/api/me/dnd`                                            | Activar o desactivar No molestar (`enabled`, `minutes` opcional o `null`)                             |
+| Método            | Ruta                                                     | Uso                                                                                                            |
+| ----------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `GET`             | `/api/config`                                            | Configuración pública (`publicUrl`), usada por la web para enlaces públicos                                    |
+| `POST`            | `/api/auth/register`                                     | Crear cuenta, con o sin invitación                                                                             |
+| `POST`            | `/api/auth/login`                                        | Iniciar sesión                                                                                                 |
+| `POST`            | `/api/auth/logout`                                       | Cerrar sesión                                                                                                  |
+| `GET`             | `/api/me`                                                | Usuario y espacios                                                                                             |
+| `PATCH`           | `/api/me`                                                | Perfil y estado (`name`, `title`, `bio`, emoji/texto/caducidad del estado)                                     |
+| `POST`            | `/api/me/avatar`                                         | Subir avatar raster (2 MB)                                                                                     |
+| `DELETE`          | `/api/me/avatar`                                         | Quitar avatar                                                                                                  |
+| `GET`             | `/api/users/:id/avatar`                                  | Ver avatar (autenticado)                                                                                       |
+| `POST`            | `/api/workspaces`                                        | Crear espacio                                                                                                  |
+| `GET`             | `/api/workspaces/:id/bootstrap`                          | Canales, DMs, personas, presencia, favoritos y emojis del espacio                                              |
+| `GET`             | `/api/invites/:code`                                     | Información pública de la invitación con `inviteUrl` absoluto (404 si no existe, caducó, se agotó o se revocó) |
+| `POST`            | `/api/invites/:code/accept`                              | Unirse al espacio y consumir un uso                                                                            |
+| `GET`             | `/api/workspaces/:id/admin`                              | Resumen de administración: espacio, miembros, invitaciones, canales, emojis y auditoría (owner/admin)          |
+| `GET`             | `/api/workspaces/:id/audit`                              | Auditoría del espacio (owner/admin)                                                                            |
+| `PATCH`           | `/api/workspaces/:id`                                    | Editar nombre, descripción, color y política de creación de canales (owner/admin)                              |
+| `POST` / `DELETE` | `/api/workspaces/:id/icon`                               | Subir o quitar icono del espacio (owner/admin)                                                                 |
+| `GET`             | `/api/workspaces/:id/icon`                               | Ver icono del espacio (miembros)                                                                               |
+| `GET` / `POST`    | `/api/workspaces/:id/invites`                            | Listar o crear invitaciones gestionadas (owner/admin)                                                          |
+| `DELETE`          | `/api/workspaces/:id/invites/:inviteId`                  | Revocar invitación al instante (owner/admin)                                                                   |
+| `PATCH`           | `/api/workspaces/:id/members/:userId`                    | Cambiar rol o transferir la propiedad (solo owner)                                                             |
+| `POST`            | `/api/workspaces/:id/members/:userId/suspend`            | Suspender o reactivar (`{ suspended }`; owner/admin)                                                           |
+| `DELETE`          | `/api/workspaces/:id/members/:userId`                    | Expulsar del espacio (owner/admin)                                                                             |
+| `POST` / `DELETE` | `/api/workspaces/:id/emojis`, `/emojis/:emojiId`         | Subir o borrar emoji personalizado (owner/admin)                                                               |
+| `GET`             | `/api/workspaces/:id/emojis/:emojiId/image`              | Ver imagen del emoji (miembros del espacio)                                                                    |
+| `POST`            | `/api/channels/:id/archive`, `/unarchive`                | Archivar o desarchivar canal o foro (owner/admin)                                                              |
+| `PUT` / `DELETE`  | `/api/workspaces/:id/favorites/:channelId`               | Añadir o quitar un canal favorito (cualquier miembro)                                                          |
+| `PUT`             | `/api/workspaces/:id/favorites`                          | Reordenar favoritos propios (`{ channelIds }`)                                                                 |
+| `POST`            | `/api/workspaces/:id/channels`                           | Crear canal                                                                                                    |
+| `POST`            | `/api/channels/:id/join`                                 | Unirse a un canal público                                                                                      |
+| `POST`            | `/api/channels/:id/members`                              | Añadir miembro                                                                                                 |
+| `DELETE`          | `/api/channels/:id/members/:userId`                      | Quitar miembro o salir                                                                                         |
+| `POST`            | `/api/workspaces/:id/dms`                                | Abrir DM 1:1                                                                                                   |
+| `POST`            | `/api/channels/:id/messages`                             | Enviar mensaje o respuesta                                                                                     |
+| `GET`             | `/api/channels/:id/messages`                             | Historial (`limit`, `beforeSeq`, `aroundSeq`)                                                                  |
+| `POST`            | `/api/channels/:id/read`                                 | Marcar leído hasta `seq`                                                                                       |
+| `GET`             | `/api/messages/:id`                                      | Detalle de mensaje para enlaces permanentes y tarjetas                                                         |
+| `GET`             | `/api/messages/:id/thread`                               | Mensaje raíz y respuestas                                                                                      |
+| `POST`            | `/api/messages/:id/save`                                 | Guardar, editar o quitar marcador (`saved`, `tag`, `note`)                                                     |
+| `PATCH`           | `/api/messages/:id`                                      | Editar mensaje propio                                                                                          |
+| `DELETE`          | `/api/messages/:id`                                      | Borrar mensaje                                                                                                 |
+| `POST`            | `/api/messages/:id/reactions`                            | Alternar reacción                                                                                              |
+| `POST`            | `/api/workspaces/:id/files`                              | Subir archivo                                                                                                  |
+| `GET`             | `/api/files/:id/content`                                 | Descargar o ver archivo                                                                                        |
+| `GET`             | `/api/workspaces/:id/search`                             | Búsqueda global FTS5 (`q`, `type`, `channelId`, `authorId`, `from`, `to`)                                      |
+| `GET`             | `/api/workspaces/:id/saved`                              | Guardados privados (`q`, `tag`) con etiquetas disponibles                                                      |
+| `POST`            | `/api/workspaces/:id/agents`                             | Crear agente y devolver su token (admin)                                                                       |
+| `GET`             | `/api/workspaces/:id/agents`                             | Listar agentes con presencia                                                                                   |
+| `GET`             | `/api/workspaces/:id/agents/activity`                    | Agentes, aprobaciones pendientes y auditoría                                                                   |
+| `PATCH`           | `/api/workspaces/:id/agents/:agentId`                    | Editar perfil, canales, `testMode`, `limits` o `approvalRules` (admin)                                         |
+| `POST`            | `/api/workspaces/:id/agents/:agentId/token`              | Rotar token del agente (admin)                                                                                 |
+| `GET`             | `/api/channels/:id/approvals`                            | Aprobaciones pendientes del canal                                                                              |
+| `POST`            | `/api/approvals/:id/decide`                              | Decidir una aprobación (miembro del canal)                                                                     |
+| `POST`            | `/api/agent-turns/:id/cancel`                            | Cancelar un turno en curso                                                                                     |
+| `GET`             | `/api/channels/:id/forum/topics`                         | Listar temas (`q`, `tag`, `state`, `authorId`, `sort`)                                                         |
+| `POST`            | `/api/channels/:id/forum/topics`                         | Crear tema y mensaje raíz                                                                                      |
+| `GET`             | `/api/channels/:id/forum/audit`                          | Auditoría del foro (moderadores)                                                                               |
+| `PATCH`           | `/api/channels/:id/forum`                                | Cambiar permiso de publicación (moderadores)                                                                   |
+| `GET`             | `/api/forum/topics/by-message/:messageId`                | Localizar el tema de un mensaje                                                                                |
+| `GET`             | `/api/forum/topics/:id`                                  | Detalle: tema, mensaje inicial, respuestas y permisos                                                          |
+| `PATCH`           | `/api/forum/topics/:id`                                  | Editar título y etiquetas                                                                                      |
+| `DELETE`          | `/api/forum/topics/:id`                                  | Borrar tema completo                                                                                           |
+| `PATCH`           | `/api/forum/topics/:id/state`                            | Abrir, resolver o cerrar el tema                                                                               |
+| `POST`            | `/api/forum/topics/:id/replies/:messageId/accept`        | Aceptar o quitar solución                                                                                      |
+| `POST`            | `/api/forum/topics/:id/replies/:messageId/pin`           | Fijar o quitar respuesta fijada                                                                                |
+| `POST`            | `/api/forum/topics/:id/subscription`                     | Suscribirse o silenciar el tema                                                                                |
+| `POST`            | `/api/forum/topics/:id/move`                             | Mover el tema a otro foro                                                                                      |
+| `GET`             | `/api/workspaces/:id/automations`                        | Resumen de reglas, ejecuciones, auditoría y límites (filtrado por permisos)                                    |
+| `POST`            | `/api/workspaces/:id/automations`                        | Crear regla (admin)                                                                                            |
+| `POST`            | `/api/workspaces/:id/automations/preview`                | Simular regla sin ejecutar acciones (admin)                                                                    |
+| `GET`             | `/api/workspaces/:id/automations/:ruleId/runs`           | Historial de ejecuciones de una regla                                                                          |
+| `PATCH`           | `/api/workspaces/:id/automations/:ruleId`                | Editar regla (admin)                                                                                           |
+| `POST`            | `/api/workspaces/:id/automations/:ruleId/toggle`         | Activar o pausar regla (admin)                                                                                 |
+| `POST`            | `/api/workspaces/:id/automations/:ruleId/duplicate`      | Duplicar regla pausada (admin)                                                                                 |
+| `DELETE`          | `/api/workspaces/:id/automations/:ruleId`                | Borrar regla e historial (admin)                                                                               |
+| `GET`             | `/api/workspaces/:id/notifications`                      | Preferencias, palabras clave, overrides y bandeja con contadores                                               |
+| `GET`             | `/api/workspaces/:id/notifications/summary`              | Resumen único de avisos no leídos desde `since` (`total`, tipos y canales)                                     |
+| `PATCH`           | `/api/workspaces/:id/notifications/preferences`          | Modo global y horario de silencio con zona horaria                                                             |
+| `PUT`             | `/api/workspaces/:id/notifications/keywords`             | Reemplazar palabras clave propias                                                                              |
+| `PUT`             | `/api/workspaces/:id/notifications/overrides`            | Ajustar un canal o tema de foro (`all`/`mentions`/`muted`/`null`)                                              |
+| `POST`            | `/api/workspaces/:id/notifications/read-all`             | Marcar todas las notificaciones como leídas                                                                    |
+| `POST`            | `/api/workspaces/:id/notifications/:notificationId/read` | Marcar o desmarcar un aviso como leído                                                                         |
+| `PATCH`           | `/api/me/dnd`                                            | Activar o desactivar No molestar (`enabled`, `minutes` opcional o `null`)                                      |
 
 Los errores tienen la forma `{ "error": "...", "code": "..." }`. Los códigos HTTP habituales son 400, 401, 403, 404, 409, 413, 429 y 500.
 
 ## 6. Tiempo real
 
-El cliente abre `/ws` con la cookie de sesión. El hub mantiene:
+El cliente abre `/ws` con la cookie de sesión (por `wss://` cuando la página es HTTPS). Antes de autenticar se comprueba el `Origin`: si no es el mismo origen, `NEXO_PUBLIC_URL` ni un origen de `NEXO_CORS_ORIGINS`, el socket se cierra con `4403`. El hub mantiene:
 
 - Usuarios conectados y sus sockets.
 - Suscripción por espacio y por canal.

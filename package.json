@@ -23,6 +23,7 @@
     "bundle:check": "node scripts/check-bundle.mjs",
     "perf": "node scripts/perf-check.mjs",
     "perf:agents": "node scripts/agent-check.mjs",
+    "remote:check": "node scripts/remote-check.mjs",
     "agent:bridge": "node packages/acp/dist/bridge-cli.js",
     "agent:demo": "node packages/acp/dist/bridge-cli.js --preset demo",
     "agent:claude": "node packages/acp/dist/bridge-cli.js --preset claude",

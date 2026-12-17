@@ -4,6 +4,7 @@ import {
   type CallParticipant,
   type CallSignal,
   type CallSnapshot,
+  replaceIceCandidateHost,
 } from '@nexo/shared'
 import type { WebSocket } from 'ws'
 import type { AgentManager } from './agents/manager.js'
@@ -11,6 +12,7 @@ import type { Db } from './db.js'
 import { HttpError } from './errors.js'
 import { createMessage } from './message-service.js'
 import type { RealtimeHub } from './realtime.js'
+import { isTailscaleIp } from './remote.js'
 import { getChannelById, getUserById, isChannelMember, toUserSummary } from './store.js'
 
 interface CallEntry {
@@ -32,6 +34,8 @@ interface ActiveCall {
 interface SocketState {
   userId: string
   channelId: string | null
+  /** IP real resuelta por el servidor (100.x si entra por Tailscale). */
+  clientIp: string
 }
 
 export function formatCallDuration(ms: number): string {
@@ -91,8 +95,8 @@ export class CallManager {
     private readonly now: () => number = Date.now,
   ) {}
 
-  attachSocket(socket: WebSocket, userId: string): void {
-    this.sockets.set(socket, { userId, channelId: null })
+  attachSocket(socket: WebSocket, userId: string, clientIp = ''): void {
+    this.sockets.set(socket, { userId, channelId: null, clientIp })
   }
 
   detachSocket(socket: WebSocket): void {
@@ -302,6 +306,16 @@ export class CallManager {
       this.sendError(socket, channelId, 'bad_signal', 'Señal de llamada no válida.')
       return
     }
+    // Si quien envía entra por Tailscale, añade un candidato host con su IP 100.x
+    // junto al candidato original (a menudo un nombre mDNS .local).
+    const sender = this.sockets.get(socket)
+    let extraSignal: CallSignal | null = null
+    if (signal.kind === 'candidate' && sender && isTailscaleIp(sender.clientIp)) {
+      const candidate = replaceIceCandidateHost(signal.candidate.candidate, sender.clientIp)
+      if (candidate) {
+        extraSignal = { kind: 'candidate', candidate: { ...signal.candidate, candidate } }
+      }
+    }
     for (const targetSocket of target.sockets) {
       this.hub.sendToSocket(targetSocket, {
         type: 'call.signal',
@@ -309,6 +323,14 @@ export class CallManager {
         from: userId,
         signal,
       })
+      if (extraSignal) {
+        this.hub.sendToSocket(targetSocket, {
+          type: 'call.signal',
+          channelId,
+          from: userId,
+          signal: extraSignal,
+        })
+      }
     }
   }
 

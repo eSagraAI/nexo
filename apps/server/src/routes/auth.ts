@@ -10,6 +10,7 @@ import { all, get, run, tx } from '../db.js'
 import { HttpError } from '../errors.js'
 import { type AppDeps, param, parseBody, requireUser } from '../http.js'
 import { detectImageMime } from '../images.js'
+import { cookieSecureForRequest } from '../remote.js'
 import {
   clearExpiredSessions,
   createSession,
@@ -205,7 +206,11 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): void {
 
     clearExpiredSessions(db)
     const session = createSession(db, userId, config.sessionTtlDays)
-    reply.setCookie(SESSION_COOKIE, session.token, sessionCookieOptions(config, session.maxAge))
+    reply.setCookie(
+      SESSION_COOKIE,
+      session.token,
+      sessionCookieOptions(config, session.maxAge, cookieSecureForRequest(config, request)),
+    )
     const userRow = getUserById(db, userId)
     if (!userRow) throw new HttpError(500, 'No se pudo crear la cuenta.')
     if (resolvedInvite) {
@@ -233,7 +238,11 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): void {
     }
     clearExpiredSessions(db)
     const session = createSession(db, userRow.id, config.sessionTtlDays)
-    reply.setCookie(SESSION_COOKIE, session.token, sessionCookieOptions(config, session.maxAge))
+    reply.setCookie(
+      SESSION_COOKIE,
+      session.token,
+      sessionCookieOptions(config, session.maxAge, cookieSecureForRequest(config, request)),
+    )
     return {
       me: {
         user: toUser(userRow),
@@ -245,7 +254,12 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): void {
   app.post('/api/auth/logout', async (request, reply) => {
     const token = request.cookies[SESSION_COOKIE]
     if (token) destroySession(db, token)
-    reply.clearCookie(SESSION_COOKIE, { path: '/' })
+    reply.clearCookie(SESSION_COOKIE, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: cookieSecureForRequest(config, request),
+    })
     return { ok: true }
   })
 

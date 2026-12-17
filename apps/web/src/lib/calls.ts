@@ -54,6 +54,18 @@ export function isCallFull(call: CallSnapshot | null | undefined, fallbackMax: n
   return call.participants.length >= limit
 }
 
+/**
+ * HTTP fuera de localhost no es contexto seguro: el navegador puede bloquear
+ * cámara y micrófono. localhost, 127.0.0.1 y *.localhost sí se consideran seguros.
+ */
+export function isInsecureCallOrigin(location: { protocol: string; hostname: string }): boolean {
+  if (location.protocol !== 'http:') return false
+  const host = location.hostname.toLowerCase()
+  if (host === 'localhost' || host.endsWith('.localhost')) return false
+  if (host === '127.0.0.1' || host === '::1' || host === '[::1]') return false
+  return true
+}
+
 function errorName(error: unknown): string {
   if (error && typeof error === 'object' && 'name' in error) {
     return String((error as { name?: unknown }).name ?? '')

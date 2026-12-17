@@ -144,6 +144,18 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Pruebas automáticas de permisos, ajustes y auditoría, invitaciones, membresía con corte de acceso en directo, canales privados, archivado, favoritos, perfil/estado y emojis; prueba manual con dos cuentas reales y capturas; README, matriz de paridad y arquitectura actualizados.
 - [ ] Roles granulares personalizados, invitaciones por correo, emojis animados o alias por emoji y auditoría de mensajes/sesiones (fuera del alcance de este hito).
 
+## Hito — Acceso remoto con Cloudflare Tunnel y Tailscale (fases 1 y 4)
+
+**Estado: completado en lo esencial (acceso web por túneles; llamadas entre redes con Tailscale/coturn).**
+
+- [x] Servidor detrás de proxy o túnel: cabeceras reenviadas (`CF-Connecting-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`) aceptadas solo desde `NEXO_TRUSTED_PROXIES`; IP real del limitador sin falsificación; `COOKIE_SECURE=auto` marca `Secure` con el HTTPS real; WebSocket `/ws` por `wss://` con comprobación de origen.
+- [x] `NEXO_PUBLIC_URL` opcional para enlaces de invitación y permanentes, `GET /api/config` y `inviteUrl` en la invitación; `NEXO_CORS_ORIGINS` configurable manteniendo el comportamiento local.
+- [x] Llamadas entre redes: candidato ICE automático con la IP `100.x` de Tailscale cuando el WebSocket entra por Tailscale, `NEXO_ICE_EXTRA_CANDIDATES` opcional y guía de combinación de Tailscale + coturn; aviso en la sala si la conexión es HTTP fuera de localhost.
+- [x] Guías paso a paso en `docs/REMOTE.md`: Cloudflare Tunnel (con dominio y túnel rápido `trycloudflare` solo para pruebas), Tailscale Serve/Funnel, variables por caso, comprobaciones y combinación con coturn; enlazadas desde README y `docs/CALLS.md`.
+- [x] `pnpm remote:check`: valida proxies, URL pública, cookies, CORS, candidatos ICE, TURN, proxies y herramientas instaladas, y compara la configuración con el servidor en marcha.
+- [x] Pruebas automáticas de cabeceras reenviadas, proxies de confianza, orígenes permitidos, IP real del limitador, URL pública, cookies y candidatos ICE; documentación y changelog actualizados.
+- [ ] Servicios de medios dedicados (SFU LiveKit y TURN gestionado o efímero) para llamadas grandes y NAT muy restrictiva.
+
 ## Hito — Automatizaciones (fases 5 y 6)
 
 **Estado: completado en lo esencial (motor local sin cola persistente).**
@@ -171,6 +183,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 **Estado: parcial, con llamadas propias en malla WebRTC funcionando de extremo a extremo.**
 
 - [x] Llamadas de audio y vídeo en canales y DM con WebRTC en malla, señalización propia y coturn opcional documentado.
+- [x] Llamadas entre redes distintas: candidatos ICE de Tailscale (`100.x`), `NEXO_ICE_EXTRA_CANDIDATES` y guía de combinación Tailscale + coturn; aviso de conexión no segura en `http://` fuera de localhost.
 - [x] Compartir pantalla (destacada en escritorio y desplegable en móvil).
 - [ ] Migrar a LiveKit para llamadas grandes (más de 6 participantes).
 - [ ] Grabación y transcripción.

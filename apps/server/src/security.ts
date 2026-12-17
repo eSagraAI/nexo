@@ -88,12 +88,16 @@ export function clearExpiredSessions(db: Db): void {
   run(db, 'DELETE FROM sessions WHERE expires_at <= ?', new Date().toISOString())
 }
 
-export function sessionCookieOptions(config: AppConfig, maxAge: number) {
+export function sessionCookieOptions(
+  config: AppConfig,
+  maxAge: number,
+  secure = config.cookieSecure === true,
+) {
   return {
     path: '/',
     httpOnly: true,
     sameSite: 'lax' as const,
-    secure: config.cookieSecure,
+    secure,
     maxAge,
   }
 }

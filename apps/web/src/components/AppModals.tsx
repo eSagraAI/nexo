@@ -19,6 +19,7 @@ import {
 import { type FormEvent, useMemo, useState } from 'react'
 import { ApiError, api } from '../api'
 import { cn } from '../lib/format'
+import { inviteUrl } from '../lib/public-url'
 import { Avatar } from './Avatar'
 import { Modal } from './Modal'
 
@@ -284,7 +285,7 @@ export function InviteModal({
   onClose: () => void
   onToast: (message: string, tone?: 'success' | 'error' | 'info') => void
 }) {
-  const link = `${window.location.origin}/invite/${workspace.inviteCode}`
+  const link = inviteUrl(workspace.inviteCode)
   const [copied, setCopied] = useState(false)
 
   const copy = async () => {

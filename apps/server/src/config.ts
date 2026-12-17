@@ -1,5 +1,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import {
+  type CookieSecureSetting,
+  normalizeIp,
+  normalizeOrigin,
+  normalizePublicUrl,
+} from './remote.js'
 
 export interface AppConfig {
   host: string
@@ -8,10 +14,19 @@ export interface AppConfig {
   dbPath: string
   uploadsDir: string
   webDistDir: string
-  cookieSecure: boolean
+  /** `auto` marca Secure solo cuando la petición llega por HTTPS real (o tras proxy confiable). */
+  cookieSecure: CookieSecureSetting
   sessionTtlDays: number
   logger: boolean
   logLevel: string
+  /** IPs o CIDR de proxies cuyas cabeceras reenviadas se aceptan. Vacío = ignorarlas siempre. */
+  trustedProxies: string[]
+  /** Origen público (https://nexo.example.com) para enlaces de invitación y permanentes. */
+  publicUrl?: string
+  /** Orígenes cruzados permitidos para la API (además del mismo origen y la URL pública). */
+  corsOrigins: string[]
+  /** IPs extra (por ejemplo 100.x de Tailscale) que los clientes anuncian como candidatos ICE. */
+  iceExtraCandidates: string[]
   turnUrl?: string
   turnUsername?: string
   turnCredential?: string
@@ -30,9 +45,53 @@ export function resolveRepoRoot(start = process.cwd()): string {
   return path.resolve(start)
 }
 
+function loadEnvFile(repoRoot: string): void {
+  const envFile = path.join(repoRoot, '.env')
+  if (!fs.existsSync(envFile)) return
+  try {
+    // No sobrescribe variables ya definidas en el entorno.
+    process.loadEnvFile(envFile)
+  } catch {
+    // Un .env ilegible se ignora; remote:check explica cómo corregirlo.
+  }
+}
+
+export function parseCookieSecure(raw: string | undefined): CookieSecureSetting {
+  const value = (raw ?? '').trim().toLowerCase()
+  if (value === 'true' || value === '1' || value === 'always') return true
+  if (value === 'false' || value === '0' || value === 'never') return false
+  return 'auto'
+}
+
+function splitList(raw: string | undefined): string[] {
+  return (raw ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean)
+}
+
+function parseOrigins(raw: string | undefined): string[] {
+  const origins: string[] = []
+  for (const value of splitList(raw)) {
+    const origin = normalizeOrigin(value)
+    if (origin && !origins.includes(origin)) origins.push(origin)
+  }
+  return origins
+}
+
+function parseIceCandidates(raw: string | undefined): string[] {
+  const candidates: string[] = []
+  for (const value of splitList(raw)) {
+    const ip = normalizeIp(value)
+    if (ip && !candidates.includes(ip)) candidates.push(ip)
+  }
+  return candidates
+}
+
 export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
-  const env = process.env
   const repoRoot = resolveRepoRoot()
+  if (fs.existsSync(path.join(repoRoot, '.env'))) loadEnvFile(repoRoot)
+  const env = process.env
   const dataDir =
     overrides.dataDir ??
     (env.NEXO_DATA_DIR ? path.resolve(env.NEXO_DATA_DIR) : path.join(repoRoot, 'data'))
@@ -40,6 +99,16 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   const port =
     Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort <= 65535 ? parsedPort : 4000
   const logLevel = overrides.logLevel ?? env.LOG_LEVEL ?? 'info'
+  const publicUrl =
+    overrides.publicUrl !== undefined
+      ? (normalizePublicUrl(overrides.publicUrl) ?? undefined)
+      : (normalizePublicUrl(env.NEXO_PUBLIC_URL) ?? undefined)
+  const corsOrigins = overrides.corsOrigins
+    ? parseOrigins(overrides.corsOrigins.join(','))
+    : parseOrigins(env.NEXO_CORS_ORIGINS)
+  const iceExtraCandidates = overrides.iceExtraCandidates
+    ? parseIceCandidates(overrides.iceExtraCandidates.join(','))
+    : parseIceCandidates(env.NEXO_ICE_EXTRA_CANDIDATES)
 
   return {
     host: overrides.host ?? env.HOST ?? '127.0.0.1',
@@ -48,10 +117,14 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     dbPath: overrides.dbPath ?? path.join(dataDir, 'nexo.db'),
     uploadsDir: overrides.uploadsDir ?? path.join(dataDir, 'uploads'),
     webDistDir: overrides.webDistDir ?? path.join(repoRoot, 'apps', 'web', 'dist'),
-    cookieSecure: overrides.cookieSecure ?? env.COOKIE_SECURE === 'true',
+    cookieSecure: overrides.cookieSecure ?? parseCookieSecure(env.COOKIE_SECURE),
     sessionTtlDays: overrides.sessionTtlDays ?? 30,
     logger: overrides.logger ?? env.NODE_ENV !== 'test',
     logLevel: LOG_LEVELS.has(logLevel) ? logLevel : 'info',
+    trustedProxies: overrides.trustedProxies ?? splitList(env.NEXO_TRUSTED_PROXIES),
+    publicUrl,
+    corsOrigins,
+    iceExtraCandidates,
     turnUrl: overrides.turnUrl ?? env.NEXO_TURN_URL,
     turnUsername: overrides.turnUsername ?? env.NEXO_TURN_USERNAME,
     turnCredential: overrides.turnCredential ?? env.NEXO_TURN_CREDENTIAL,

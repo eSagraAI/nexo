@@ -1,4 +1,9 @@
-import type { CallParticipant, CallSnapshot } from '@nexo/shared'
+import {
+  type CallParticipant,
+  type CallSnapshot,
+  extraIceCandidatesForHost,
+  replaceIceCandidateHost,
+} from '@nexo/shared'
 import { describe, expect, it } from 'vitest'
 import {
   describeMediaError,
@@ -6,6 +11,7 @@ import {
   findOtherCallForUser,
   formatCallTimer,
   isCallFull,
+  isInsecureCallOrigin,
 } from './calls'
 
 function participant(userId: string, name = userId): CallParticipant {
@@ -91,6 +97,39 @@ describe('llamadas: utilidades de cliente', () => {
     expect(isCallFull({ ...fullSix, participants: fullSix.participants.slice(0, 5) }, 6)).toBe(
       false,
     )
+  })
+
+  it('añade candidatos host con IP de Tailscale sin tocar candidatos relay ni duplicar', () => {
+    const mdns =
+      'candidate:1 1 udp 2122260223 2222-abcd.local 55000 typ host generation 0 ufrag abcd network-cost 999'
+    expect(replaceIceCandidateHost(mdns, '100.101.102.30')).toBe(
+      'candidate:1 1 udp 2122260223 100.101.102.30 55000 typ host generation 0 ufrag abcd network-cost 999',
+    )
+    expect(
+      extraIceCandidatesForHost(mdns, ['100.101.102.30', '100.101.102.30', '100.101.102.31']),
+    ).toEqual([
+      'candidate:1 1 udp 2122260223 100.101.102.30 55000 typ host generation 0 ufrag abcd network-cost 999',
+      'candidate:1 1 udp 2122260223 100.101.102.31 55000 typ host generation 0 ufrag abcd network-cost 999',
+    ])
+    const srflx = 'candidate:2 1 udp 1694498815 203.0.113.5 40000 typ srflx raddr 0.0.0.0 rport 0'
+    expect(replaceIceCandidateHost(srflx, '100.64.0.1')).toBeNull()
+    expect(extraIceCandidatesForHost(srflx, ['100.64.0.1'])).toEqual([])
+    expect(
+      extraIceCandidatesForHost('candidate:1 1 udp 2122260223 100.101.102.30 5000 typ host', [
+        '100.101.102.30',
+      ]),
+    ).toEqual([])
+  })
+
+  it('detecta conexión insegura solo en HTTP fuera de localhost', () => {
+    expect(isInsecureCallOrigin({ protocol: 'http:', hostname: 'localhost' })).toBe(false)
+    expect(isInsecureCallOrigin({ protocol: 'http:', hostname: '127.0.0.1' })).toBe(false)
+    expect(isInsecureCallOrigin({ protocol: 'http:', hostname: 'app.localhost' })).toBe(false)
+    expect(isInsecureCallOrigin({ protocol: 'http:', hostname: '[::1]' })).toBe(false)
+    expect(isInsecureCallOrigin({ protocol: 'https:', hostname: 'nexo.example.com' })).toBe(false)
+    expect(isInsecureCallOrigin({ protocol: 'http:', hostname: 'nexo.example.com' })).toBe(true)
+    expect(isInsecureCallOrigin({ protocol: 'http:', hostname: '100.64.1.2' })).toBe(true)
+    expect(isInsecureCallOrigin({ protocol: 'http:', hostname: '192.168.1.20' })).toBe(true)
   })
 
   it('explica los errores de permisos y dispositivos con un motivo claro', () => {

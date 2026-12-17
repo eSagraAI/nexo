@@ -1,3 +1,5 @@
+import { getPublicOrigin } from './public-url'
+
 export type AppLinkType = 'note' | 'list' | 'topic' | 'message'
 
 export interface AppLink {
@@ -14,7 +16,7 @@ const QUERY_KEYS: Record<string, AppLinkType> = {
 }
 
 function currentOrigin(): string {
-  return typeof window !== 'undefined' ? window.location.origin : 'http://nexo.local'
+  return getPublicOrigin()
 }
 
 export function parseAppLink(raw: string, origin = currentOrigin()): AppLink | null {

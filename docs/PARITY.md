@@ -101,6 +101,15 @@ Estados: **Hecho** (funciona y está probado), **Parcial** (hay una base utiliza
 | Aplicación de escritorio      | Parcial   | Tauri 2 para Windows funcionando; falta firma e instaladores de otras plataformas |
 | Aplicación móvil              | Pendiente | Expo en fase 9                                                                    |
 
+## Acceso remoto y operación
+
+| Capacidad                       | Estado    | Notas                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Acceso por túnel HTTPS          | Hecho     | Funciona detrás de Cloudflare Tunnel (`cloudflared`) y Tailscale Serve/Funnel; cabeceras reenviadas aceptadas solo desde `NEXO_TRUSTED_PROXIES`, IP real del limitador, cookies `Secure` con HTTPS real, `NEXO_PUBLIC_URL` para enlaces e invitaciones, `NEXO_CORS_ORIGINS` y origen comprobado en `/ws`; guías en `docs/REMOTE.md` |
+| Llamadas entre redes distintas  | Parcial   | Candidato ICE automático con IP `100.x` de Tailscale, `NEXO_ICE_EXTRA_CANDIDATES` y combinación Tailscale + coturn documentada; Cloudflare Tunnel/Funnel no transportan medios WebRTC; faltan SFU LiveKit, TURN gestionado y credenciales efímeras                                                                                  |
+| Diagnóstico de acceso remoto    | Hecho     | `pnpm remote:check` valida proxies, URL pública, CORS, cookies, ICE/TURN, herramientas instaladas y coincidencia con `/api/config` del servidor en marcha                                                                                                                                                                           |
+| Servicios de medios gestionados | Pendiente | Sin SFU ni TURN de pago; coturn y Tailscale son open source y gratuitos                                                                                                                                                                                                                                                             |
+
 ## Diseño y accesibilidad
 
 | Capacidad                | Estado    | Notas                                                                                             |

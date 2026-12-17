@@ -46,6 +46,7 @@ import {
 } from 'react'
 import { ApiError, api } from '../api'
 import { cn, formatBytes, normalizeText } from '../lib/format'
+import { inviteUrl } from '../lib/public-url'
 import { formatFullDate, formatRelativeShort } from '../lib/time'
 import { Avatar } from './Avatar'
 import { Modal } from './Modal'
@@ -592,7 +593,7 @@ function InvitesTab({ workspaceId, overview, onToast, onDataChanged }: TabProps)
   }
 
   const copyLink = async (invite: WorkspaceInvite) => {
-    const link = `${window.location.origin}/invite/${invite.code}`
+    const link = inviteUrl(invite.code)
     try {
       await navigator.clipboard.writeText(link)
       onToast('Enlace de invitación copiado.', 'success')
@@ -697,7 +698,7 @@ function InvitesTab({ workspaceId, overview, onToast, onDataChanged }: TabProps)
           <p className="admin-empty">Todavía no hay invitaciones en este espacio.</p>
         )}
         {overview.invites.map((invite) => {
-          const link = `${window.location.origin}/invite/${invite.code}`
+          const link = inviteUrl(invite.code)
           return (
             <div
               key={invite.id}
