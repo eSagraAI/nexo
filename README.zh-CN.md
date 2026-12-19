@@ -91,6 +91,8 @@ pnpm check   # 或其别名 pnpm verify
 
 验证始终在你的机器上运行。如果你希望它在每次 commit 前运行，请使用 `git config core.hooksPath .githooks` 启用附带的可选 hook（可用 `git commit --no-verify` 跳过）。
 
+分支与发布：工作分支是 `dev`；更改只能通过从 `dev` 到 `main` 的 pull request 进入 `main`，`main` 只保存稳定版本。发布来自 `main` 上的附注标签（`v0.2.1`、`v0.2.2`…）。请参阅 [CONTRIBUTING.md](CONTRIBUTING.md) 和 [AGENTS.md](AGENTS.md)。
+
 要在 Windows 上编译桌面应用和安装程序，需要 Rust、带“使用 C++ 的桌面开发”的 Visual Studio Build Tools 2022，以及 Windows SDK。然后运行：`pnpm desktop:build`。详情见 [docs/DESKTOP.md](docs/DESKTOP.md)。
 
 ### 入门步骤
