@@ -20,6 +20,7 @@
 
 ### Repositorio listo para publicar
 
+- **Capturas limpias:** regenerado el trozo superior izquierdo de 17 imágenes de `docs/screenshots/` con el logo de Nexo; todas las capturas versionadas quedan sin distintivos externos ni datos personales.
 - **Auditoría de lo versionado y del historial:** sin secretos reales, claves, cookies, `.env`, bases de datos, copias, `uploads/`, rutas personales de Windows ni nombres de máquina. Los correos y contraseñas que aparecen son datos de prueba (`example.com`, `dummy-*`); el autor de los commits usa un correo noreply de GitHub.
 - **`.gitignore` y `.gitattributes`:** ignorados dependencias, salidas, datos locales, `.env*` (salvo `.env.example`), `releases/`, recursos y `target` de Tauri, temporales del sistema y carpetas de agentes y editores personales (`.worktrees`, `.claude`, `.codex`, `.agents`, `.cursor`, `.windsurf`, `.vscode`, `.idea`). Nuevo `.gitattributes` con finales de línea LF para texto y binarios declarados. `releases/` no se versiona por ser un binario de ~28 MB; el instalador se adjunta a la release y se documenta en README, `docs/DESKTOP.md` y `docs/releases/0.2.1.md`.
 - **Guía para agentes y colaboradores:** nuevo `AGENTS.md` en la raíz (estructura, comandos, convenciones, cómo añadir endpoint, migración, panel y adaptador de agente, límites del bundle y qué no tocar sin justificar). `CONTRIBUTING.md` y `SECURITY.md` actualizados; `CODE_OF_CONDUCT.md` con Contributor Covenant 2.1; plantillas de issue (`bug_report.yml`, `feature_request.yml`, `config.yml`) y de pull request en `.github/`.
