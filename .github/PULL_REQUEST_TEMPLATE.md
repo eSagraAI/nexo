@@ -12,6 +12,7 @@
 
 ## Comprobaciones
 
+- [ ] La pull request va de `dev` a `main` (o de una rama de arreglo urgente a `main`) y describe el cambio y cómo se verificó.
 - [ ] `pnpm check` (o `pnpm verify`) pasa en verde en local (lint, tipos, pruebas, build, bundle y mediciones).
 - [ ] He añadido o ajustado pruebas para el comportamiento nuevo o corregido.
 - [ ] He actualizado la documentación afectada (README, guías, CHANGELOG o matriz de paridad).
