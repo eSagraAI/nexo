@@ -1,24 +1,27 @@
 # Contribuir a Nexo
 
-Gracias por querer mejorar Nexo. Este proyecto es pequeño y prefiere cambios claros, revisables y con una razón concreta.
+Gracias por querer mejorar Nexo. Es un proyecto pequeño y prefiere cambios claros, revisables y con una razón concreta. Para detalles de arquitectura, convenciones y recetas paso a paso, lee primero [AGENTS.md](AGENTS.md).
 
 ## Antes de empezar
 
 - Lee la [hoja de ruta](ROADMAP.md) y la [matriz de paridad](docs/PARITY.md).
-- Para cambios grandes, abre primero una propuesta que explique el problema, la solución y el impacto en permisos y datos.
+- Para cambios grandes, abre primero una propuesta con la plantilla de ideas que explique el problema, la solución y el impacto en permisos y datos.
 - No copies código, marca, iconos, textos ni recursos de Slack. La compatibilidad se limita a sus API públicas y exportaciones oficiales.
-- Respeta la licencia: servidor y web son AGPL-3.0-only; los futuros SDK y CLI serán Apache-2.0.
+- Respeta la licencia: el código actual del monorepo es **AGPL-3.0-only**. Al enviar una contribución aceptas que se publique bajo esa misma licencia. Los futuros SDK, CLI y especificaciones podrán usar Apache-2.0 si se separan del repositorio.
+- No publiques vulnerabilidades en un issue público. Sigue [SECURITY.md](SECURITY.md).
 
 ## Entorno
 
-Requisitos: Node.js 24 o superior y pnpm 11.
+Requisitos: **Node.js 24 o superior** y **pnpm 11**.
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-El cliente queda en <http://127.0.0.1:5173> y la API en `127.0.0.1:4000`.
+El cliente queda en <http://127.0.0.1:5173> y la API en `127.0.0.1:4000`. Para probar la versión compilada: `pnpm build && pnpm start` y abre <http://127.0.0.1:4000>.
+
+Para la app de escritorio y el instalador de Windows hacen falta Rust, Visual Studio Build Tools 2022 con C++ y el Windows SDK; consulta [docs/DESKTOP.md](docs/DESKTOP.md). El instalador se genera con `pnpm desktop:build` en `releases/` (ignorado por git) y se adjunta a la release correspondiente.
 
 ## Comprobaciones
 
@@ -28,44 +31,46 @@ Antes de enviar un cambio, ejecuta:
 pnpm check
 ```
 
-Ese comando corre Biome, typecheck, pruebas y build. Si solo tocaste una parte, puedes usar:
+Ese comando corre Biome (lint), typecheck, pruebas, build, presupuesto del bundle, mediciones del servidor y mediciones de agentes. Si solo tocaste una parte, puedes usar `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` o `pnpm bundle:check`, pero la CI ejecuta `pnpm check` completo.
 
-```bash
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
-```
-
-No desactives una prueba ni ocultes un error para que pase. Si una expectativa está mal, explica por qué y ajústala con una prueba que describa el comportamiento correcto.
+No desactives una prueba ni ocultes un error para que pase. Si una expectativa está mal, explica por qué y ajústala con una prueba que describa el comportamiento correcto. El presupuesto del bundle (213 KB JS, 44 KB CSS, 256 KB total gzip) no se relaja sin justificarlo en `docs/PLAN.md`.
 
 ## Estilo
 
-- TypeScript estricto, módulos ESM y comillas simples.
-- Componentes de React con funciones y props tipadas.
+- TypeScript estricto, módulos ESM, comillas simples y formato de Biome.
+- Componentes de React con funciones y props tipadas. Paneles pesados con carga perezosa y CSS propio.
 - Nombres de clases CSS en inglés y textos de interfaz en español.
 - Mensajes de error claros, en español y sin datos internos.
 - Comentarios solo cuando expliquen una decisión que el código no muestra.
-- Respeta `prefers-reduced-motion` y los estados de foco visibles.
+- Respeta `prefers-reduced-motion`, el foco visible y los estados de carga, vacío y error.
+- Accesibilidad mínima: `aria-label` en iconos, `aria-modal` en diálogos, Escape para cerrar y foco atrapado en modales.
 
 ## Datos y permisos
 
 - Toda ruta nueva debe comprobar la sesión y la pertenencia al espacio o canal.
 - No devuelvas datos de un espacio a quien no pertenece a él.
 - Los archivos se sirven solo a miembros del canal o a quien los subió.
-- Añade una prueba de aislamiento si el cambio toca permisos, búsqueda o archivos.
+- Añade una prueba de aislamiento si el cambio toca permisos, búsqueda, archivos o importación.
+- No incluyas en el repositorio secretos, `.env`, bases de datos, `uploads/`, copias de seguridad ni rutas personales.
 
-## Commits y revisión
+## Commits y pull requests
 
 - Un cambio, una intención. Evita mezclar refactorizaciones grandes con funciones nuevas.
 - Escribe el mensaje en presente y explica el porqué, no solo el qué.
-- Incluye pruebas cuando cambie el comportamiento.
-- No hagas commit de `data/`, `.env`, `dist/` ni `node_modules/`.
+- Incluye pruebas cuando cambie el comportamiento y actualiza la documentación afectada.
+- Completa la plantilla de pull request y comprueba que `pnpm check` pasa.
+- No hagas commit de `data/`, `.env`, `dist/`, `node_modules/`, `releases/` ni capturas con datos privados.
 
-## Seguridad
+## Releases
 
-No publiques vulnerabilidades en un issue público. Sigue [SECURITY.md](SECURITY.md).
+Las versiones se preparan en local antes de publicarse:
 
-## Conducta
+1. Actualiza la versión en todos los paquetes y en la app de escritorio.
+2. Actualiza `CHANGELOG.md` y redacta las notas en `docs/releases/<versión>.md`.
+3. Ejecuta `pnpm check` y, si cambia algo de la app de escritorio, `pnpm desktop:build`.
+4. Crea un tag anotado local `v<versión>` sobre el commit limpio.
+5. Al publicar, sube el tag y adjunta el instalador a la release con su SHA-256 y requisitos.
 
-Al participar aceptas el [código de conducta](CODE_OF_CONDUCT.md).
+## Seguridad y conducta
+
+Sigue [SECURITY.md](SECURITY.md) para vulnerabilidades. Al participar aceptas el [código de conducta](CODE_OF_CONDUCT.md).

@@ -1,0 +1,35 @@
+# Normaliza finales de línea a LF en todo el texto (también en Windows).
+* text=auto eol=lf
+
+# Documentación y configuración
+*.md text eol=lf
+*.json text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.rs text eol=lf
+*.toml text eol=lf
+*.nsh text eol=lf
+*.sh text eol=lf
+pnpm-lock.yaml text eol=lf
+
+# Scripts de Windows
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binarios
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.exe binary
+*.zip binary
+*.pdf binary

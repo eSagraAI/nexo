@@ -5,6 +5,7 @@ La app de escritorio de Nexo 0.2.1 instala Nexo como un programa normal de Windo
 ## Instalador 0.2.1
 
 - **Ruta:** `releases/Nexo_0.2.1_x64-setup.exe` (también queda una copia en `apps/desktop/src-tauri/target/release/bundle/nsis/Nexo_0.2.1_x64-setup.exe`).
+- **Publicación:** `releases/` está ignorado por git porque es un binario de unos 28 MB. El instalador se adjunta como archivo de la release de GitHub; al compilar desde el código, `pnpm desktop:build` lo genera en `releases/`.
 - **Tamaño:** 29 033 802 bytes (27,69 MiB).
 - **SHA-256:** `1df6f27453af2befbaf295bfc4b305779b5b1cd508bb44f56d62b8e25e2712fc`. Se puede comprobar con `sha256sum releases/Nexo_0.2.1_x64-setup.exe` en Git Bash o con `Get-FileHash releases/Nexo_0.2.1_x64-setup.exe -Algorithm SHA256` en PowerShell.
 - **Versión:** 0.2.1 en el ejecutable, el instalador, la ventana (`Nexo 0.2.1`), el estado de la barra lateral (`v0.2.1`) y la pantalla de acceso (`Nexo 0.2.1 · escritorio conectado`).

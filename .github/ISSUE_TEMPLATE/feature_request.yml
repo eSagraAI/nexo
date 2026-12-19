@@ -1,0 +1,52 @@
+name: Propuesta de mejora
+description: Propón una función o una mejora de experiencia.
+title: "[Idea] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Problema o necesidad
+      description: Explica qué te impide hacer hoy y en qué situación.
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Propuesta
+      description: Describe cómo te gustaría que funcionara, sin atarte a una solución concreta.
+    validations:
+      required: true
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas que has probado
+      description: Otras formas de resolverlo o funciones parecidas en otras herramientas.
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área principal
+      options:
+        - Mensajería, canales o foros
+        - Búsqueda, archivos o notificaciones
+        - Notas, listas, programados o automatizaciones
+        - Llamadas de voz y vídeo
+        - Agentes ACP
+        - Administración del espacio o copias
+        - App de escritorio
+        - Acceso remoto o instalación
+        - Documentación o accesibilidad
+        - Otra
+    validations:
+      required: true
+  - type: checkboxes
+    id: comprobaciones
+    attributes:
+      label: Antes de enviar
+      options:
+        - label: He revisado la matriz de paridad y la hoja de ruta para ver si ya está previsto.
+          required: false
+        - label: La propuesta no usa código, marca, iconos ni recursos internos de Slack.
+          required: true

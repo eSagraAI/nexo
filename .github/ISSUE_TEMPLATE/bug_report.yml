@@ -1,0 +1,70 @@
+name: Error o problema
+description: Informa de un fallo reproducible en Nexo.
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por ayudar a mejorar Nexo. No incluyas contraseñas, tokens, cookies, datos personales ni capturas con información privada.
+        Si el problema es de seguridad, no lo publiques aquí: sigue las instrucciones de SECURITY.md (canal privado).
+  - type: textarea
+    id: que-pasa
+    attributes:
+      label: Qué pasa
+      description: Describe el problema y lo que esperabas que pasara.
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducirlo
+      description: Indica los pasos mínimos y si ocurre siempre o solo a veces.
+      placeholder: |
+        1. Abrir...
+        2. Pulsar...
+        3. Ver...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión de Nexo
+      description: Aparece en la pantalla de acceso, en la barra lateral o en /api/health.
+    validations:
+      required: true
+  - type: dropdown
+    id: instalacion
+    attributes:
+      label: Cómo usas Nexo
+      options:
+        - Instalador de Windows
+        - Desde el código (pnpm dev o pnpm start)
+        - Acceso remoto (Cloudflare Tunnel o Tailscale)
+        - Otro
+    validations:
+      required: true
+  - type: textarea
+    id: entorno
+    attributes:
+      label: Entorno
+      description: Sistema operativo, navegador o versión de Node.js si arrancas desde el código.
+      placeholder: "Windows 11, Edge 131; o Ubuntu 24.04, Node.js 24.11"
+    validations:
+      required: false
+  - type: textarea
+    id: contexto
+    attributes:
+      label: Capturas o registros
+      description: Añade solo lo necesario y revisa que no aparezcan datos privados. Los registros del servidor están en la consola o en server.log.
+    validations:
+      required: false
+  - type: checkboxes
+    id: comprobaciones
+    attributes:
+      label: Antes de enviar
+      options:
+        - label: He buscado issues parecidos y no he encontrado este problema.
+          required: true
+        - label: He quitado de este informe cualquier contraseña, token o dato personal.
+          required: true
