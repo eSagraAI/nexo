@@ -11,6 +11,7 @@ Reglas base:
 - No copies código, marca, iconos, textos ni recursos de Slack. La compatibilidad se limita a API públicas y exportaciones oficiales.
 - No añadas dependencias, servicios externos ni funciones grandes sin una razón y sin actualizar la documentación.
 - No incluyas secretos, `.env`, bases de datos, `uploads/`, copias de seguridad, rutas personales ni capturas con datos privados.
+- Trabaja en la rama `dev` y nunca hagas commit directamente en `main`; sigue la sección **Flujo de ramas y publicación** también si eres un agente, sin preguntar.
 - Los textos de interfaz y los mensajes de error van en español, claros y sin detalles internos (nunca «Bad Request» en crudo).
 
 ## Estructura del monorepo
@@ -172,10 +173,21 @@ El margen total es de solo 0,04 KB: cualquier componente o estilo nuevo puede su
 - La carpeta `releases/` y `apps/desktop/src-tauri/resources/`: son salidas de compilación ignoradas por git; no se versionan.
 - Las capturas históricas de `docs/screenshots/`: si cambias la interfaz, añade capturas nuevas en lugar de sobrescribir las anteriores.
 
+## Flujo de ramas y publicación
+
+- `dev` es la rama de trabajo diaria. Todo cambio va primero a `dev`.
+- Nunca hagas commit directamente en `main`. `main` solo contiene versiones estables y está protegida en GitHub: exige una pull request, no permite force push ni borrar la rama y no tiene checks de CI.
+- Para llevar cambios a `main`, abre una pull request de `dev` a `main` que describa el cambio y cómo se ha verificado con `pnpm check` (o `pnpm verify`) en local.
+- Verifica siempre en local antes de confirmar: `pnpm check` o su alias `pnpm verify`. No hay CI en la nube.
+- Las releases salen de un tag anotado sobre un commit de `main` (`v0.2.1`, `v0.2.2`…). Publica solo con decisión expresa.
+- No incluyas secretos ni reescribas el historial compartido. No muevas ni borres tags ya publicados.
+- Si hace falta un arreglo urgente en `main`: crea una rama de arreglo desde `main` (`git switch -c fix/<tema> main`), ábrela como pull request a `main` y, cuando se fusione, baja el cambio a `dev` (`git switch dev && git merge main` o un cherry-pick).
+- Los agentes que trabajen en este repositorio siguen este mismo flujo sin preguntar: trabajan y hacen commit en `dev`, verifican en local, suben `dev` y abren la pull request a `main` cuando el cambio esté listo.
+
 ## Flujo de trabajo y documentación
 
 - Un cambio, una intención. Mensajes de commit en presente y en español, explicando el porqué.
 - Antes de terminar, ejecuta `pnpm check` (o `pnpm verify`) y revisa `git status` y `git diff --check`.
 - Actualiza `CHANGELOG.md` para cambios visibles o de versión. Mantén README y guías sincronizadas con la realidad.
-- Para una versión nueva: actualiza la versión en todos los `package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`, `packages/shared/src/index.ts` (`NEXO_VERSION`) y `apps/demo-agent/src/index.ts` (`AGENT_VERSION`); recompila el instalador; actualiza notas de release en `docs/releases/`; crea un tag anotado local; no publiques sin decisión expresa.
+- Para una versión nueva: prepara los cambios en `dev` (versión en todos los `package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`, `packages/shared/src/index.ts` con `NEXO_VERSION` y `apps/demo-agent/src/index.ts` con `AGENT_VERSION`, notas de release en `docs/releases/`); verifica con `pnpm check` y, si cambia el escritorio, recompila el instalador con `pnpm desktop:build`; fusiona `dev` en `main` mediante pull request; crea el tag anotado `v<versión>` sobre el commit de `main`; publica solo con decisión expresa.
 - Las notas de release y la guía de contribución están en [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) y [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

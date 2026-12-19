@@ -1,5 +1,11 @@
 # Cambios de Nexo
 
+## Sin publicar
+
+### Cambiado — flujo de ramas y documentación
+
+- Rama `dev` como rama de trabajo diaria; `main` queda solo para versiones estables y protegida en GitHub con pull request obligatoria de `dev` a `main`, sin force push, sin borrado y sin checks de CI. Flujo documentado para personas y agentes en `AGENTS.md`, `CONTRIBUTING.md`, `README.md` y la plantilla de pull request.
+
 ## 0.2.1 — 2026-12-19
 
 ### Cambiado — pulido de interfaz, experiencia de uso y accesibilidad
@@ -26,7 +32,7 @@
 - **Guía para agentes y colaboradores:** nuevo `AGENTS.md` en la raíz (estructura, comandos, convenciones, cómo añadir endpoint, migración, panel y adaptador de agente, límites del bundle y qué no tocar sin justificar). `CONTRIBUTING.md` y `SECURITY.md` actualizados; `CODE_OF_CONDUCT.md` con Contributor Covenant 2.1; plantillas de issue (`bug_report.yml`, `feature_request.yml`, `config.yml`) y de pull request en `.github/`.
 - **Verificación local:** `pnpm verify` es un alias de `pnpm check` y se añadió el hook opcional `.githooks/pre-commit`, que ejecuta `pnpm verify` y se activa con `git config core.hooksPath .githooks` (se salta con `--no-verify`). Toda la verificación se hace en tu máquina; Node 24 (`.nvmrc`) y pnpm 11 (`packageManager`) siguen fijados en el repositorio, y las plantillas de issues y pull request se conservan.
 - **README y release:** README reescrito como portada para alguien que llega de cero (qué es, capturas, funciones, límites honestos, instalación en Windows con SmartScreen, arranque desde código, acceso remoto, licencia y créditos) y notas breves en `docs/releases/0.2.1.md`. `.env.example` limpio (sin marcador inicial y con credencial de ejemplo no literal).
-- **Sin cambios de app:** el instalador 0.2.1 no cambia (mismo tamaño y SHA-256) y no hace falta recompilarlo. Tag anotado local `v0.2.1` sobre el commit limpio; sin push ni release remota.
+- **Sin cambios de app:** el instalador 0.2.1 no cambia (mismo tamaño y SHA-256) y no hace falta recompilarlo. Tag anotado `v0.2.1` sobre el commit limpio, publicado en GitHub junto con la release 0.2.1 y el instalador.
 
 ## 0.2.0 — 2026-12-17
 

@@ -6,7 +6,7 @@ Nexo está en alpha. Solo la última versión publicada (rama `main`) recibe cor
 
 No abras un issue público con detalles de una vulnerabilidad.
 
-Cuando el repositorio esté publicado en GitHub, usa **Security → Report a vulnerability** (avisos privados de seguridad de GitHub), que abre un canal privado con las personas mantenedoras. Si ese canal no está disponible, escribe en privado a la persona mantenedora a través de su perfil de GitHub.
+Usa **Security → Report a vulnerability** en el repositorio de GitHub (avisos privados de seguridad), que abre un canal privado con las personas mantenedoras. Si ese canal no está disponible, escribe en privado a la persona mantenedora a través de su perfil de GitHub.
 
 Incluye:
 

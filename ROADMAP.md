@@ -117,7 +117,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 
 ## Hito — Notificaciones (fases 2 y 9)
 
-**Estado: completado en lo esencial (sin push por decisión del proyecto).**
+**Estado: completado en lo esencial.**
 
 - [x] Preferencias por persona: solo menciones y respuestas a mis hilos, todo lo de canales que sigo o nada; ajustes por canal y por tema de foro (`todo`, `solo menciones`, `silenciado`), con prioridad tema > canal > modo general.
 - [x] Palabras clave propias (hasta 30) que avisan aunque el canal esté silenciado, sin distinguir tildes ni mayúsculas y respetando límites de palabra.

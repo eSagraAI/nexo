@@ -43,6 +43,28 @@ El hook ejecuta `pnpm verify` (alias de `pnpm check`). Se puede saltar en una oc
 
 No desactives una prueba ni ocultes un error para que pase. Si una expectativa está mal, explica por qué y ajústala con una prueba que describa el comportamiento correcto. El presupuesto del bundle (213 KB JS, 44 KB CSS, 256 KB total gzip) no se relaja sin justificarlo en `docs/PLAN.md`.
 
+## Ramas y flujo de trabajo
+
+- La rama de trabajo diaria es `dev`: todos los cambios van primero ahí.
+- Nunca hagas commit directamente en `main`. `main` solo contiene versiones estables y está protegida en GitHub: exige una pull request, no admite force push ni borrado y no usa checks de CI.
+- Para pasar cambios a `main`, abre una pull request de `dev` a `main` que describa el cambio y cómo lo has verificado con `pnpm check` (o `pnpm verify`) en local.
+- Verifica en local con `pnpm check` o `pnpm verify` antes de confirmar y antes de abrir la pull request. No hay CI en la nube.
+- Las releases salen de un tag anotado sobre un commit de `main` (`v0.2.1`, `v0.2.2`…). No muevas ni borres tags ya publicados.
+- No incluyas secretos ni reescribas el historial compartido.
+- Si hay que arreglar algo urgente en `main`: crea una rama de arreglo desde `main` (`git switch -c fix/<tema> main`), abre una pull request a `main` y, cuando se fusione, baja el cambio a `dev` (`git switch dev && git merge main` o un cherry-pick).
+- Si eres un agente, sigue este mismo flujo sin preguntar: trabaja y haz commit en `dev`, verifica en local, sube `dev` y abre la pull request a `main` cuando el cambio esté listo.
+
+Flujo habitual:
+
+```bash
+git fetch origin
+git switch dev          # si no existe en local: git switch -c dev --track origin/dev
+# cambios y commits en dev
+pnpm check              # o pnpm verify
+git push origin dev
+gh pr create --base main --head dev --title "..." --description "..."
+```
+
 ## Estilo
 
 - TypeScript estricto, módulos ESM, comillas simples y formato de Biome.
@@ -64,20 +86,24 @@ No desactives una prueba ni ocultes un error para que pase. Si una expectativa e
 ## Commits y pull requests
 
 - Un cambio, una intención. Evita mezclar refactorizaciones grandes con funciones nuevas.
+- Trabaja en `dev` y abre la pull request de `dev` a `main`; los arreglos urgentes salen de una rama creada desde `main`.
+- Explica en la pull request qué cambia y cómo lo has verificado en local.
 - Escribe el mensaje en presente y explica el porqué, no solo el qué.
 - Incluye pruebas cuando cambie el comportamiento y actualiza la documentación afectada.
 - Completa la plantilla de pull request y comprueba que `pnpm check` (o `pnpm verify`) pasa en local.
+- No hagas commit directo en `main`, no reescribas el historial compartido y no muevas ni borres tags publicados.
 - No hagas commit de `data/`, `.env`, `dist/`, `node_modules/`, `releases/` ni capturas con datos privados.
 
 ## Releases
 
-Las versiones se preparan en local antes de publicarse:
+Las versiones se preparan en `dev` y se publican desde `main`:
 
-1. Actualiza la versión en todos los paquetes y en la app de escritorio.
-2. Actualiza `CHANGELOG.md` y redacta las notas en `docs/releases/<versión>.md`.
-3. Ejecuta `pnpm check` y, si cambia algo de la app de escritorio, `pnpm desktop:build`.
-4. Crea un tag anotado local `v<versión>` sobre el commit limpio.
-5. Al publicar, sube el tag y adjunta el instalador a la release con su SHA-256 y requisitos.
+1. Prepara los cambios en `dev`: actualiza la versión en todos los paquetes y en la app de escritorio, `CHANGELOG.md` y las notas en `docs/releases/<versión>.md`.
+2. Verifica con `pnpm check` y, si cambia algo de la app de escritorio, ejecuta `pnpm desktop:build`.
+3. Fusiona `dev` en `main` mediante una pull request; `main` debe quedar en el commit estable de la versión.
+4. Crea el tag anotado `v<versión>` (por ejemplo `v0.2.2`) sobre ese commit de `main` y súbelo.
+5. Publica la release de GitHub desde el tag y adjunta el instalador con su SHA-256 y requisitos.
+6. No muevas ni borres tags ya publicados (`v0.2.1`, etc.) ni publiques sin decisión expresa.
 
 ## Seguridad y conducta
 
