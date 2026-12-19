@@ -140,18 +140,18 @@ La interfaz será REST, eventos, WebSocket, SDK TypeScript/Python y MCP. Hay una
 
 ## 12. Fases
 
-| Fase | Resultado                                           | Estado                                                         |
-| ---- | --------------------------------------------------- | -------------------------------------------------------------- |
-| F0   | Definición, marca, licencias, paridad y ADR         | Hecha en lo esencial                                           |
-| F1   | Monorepo, CI, diseño, cuentas, espacios, roles      | Parcial                                                        |
-| F2   | Mensajería, archivos, búsqueda global, invitaciones | Alpha local                                                    |
-| F3   | Búsqueda dedicada, cuotas, retención, exportación   | Parcial (FTS5 local, copias y exportación/importación propias) |
-| F4   | Huddles, Clips, voz y vídeo                         | Parcial (WebRTC y acceso remoto)                               |
-| F5   | Canvas y Listas                                     | Parcial (primera versión)                                      |
-| F6   | Workflows                                           | Parcial (automatizaciones locales)                             |
-| F7   | Agentes, SDK y MCP                                  | Parcial (ACP y control)                                        |
-| F8   | SSO/SCIM, auditoría, federación, importador         | Pendiente                                                      |
-| F9   | Escritorio, móvil, escala y alta disponibilidad     | Parcial (instalador Windows 0.2.1 con servidor incluido)       |
+| Fase | Resultado                                            | Estado                                                         |
+| ---- | ---------------------------------------------------- | -------------------------------------------------------------- |
+| F0   | Definición, marca, licencias, paridad y ADR          | Hecha en lo esencial                                           |
+| F1   | Monorepo, verificación local, diseño, cuentas, roles | Parcial                                                        |
+| F2   | Mensajería, archivos, búsqueda global, invitaciones  | Alpha local                                                    |
+| F3   | Búsqueda dedicada, cuotas, retención, exportación    | Parcial (FTS5 local, copias y exportación/importación propias) |
+| F4   | Huddles, Clips, voz y vídeo                          | Parcial (WebRTC y acceso remoto)                               |
+| F5   | Canvas y Listas                                      | Parcial (primera versión)                                      |
+| F6   | Workflows                                            | Parcial (automatizaciones locales)                             |
+| F7   | Agentes, SDK y MCP                                   | Parcial (ACP y control)                                        |
+| F8   | SSO/SCIM, auditoría, federación, importador          | Pendiente                                                      |
+| F9   | Escritorio, móvil, escala y alta disponibilidad      | Parcial (instalador Windows 0.2.1 con servidor incluido)       |
 
 ## 13. Riesgos
 

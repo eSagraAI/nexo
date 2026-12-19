@@ -29,7 +29,8 @@
     "agent:demo": "node packages/acp/dist/bridge-cli.js --preset demo",
     "agent:claude": "node packages/acp/dist/bridge-cli.js --preset claude",
     "agent:codex": "node packages/acp/dist/bridge-cli.js --preset codex",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm bundle:check && pnpm perf && pnpm perf:agents"
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm bundle:check && pnpm perf && pnpm perf:agents",
+    "verify": "pnpm check"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",

@@ -26,7 +26,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 **Estado: parcial, suficiente para el alpha local.**
 
 - [x] Monorepo TypeScript con pnpm.
-- [x] CI con lint, tipos, pruebas y build.
+- [x] Verificación local con lint, tipos, pruebas y build (`pnpm check` / `pnpm verify`).
 - [x] Sistema de diseño y componentes accesibles.
 - [x] Cuentas, sesiones, invitaciones, espacios y roles base.
 - [x] Aislamiento entre espacios probado en la API.
@@ -297,7 +297,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 
 ## Métricas objetivo
 
-Las metas se medirán en CI y en pruebas de carga antes de una 1.0:
+Las metas se medirán con mediciones locales repetibles y pruebas de carga antes de una 1.0:
 
 | Métrica                  | Objetivo p95 |
 | ------------------------ | ------------ |

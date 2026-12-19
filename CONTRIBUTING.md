@@ -28,10 +28,18 @@ Para la app de escritorio y el instalador de Windows hacen falta Rust, Visual St
 Antes de enviar un cambio, ejecuta:
 
 ```bash
-pnpm check
+pnpm check   # o su alias pnpm verify
 ```
 
-Ese comando corre Biome (lint), typecheck, pruebas, build, presupuesto del bundle, mediciones del servidor y mediciones de agentes. Si solo tocaste una parte, puedes usar `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` o `pnpm bundle:check`, pero la CI ejecuta `pnpm check` completo.
+Ese comando corre Biome (lint), typecheck, pruebas, build, presupuesto del bundle, mediciones del servidor y mediciones de agentes. Si solo tocaste una parte, puedes usar `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` o `pnpm bundle:check`, pero antes de abrir un pull request conviene ejecutar `pnpm check` completo. La verificación se hace siempre en local.
+
+Para que la verificación se ejecute sola antes de cada commit, activa el hook opcional incluido:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+El hook ejecuta `pnpm verify` (alias de `pnpm check`). Se puede saltar en una ocasión puntual con `git commit --no-verify`.
 
 No desactives una prueba ni ocultes un error para que pase. Si una expectativa está mal, explica por qué y ajústala con una prueba que describa el comportamiento correcto. El presupuesto del bundle (213 KB JS, 44 KB CSS, 256 KB total gzip) no se relaja sin justificarlo en `docs/PLAN.md`.
 
@@ -58,7 +66,7 @@ No desactives una prueba ni ocultes un error para que pase. Si una expectativa e
 - Un cambio, una intención. Evita mezclar refactorizaciones grandes con funciones nuevas.
 - Escribe el mensaje en presente y explica el porqué, no solo el qué.
 - Incluye pruebas cuando cambie el comportamiento y actualiza la documentación afectada.
-- Completa la plantilla de pull request y comprueba que `pnpm check` pasa.
+- Completa la plantilla de pull request y comprueba que `pnpm check` (o `pnpm verify`) pasa en local.
 - No hagas commit de `data/`, `.env`, `dist/`, `node_modules/`, `releases/` ni capturas con datos privados.
 
 ## Releases

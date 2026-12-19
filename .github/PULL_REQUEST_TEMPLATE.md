@@ -12,7 +12,7 @@
 
 ## Comprobaciones
 
-- [ ] `pnpm check` pasa en verde (lint, tipos, pruebas, build, bundle y mediciones).
+- [ ] `pnpm check` (o `pnpm verify`) pasa en verde en local (lint, tipos, pruebas, build, bundle y mediciones).
 - [ ] He añadido o ajustado pruebas para el comportamiento nuevo o corregido.
 - [ ] He actualizado la documentación afectada (README, guías, CHANGELOG o matriz de paridad).
 - [ ] No he relajado el presupuesto del bundle sin justificarlo en `docs/PLAN.md`.

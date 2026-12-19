@@ -24,7 +24,7 @@
 - **Auditoría de lo versionado y del historial:** sin secretos reales, claves, cookies, `.env`, bases de datos, copias, `uploads/`, rutas personales de Windows ni nombres de máquina. Los correos y contraseñas que aparecen son datos de prueba (`example.com`, `dummy-*`); el autor de los commits usa un correo noreply de GitHub.
 - **`.gitignore` y `.gitattributes`:** ignorados dependencias, salidas, datos locales, `.env*` (salvo `.env.example`), `releases/`, recursos y `target` de Tauri, temporales del sistema y carpetas de agentes y editores personales (`.worktrees`, `.claude`, `.codex`, `.agents`, `.cursor`, `.windsurf`, `.vscode`, `.idea`). Nuevo `.gitattributes` con finales de línea LF para texto y binarios declarados. `releases/` no se versiona por ser un binario de ~28 MB; el instalador se adjunta a la release y se documenta en README, `docs/DESKTOP.md` y `docs/releases/0.2.1.md`.
 - **Guía para agentes y colaboradores:** nuevo `AGENTS.md` en la raíz (estructura, comandos, convenciones, cómo añadir endpoint, migración, panel y adaptador de agente, límites del bundle y qué no tocar sin justificar). `CONTRIBUTING.md` y `SECURITY.md` actualizados; `CODE_OF_CONDUCT.md` con Contributor Covenant 2.1; plantillas de issue (`bug_report.yml`, `feature_request.yml`, `config.yml`) y de pull request en `.github/`.
-- **CI:** `.github/workflows/ci.yml` instala pnpm desde `packageManager` y Node.js desde `.nvmrc` (24), ejecuta `pnpm install --frozen-lockfile` y `pnpm check`, también bajo `workflow_dispatch`.
+- **Verificación local:** `pnpm verify` es un alias de `pnpm check` y se añadió el hook opcional `.githooks/pre-commit`, que ejecuta `pnpm verify` y se activa con `git config core.hooksPath .githooks` (se salta con `--no-verify`). Toda la verificación se hace en tu máquina; Node 24 (`.nvmrc`) y pnpm 11 (`packageManager`) siguen fijados en el repositorio, y las plantillas de issues y pull request se conservan.
 - **README y release:** README reescrito como portada para alguien que llega de cero (qué es, capturas, funciones, límites honestos, instalación en Windows con SmartScreen, arranque desde código, acceso remoto, licencia y créditos) y notas breves en `docs/releases/0.2.1.md`. `.env.example` limpio (sin marcador inicial y con credencial de ejemplo no literal).
 - **Sin cambios de app:** el instalador 0.2.1 no cambia (mismo tamaño y SHA-256) y no hace falta recompilarlo. Tag anotado local `v0.2.1` sobre el commit limpio; sin push ni release remota.
 
@@ -250,7 +250,7 @@ Primera alpha local utilizable.
 - Perfiles con nombre, cargo y estado.
 - Tema claro/oscuro, densidad compacta, paleta de comandos y atajos.
 - Diseño propio con Manrope, Newsreader y una paleta verde bosque, papel, coral y oro.
-- Pruebas de API, pruebas de utilidades del cliente, typecheck, Biome y CI.
+- Pruebas de API, pruebas de utilidades del cliente, typecheck y Biome.
 - Documentación de plan, paridad, arquitectura, seguridad y contribución.
 
 ### Limitaciones conocidas

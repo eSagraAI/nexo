@@ -448,7 +448,7 @@ La API y los eventos deben versionarse antes de separar servicios.
 - `pnpm typecheck`: tipos en todo el monorepo.
 - `pnpm build`: compilación de shared, acp, demo-agent, servidor y cliente.
 - `pnpm perf` y `pnpm perf:agents`: medición de latencias del servidor (incluidos foros, notas, listas, programados y recordatorios) y de agentes por ACP.
-- CI ejecuta `pnpm check` en cada push y pull request.
+- La verificación es local: `pnpm check` (o `pnpm verify`) ejecuta lint, tipos, pruebas, build, presupuesto del bundle y mediciones; el hook opcional `.githooks/pre-commit` permite ejecutarla antes de cada commit.
 
 ## 13. Decisiones relacionadas
 

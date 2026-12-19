@@ -84,8 +84,10 @@ Abre <http://127.0.0.1:4000>. El servidor sirve el cliente compilado y la API de
 Comprobaciones del proyecto (lint, tipos, pruebas, build, presupuesto del bundle y mediciones):
 
 ```bash
-pnpm check
+pnpm check   # o su alias pnpm verify
 ```
+
+La verificación se ejecuta siempre en tu máquina. Si quieres que se ejecute antes de cada commit, activa el hook opcional incluido con `git config core.hooksPath .githooks` (se salta con `git commit --no-verify`).
 
 Para compilar la app de escritorio y el instalador en Windows hacen falta Rust, Visual Studio Build Tools 2022 con «Desarrollo para escritorio con C++» y el Windows SDK. Después: `pnpm desktop:build`. Los detalles están en [docs/DESKTOP.md](docs/DESKTOP.md).
 
@@ -132,7 +134,7 @@ Antes de exponer Nexo a Internet, lee [SECURITY.md](SECURITY.md): esta versión 
 | Agentes     | ACP v1 (JSON-RPC), puente WebSocket ↔ stdio propio                    |
 | Cliente     | React 19, Vite 8, CSS propio, Manrope y Newsreader                    |
 | Escritorio  | Tauri 2 (Rust y WebView2)                                             |
-| Pruebas     | Vitest 5, Biome y `tsc --noEmit`; GitHub Actions ejecuta `pnpm check` |
+| Pruebas     | Vitest 5, Biome y `tsc --noEmit`; verificación local con `pnpm check` |
 
 No hay Postgres, Valkey, S3, OpenSearch ni Docker en esta etapa. La decisión está en [ADR 0001](docs/DECISIONS/0001-local-first-sqlite.md) y la arquitectura completa en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

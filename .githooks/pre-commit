@@ -1,0 +1,6 @@
+#!/bin/sh
+# Hook local opcional de pre-commit.
+# Actívalo una vez con: git config core.hooksPath .githooks
+# Ejecuta la misma verificación completa que `pnpm check` antes de confirmar.
+# Para saltarlo en una ocasión puntual: git commit --no-verify
+pnpm verify

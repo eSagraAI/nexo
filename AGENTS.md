@@ -49,6 +49,7 @@ pnpm dev                # desarrollo: Vite en 127.0.0.1:5173 y API en 127.0.0.1:
 pnpm build              # compilar shared, acp, demo-agent, server y web
 pnpm start              # versión compilada en 127.0.0.1:4000
 pnpm check              # lint + typecheck + test + build + bundle:check + perf + perf:agents
+pnpm verify             # alias de pnpm check (verificación local completa)
 pnpm lint               # Biome
 pnpm format             # Biome con arreglos seguros
 pnpm typecheck          # tsc --noEmit en todo el monorepo
@@ -69,7 +70,9 @@ pnpm --filter @nexo/acp test
 pnpm --filter @nexo/demo-agent test
 ```
 
-`pnpm check` es la comprobación completa que exige la CI. No desactives pruebas ni relajes aserciones para que pase. Si una prueba falla por un cambio real, corrige la causa y añade o ajusta la prueba que describa el comportamiento correcto.
+`pnpm check` (o su alias `pnpm verify`) es la comprobación completa que hay que pasar antes de confirmar cambios; la verificación se hace siempre en local. No desactives pruebas ni relajes aserciones para que pase. Si una prueba falla por un cambio real, corrige la causa y añade o ajusta la prueba que describa el comportamiento correcto.
+
+Para automatizar la verificación en local, el repositorio incluye el hook opcional `.githooks/pre-commit`, que ejecuta `pnpm verify`. Se activa una sola vez con `git config core.hooksPath .githooks` y se salta con `git commit --no-verify`.
 
 En Windows, `pnpm desktop:build` necesita Rust (`cargo`) en el `PATH` (`%USERPROFILE%\.cargo\bin`), Visual Studio Build Tools 2022 con C++ y el Windows SDK. El resultado se copia a `releases/`, que está ignorado por git y se adjunta a la release.
 
@@ -172,7 +175,7 @@ El margen total es de solo 0,04 KB: cualquier componente o estilo nuevo puede su
 ## Flujo de trabajo y documentación
 
 - Un cambio, una intención. Mensajes de commit en presente y en español, explicando el porqué.
-- Antes de terminar, ejecuta `pnpm check` y revisa `git status` y `git diff --check`.
+- Antes de terminar, ejecuta `pnpm check` (o `pnpm verify`) y revisa `git status` y `git diff --check`.
 - Actualiza `CHANGELOG.md` para cambios visibles o de versión. Mantén README y guías sincronizadas con la realidad.
 - Para una versión nueva: actualiza la versión en todos los `package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`, `packages/shared/src/index.ts` (`NEXO_VERSION`) y `apps/demo-agent/src/index.ts` (`AGENT_VERSION`); recompila el instalador; actualiza notas de release en `docs/releases/`; crea un tag anotado local; no publiques sin decisión expresa.
 - Las notas de release y la guía de contribución están en [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) y [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
