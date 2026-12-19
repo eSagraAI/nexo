@@ -91,6 +91,8 @@ pnpm check   # ou seu alias pnpm verify
 
 A verificação sempre roda na sua máquina. Se quiser que ela rode antes de cada commit, ative o hook opcional incluído com `git config core.hooksPath .githooks` (pode ser pulado com `git commit --no-verify`).
 
+Branches e releases: a branch de trabalho é `dev`; as mudanças entram na `main` apenas por um pull request de `dev` para `main`, e a `main` guarda somente versões estáveis. As releases saem de uma tag anotada na `main` (`v0.2.1`, `v0.2.2`…). Consulte [CONTRIBUTING.md](CONTRIBUTING.md) e [AGENTS.md](AGENTS.md).
+
 Para compilar o app desktop e o instalador no Windows, são necessários Rust, Visual Studio Build Tools 2022 com «Desenvolvimento para desktop com C++» e o Windows SDK. Depois: `pnpm desktop:build`. Os detalhes estão em [docs/DESKTOP.md](docs/DESKTOP.md).
 
 ### Primeiros passos
