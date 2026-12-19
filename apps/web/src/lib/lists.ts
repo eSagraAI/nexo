@@ -8,6 +8,19 @@ export const LIST_KIND_LABELS: Record<ListColumnKind, string> = {
   tag: 'Etiqueta',
 }
 
+export const LIST_DUE_COLUMN_LABEL = 'Fecha límite'
+
+export function buildListSortOptions(
+  columns: ListColumn[],
+): Array<{ value: string; label: string }> {
+  return [
+    { value: 'position', label: 'Orden manual' },
+    { value: 'dueDate', label: LIST_DUE_COLUMN_LABEL },
+    { value: 'createdAt', label: 'Creación' },
+    ...columns.map((column) => ({ value: column.id, label: column.name })),
+  ]
+}
+
 export const LIST_KIND_OPTIONS: Array<{ value: ListColumnKind; label: string }> = [
   { value: 'text', label: 'Texto' },
   { value: 'person', label: 'Persona' },

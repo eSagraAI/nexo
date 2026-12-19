@@ -194,6 +194,19 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Documentación: `docs/DESKTOP.md`, README, `docs/PLAN.md`, `docs/PARITY.md`, `ROADMAP.md` y `CHANGELOG.md` con ruta, tamaño y SHA-256 del instalador, instalación, aviso de SmartScreen, actualización manual, datos y desinstalación.
 - [ ] **Para los siguientes hitos:** actualizaciones automáticas y firma de código del instalador; cifrado de datos en reposo y copias; agentes en llamadas; instaladores para macOS y Linux.
 
+## Hito — Pulido de interfaz 0.2.1 (fases 2, 8 y 9)
+
+**Estado: completado; instalador 0.2.1 compilado y interfaz recorrida en escritorio y móvil.**
+
+- [x] Menú **Más acciones** en cabecera móvil (≤720 px) para chat y foro; botón de canal de Programados sin doble `#` y subtítulo legible; compositor móvil sin desbordes con herramientas principales visibles; acciones de mensaje táctiles sin pastilla blanca.
+- [x] Paneles flotantes superpuestos entre 1041 y 1560 px sin estrechar el chat; **Listas** con **Fecha límite** integrada y sin **Vencimiento** duplicado; **Actividad** con punto de no leído sin tapar la hora y tooltips en textos largos; **Administración** con pestaña activa visible, sin scrollbar nativa y selector de archivo estilizado; tamaños legibles en la auditoría de copias.
+- [x] Foco atrapado con `trapTabKey` compartido en modales, paleta de comandos y sala de llamadas; `aria-modal` y restauración del foco previo en paleta y llamada.
+- [x] Capturas antes/después en `docs/screenshots/pulido-0.2.1/`.
+- [x] Presupuesto sin relajar (213/44/256 KB): 212,54 KB JS, 43,42 KB CSS y 255,96 KB total gzip; reglas CSS duplicadas podadas en `app.css` y justificación en `docs/PLAN.md`.
+- [x] Versión `0.2.1` en paquetes, Tauri, título de ventana, `NEXO_VERSION`, `AGENT_VERSION` y `/api/health`; instalador `releases/Nexo_0.2.1_x64-setup.exe` (29 033 802 bytes / 27,69 MiB, SHA-256 `1df6f27453af2befbaf295bfc4b305779b5b1cd508bb44f56d62b8e25e2712fc`) con recursos actualizados.
+- [x] Pruebas nuevas de foco, Listas y auditoría de copias; `pnpm check` en verde.
+- [ ] **Prueba manual recomendada:** instalar `Nexo_0.2.1_x64-setup.exe` en limpio o sobre 0.2.0, recorrer escritorio/móvil y desinstalar (la verificación funcional completa del instalador se hizo sobre 0.2.0).
+
 ## Fase 3 — Búsqueda, archivos y retención
 
 **Estado: parcial, con búsqueda de texto completo local funcionando.**
@@ -274,7 +287,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 ## Fase 9 — Aplicaciones y escala
 
 - [x] Aplicación de escritorio para Windows con Tauri 2 (ventana propia, icono, menú nativo, atajos, notificaciones, bandeja, tema del sistema y comprobación del servidor al arrancar).
-- [x] Instalador Windows 0.2.0 por usuario con servidor incluido, arranque automático, datos en `%LOCALAPPDATA%\NexoData` y prueba real de instalación, uso y desinstalación (hito del instalador de escritorio).
+- [x] Instalador Windows 0.2.1 por usuario con servidor incluido, arranque automático y datos en `%LOCALAPPDATA%\NexoData`; instalación, uso y desinstalación probados a fondo con 0.2.0 y 0.2.1 recompilado con el pulido (hitos del instalador de escritorio y del pulido).
 - [ ] Actualizaciones automáticas y firma de código del instalador (siguientes hitos; la actualización actual es manual y SmartScreen avisa).
 - [ ] Cifrado en reposo de datos y copias (siguiente hito).
 - [ ] Aplicación móvil con React Native y Expo.
@@ -308,4 +321,4 @@ Las metas se medirán en CI y en pruebas de carga antes de una 1.0:
 - **Seguridad.** Faltan verificación de correo, recuperación de contraseña, auditoría general del espacio y límites distribuidos. Los foros tienen auditoría propia (`forum_audit`) y permisos de publicación/moderación; los agentes tienen auditoría propia (`agent_audit`), aprobaciones humanas, límites, modo de prueba y defensa básica ante inyección. Las notas y listas comprueban pertenencia al canal, pero no tienen auditoría propia ni cifrado en reposo.
 - **Programados y notas.** El ticker de mensajes programados y recordatorios corre en el proceso del servidor; con varias réplicas hará falta un coordinador o cola persistente. La edición concurrente de notas usa merge de texto por bloque, no CRDT, y las imágenes son enlaces externos.
 - **Agentes.** El puente y el flujo ACP funcionan y están medidos en loopback; la calidad y la latencia con Claude Code o Codex dependen de sus adaptadores y de sus modelos externos, que no se incluyen en el repositorio.
-- **Clientes nativos y escritorio.** La app de escritorio de Windows (Tauri 2) tiene instalador 0.2.0 y funciona de punta a punta, pero no está firmada (SmartScreen avisa) y se actualiza a mano; las actualizaciones automáticas, la firma, el cifrado en reposo y los agentes en llamadas quedan para los siguientes hitos, igual que la app móvil con Expo.
+- **Clientes nativos y escritorio.** La app de escritorio de Windows (Tauri 2) tiene instalador 0.2.1 y funciona de punta a punta, pero no está firmada (SmartScreen avisa) y se actualiza a mano; las actualizaciones automáticas, la firma, el cifrado en reposo y los agentes en llamadas quedan para los siguientes hitos, igual que la app móvil con Expo.

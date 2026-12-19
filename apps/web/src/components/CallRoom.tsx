@@ -32,6 +32,7 @@ import {
   isInsecureCallOrigin,
   openPeerConnection,
 } from '../lib/calls'
+import { trapTabKey } from '../lib/focus'
 import { cn } from '../lib/format'
 import { subscribeRealtime } from '../lib/realtime-bus'
 import { Avatar } from './Avatar'
@@ -173,6 +174,7 @@ export default function CallRoom({
 
   const rootRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const previousFocusRef = useRef<HTMLElement | null>(null)
   const engineRef = useRef<EngineControls | null>(null)
   const sendRealtimeRef = useRef(sendRealtime)
   const onCloseRef = useRef(onClose)
@@ -182,7 +184,12 @@ export default function CallRoom({
   const handleAutoplayBlocked = useCallback(() => setAudioBlocked(true), [])
 
   useEffect(() => {
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
     panelRef.current?.focus()
+    return () => {
+      previousFocusRef.current?.focus?.()
+    }
   }, [])
 
   useEffect(() => {
@@ -1026,7 +1033,7 @@ export default function CallRoom({
       <div
         className="call-room"
         role="dialog"
-        aria-modal="false"
+        aria-modal="true"
         aria-label={title}
         ref={panelRef}
         tabIndex={-1}
@@ -1034,7 +1041,9 @@ export default function CallRoom({
           if (event.key === 'Escape' && status === 'joined') {
             event.stopPropagation()
             onMinimize()
+            return
           }
+          trapTabKey(panelRef.current, event.nativeEvent)
         }}
       >
         <header className="call-head">

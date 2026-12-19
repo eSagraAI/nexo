@@ -180,8 +180,8 @@ export function ActivityPanel({ boot, refreshKey = 0, onClose, onOpenItem }: Act
                       color={item.message.author.avatarColor}
                       size={20}
                     />
-                    <strong>{item.message.author.name}</strong>
-                    <span className="activity-channel">
+                    <strong title={item.message.author.name}>{item.message.author.name}</strong>
+                    <span className="activity-channel" title={item.channel.name}>
                       {item.channel.kind === 'dm' ? null : <Hash size={11} aria-hidden="true" />}
                       {item.channel.name}
                     </span>
@@ -190,7 +190,10 @@ export function ActivityPanel({ boot, refreshKey = 0, onClose, onOpenItem }: Act
                     </time>
                   </span>
                   <span className="activity-kind-label">{KIND_LABEL[item.kind]}</span>
-                  <span className="activity-snippet">
+                  <span
+                    className="activity-snippet"
+                    title={item.message.content.replace(/\s+/g, ' ').trim() || 'Archivo adjunto'}
+                  >
                     {item.message.content.replace(/\s+/g, ' ').trim() || 'Archivo adjunto'}
                   </span>
                   {item.parent && (

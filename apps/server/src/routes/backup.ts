@@ -31,6 +31,12 @@ const importOwnerSchema = z.object({
     .max(200, 'La contraseña es demasiado larga.'),
 })
 
+export function formatAuditSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
 function isUploadTooLarge(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false
   const candidate = error as {
@@ -175,7 +181,7 @@ export function registerBackupRoutes(app: FastifyInstance, deps: AppDeps): void 
         user,
         workspaceId,
         'backup.created',
-        `Creó una copia de seguridad manual (${run.sizeBytes} bytes).`,
+        `Creó una copia de seguridad manual (${formatAuditSize(run.sizeBytes)}).`,
         { backupName: run.backupName, sizeBytes: run.sizeBytes, durationMs: run.durationMs },
       )
       reply.code(201)

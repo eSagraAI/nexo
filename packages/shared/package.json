@@ -1,6 +1,6 @@
 {
   "name": "@nexo/shared",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Tipos, constantes y contratos compartidos de Nexo.",
   "license": "AGPL-3.0-only",

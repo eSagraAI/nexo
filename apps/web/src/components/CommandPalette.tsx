@@ -23,6 +23,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { trapTabKey } from '../lib/focus'
 import { cn, normalizeText } from '../lib/format'
 import { Avatar } from './Avatar'
 
@@ -92,9 +93,18 @@ export function CommandPalette({
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
     inputRef.current?.focus()
+    const onKeyDown = (event: KeyboardEvent) => trapTabKey(cardRef.current, event)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      previousFocus?.focus?.()
+    }
   }, [])
 
   const allItems = useMemo<PaletteItem[]>(() => {
@@ -409,6 +419,7 @@ export function CommandPalette({
         role="dialog"
         aria-modal="true"
         aria-label="Buscador y acciones"
+        ref={cardRef}
       >
         <div className="palette-input-row">
           <Search size={20} aria-hidden="true" />

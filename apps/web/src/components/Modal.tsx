@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { type ReactNode, useEffect, useRef } from 'react'
+import { trapTabKey } from '../lib/focus'
 import { cn } from '../lib/format'
 
 interface ModalProps {
@@ -24,29 +25,7 @@ export function Modal({ title, subtitle, onClose, children, footer, size = 'md' 
         closeRef.current()
         return
       }
-      if (event.key !== 'Tab') return
-      const card = cardRef.current
-      if (!card) return
-      const focusable = Array.from(
-        card.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      ).filter((element) => element.offsetParent !== null)
-      if (focusable.length === 0) {
-        event.preventDefault()
-        return
-      }
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      const active = document.activeElement
-      if (!first || !last) return
-      if (event.shiftKey && (active === first || !card.contains(active))) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && (active === last || !card.contains(active))) {
-        event.preventDefault()
-        first.focus()
-      }
+      trapTabKey(cardRef.current, event)
     }
     document.addEventListener('keydown', onKeyDown)
     const focusTarget = cardRef.current?.querySelector<HTMLElement>(

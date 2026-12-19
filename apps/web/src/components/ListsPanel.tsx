@@ -26,8 +26,10 @@ import {
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, api } from '../api'
 import {
+  buildListSortOptions,
   dueState,
   formatListDate,
+  LIST_DUE_COLUMN_LABEL,
   LIST_KIND_LABELS,
   LIST_KIND_OPTIONS,
   optionsToInput,
@@ -76,6 +78,7 @@ function CellInput({
       type="text"
       className="list-cell-input"
       value={local}
+      title={local}
       placeholder={placeholder}
       aria-label={ariaLabel}
       onChange={(event) => setLocal(event.target.value)}
@@ -482,6 +485,7 @@ export default function ListsPanel({
         <select
           className="list-cell-select"
           value={value}
+          title={value ? memberNames.get(value) : undefined}
           aria-label={`${column.name} de la fila`}
           onChange={(event) =>
             void updateRow(row.id, { cells: { [column.id]: event.target.value } })
@@ -516,6 +520,7 @@ export default function ListsPanel({
         <select
           className={`list-cell-select is-${column.kind}`}
           value={value}
+          title={value}
           aria-label={`${column.name} de la fila`}
           onChange={(event) =>
             void updateRow(row.id, { cells: { [column.id]: event.target.value } })
@@ -556,12 +561,7 @@ export default function ListsPanel({
       )
     }
     const columns = detail.columns
-    const sortOptions = [
-      { value: 'position', label: 'Orden manual' },
-      { value: 'dueDate', label: 'Vencimiento' },
-      { value: 'createdAt', label: 'Creación' },
-      ...columns.map((column) => ({ value: column.id, label: column.name })),
-    ]
+    const sortOptions = buildListSortOptions(columns)
     return (
       <Modal
         title="Lista"
@@ -758,7 +758,7 @@ export default function ListsPanel({
                   ))}
                   <th className="list-th-due">
                     <span>
-                      <CalendarDays size={13} aria-hidden="true" /> Vencimiento
+                      <CalendarDays size={13} aria-hidden="true" /> {LIST_DUE_COLUMN_LABEL}
                     </span>
                   </th>
                   <th className="list-th-actions">

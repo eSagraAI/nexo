@@ -1,6 +1,6 @@
 {
   "name": "@nexo/demo-agent",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Agente ACP de demostración de Nexo: local, gratuito y sin servicios externos.",
   "license": "AGPL-3.0-only",

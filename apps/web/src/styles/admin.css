@@ -17,6 +17,11 @@
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--surface-2);
+  scrollbar-width: none;
+}
+
+.admin-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .admin-tab {

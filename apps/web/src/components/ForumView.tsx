@@ -50,6 +50,7 @@ import { AgentStream, type AgentStreamState } from './AgentStream'
 import { Avatar } from './Avatar'
 import BookmarkModal from './BookmarkModal'
 import { Composer } from './Composer'
+import { HeaderMoreMenu } from './HeaderMoreMenu'
 import { MessageItem } from './MessageItem'
 import { Modal } from './Modal'
 
@@ -750,7 +751,9 @@ export default function ForumView({
               <Star size={15} fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
             </button>
           </div>
-          <p>{channel.description || 'Preguntas, respuestas y conocimiento compartido.'}</p>
+          <p title={channel.description || undefined}>
+            {channel.description || 'Preguntas, respuestas y conocimiento compartido.'}
+          </p>
         </div>
       </div>
       <div className="chat-head-actions">
@@ -784,7 +787,7 @@ export default function ForumView({
         {canManageChannel && (
           <button
             type="button"
-            className={cn('icon-btn', archived && 'head-feature is-live')}
+            className={cn('icon-btn head-feature', archived && 'is-live')}
             onClick={onToggleArchive}
             aria-label={archived ? 'Desarchivar foro' : 'Archivar foro'}
             title={archived ? 'Desarchivar foro' : 'Archivar foro'}
@@ -795,7 +798,7 @@ export default function ForumView({
         {canModerateChannel && (
           <button
             type="button"
-            className="icon-btn"
+            className="icon-btn head-feature"
             onClick={() => setSettingsOpen(true)}
             aria-label="Ajustes y auditoría del foro"
             title="Ajustes y auditoría del foro"
@@ -813,6 +816,48 @@ export default function ForumView({
           <Users size={17} aria-hidden="true" />
           <span className="head-members-count">{channel.memberCount}</span>
         </button>
+        <HeaderMoreMenu
+          label="Más acciones del foro"
+          items={[
+            {
+              label: 'Nota del foro',
+              icon: <FileText size={16} aria-hidden="true" />,
+              onSelect: onOpenNote,
+            },
+            {
+              label: 'Listas del foro',
+              icon: <ListChecks size={16} aria-hidden="true" />,
+              onSelect: onOpenLists,
+            },
+            {
+              label: 'Programados y recordatorios',
+              icon: <CalendarClock size={16} aria-hidden="true" />,
+              onSelect: onOpenScheduled,
+            },
+            ...(canManageChannel
+              ? [
+                  {
+                    label: archived ? 'Desarchivar foro' : 'Archivar foro',
+                    icon: archived ? (
+                      <ArchiveRestore size={16} aria-hidden="true" />
+                    ) : (
+                      <Archive size={16} aria-hidden="true" />
+                    ),
+                    onSelect: onToggleArchive,
+                  },
+                ]
+              : []),
+            ...(canModerateChannel
+              ? [
+                  {
+                    label: 'Ajustes y auditoría del foro',
+                    icon: <Settings size={16} aria-hidden="true" />,
+                    onSelect: () => setSettingsOpen(true),
+                  },
+                ]
+              : []),
+          ]}
+        />
       </div>
     </header>
   )

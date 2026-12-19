@@ -1,6 +1,6 @@
 {
   "name": "@nexo/web",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Cliente web de Nexo: React, Vite y CSS propio.",
   "license": "AGPL-3.0-only",

@@ -1,22 +1,22 @@
 # App de escritorio para Windows (Tauri 2)
 
-La app de escritorio de Nexo 0.2.0 instala Nexo como un programa normal de Windows: al abrirla arranca su propio servidor local si hace falta y muestra la interfaz lista para usar, sin terminal ni pasos manuales. Incluye todo lo que ya trae la web (mensajería, foros, administración, perfiles, emojis, copias, exportar e importar, acceso remoto, notificaciones, llamadas, agentes y automatizaciones).
+La app de escritorio de Nexo 0.2.1 instala Nexo como un programa normal de Windows: al abrirla arranca su propio servidor local si hace falta y muestra la interfaz lista para usar, sin terminal ni pasos manuales. Incluye todo lo que ya trae la web (mensajería, foros, administración, perfiles, emojis, copias, exportar e importar, acceso remoto, notificaciones, llamadas, agentes y automatizaciones).
 
-## Instalador 0.2.0
+## Instalador 0.2.1
 
-- **Ruta:** `releases/Nexo_0.2.0_x64-setup.exe` (también queda una copia en `apps/desktop/src-tauri/target/release/bundle/nsis/Nexo_0.2.0_x64-setup.exe`).
-- **Tamaño:** 28 997 777 bytes (27,65 MiB).
-- **SHA-256:** `555573a7899caa97e5a8410acfa2dbc3dea477322bb635e739ef94071b0bf876`. Se puede comprobar con `sha256sum releases/Nexo_0.2.0_x64-setup.exe` en Git Bash o con `Get-FileHash releases/Nexo_0.2.0_x64-setup.exe -Algorithm SHA256` en PowerShell.
-- **Versión:** 0.2.0 en el ejecutable, el instalador, la ventana (`Nexo 0.2.0`), el estado de la barra lateral (`v0.2.0`) y la pantalla de acceso (`Nexo 0.2.0 · escritorio conectado`).
-- **Instalación por usuario:** no pide administrador. Instala en `%LOCALAPPDATA%\Nexo`, crea el acceso directo del escritorio y la carpeta **Nexo** del menú Inicio, y registra el desinstalador en **Aplicaciones instaladas** como `Nexo 0.2.0`.
-- **Instalador NSIS:** nombre del producto `Nexo`, editor `Nexo`, icono propio, textos en español e inglés y nombre final `Nexo_0.2.0_x64-setup.exe`.
+- **Ruta:** `releases/Nexo_0.2.1_x64-setup.exe` (también queda una copia en `apps/desktop/src-tauri/target/release/bundle/nsis/Nexo_0.2.1_x64-setup.exe`).
+- **Tamaño:** 29 033 802 bytes (27,69 MiB).
+- **SHA-256:** `1df6f27453af2befbaf295bfc4b305779b5b1cd508bb44f56d62b8e25e2712fc`. Se puede comprobar con `sha256sum releases/Nexo_0.2.1_x64-setup.exe` en Git Bash o con `Get-FileHash releases/Nexo_0.2.1_x64-setup.exe -Algorithm SHA256` en PowerShell.
+- **Versión:** 0.2.1 en el ejecutable, el instalador, la ventana (`Nexo 0.2.1`), el estado de la barra lateral (`v0.2.1`) y la pantalla de acceso (`Nexo 0.2.1 · escritorio conectado`).
+- **Instalación por usuario:** no pide administrador. Instala en `%LOCALAPPDATA%\Nexo`, crea el acceso directo del escritorio y la carpeta **Nexo** del menú Inicio, y registra el desinstalador en **Aplicaciones instaladas** como `Nexo 0.2.1`.
+- **Instalador NSIS:** nombre del producto `Nexo`, editor `Nexo`, icono propio, textos en español e inglés y nombre final `Nexo_0.2.1_x64-setup.exe`.
 - **Requisitos:** Windows 10 u 11 de 64 bits. Si falta WebView2, el instalador descarga el instalador oficial de Microsoft (hace falta conexión a internet en ese caso; Windows 11 y Edge actualizado ya lo incluyen).
 
 ### Instalar
 
-1. Ejecuta `releases/Nexo_0.2.0_x64-setup.exe` con doble clic.
+1. Ejecuta `releases/Nexo_0.2.1_x64-setup.exe` con doble clic.
 2. Si Windows SmartScreen muestra «Windows protegió su PC», pulsa **Más información** y después **Ejecutar de todas formas**. El instalador no está firmado con un certificado de pago; es el aviso esperado y no indica un problema del archivo.
-3. Sigue el asistente (en español o inglés), elige si quieres acceso directo y termina. También se puede instalar en silencio con `Nexo_0.2.0_x64-setup.exe /S`.
+3. Sigue el asistente (en español o inglés), elige si quieres acceso directo y termina. También se puede instalar en silencio con `Nexo_0.2.1_x64-setup.exe /S`.
 4. Abre **Nexo** desde el menú Inicio o el acceso directo. La primera vez crea la carpeta de datos y arranca el servidor local; en unos segundos aparece la pantalla de acceso.
 5. Crea una cuenta, crea o usa un espacio y empieza a conversar. No hace falta abrir una terminal ni arrancar nada más.
 
@@ -28,7 +28,7 @@ La app de escritorio de Nexo 0.2.0 instala Nexo como un programa normal de Windo
   - `nexo.db` (y sus `-wal`/`-shm`), `uploads/`, `backups/` y `server.log`.
   - Se puede cambiar con la variable de entorno `NEXO_DATA_DIR`.
 - **Cierre limpio:** al salir con `Ctrl+Q`, **Nexo → Salir de Nexo** o el menú de la bandeja se detiene el servidor hijo. Cerrar la ventana con la X la oculta en la bandeja del sistema; **Salir** cierra la app y el servidor.
-- **Título y estado:** la ventana y la pestaña muestran `Nexo 0.2.0`. En la barra lateral aparece el estado de conexión (`Escritorio conectado`, `reconectando…` o `sin conexión`) con la versión; al pasar el ratón se ven la URL del servidor y la carpeta de datos. **Ayuda → Acerca de Nexo** muestra versión, servidor y carpeta de datos.
+- **Título y estado:** la ventana y la pestaña muestran `Nexo 0.2.1`. En la barra lateral aparece el estado de conexión (`Escritorio conectado`, `reconectando…` o `sin conexión`) con la versión; al pasar el ratón se ven la URL del servidor y la carpeta de datos. **Ayuda → Acerca de Nexo** muestra versión, servidor y carpeta de datos.
 - **Enlaces externos:** los enlaces `http://`, `https://` y `mailto:` se abren en el navegador o cliente de correo del sistema, no dentro de la ventana.
 - **Descargas:** el ZIP de **Administrar espacio → Copias → Exportar espacio (ZIP)** y los adjuntos se descargan con el diálogo nativo **Guardar como** (abre en Descargas por defecto) y se escriben por bloques; no se pierde nada aunque el archivo sea grande.
 - **Subida de archivos:** el botón de adjuntar del compositor abre el selector nativo de archivos de Windows y sube los archivos al servidor local como en la web.
@@ -78,6 +78,12 @@ El icono se regenera desde `apps/desktop/src-tauri/icons/icon.svg` con `pnpm --f
 - Las copias de seguridad locales **no van cifradas** y las llamadas no tienen cifrado propio más allá de DTLS-SRTP de WebRTC; el cifrado en reposo y el cifrado adicional de extremo a extremo quedan para hitos siguientes.
 
 ## Prueba realizada en la máquina de desarrollo
+
+### Verificación del instalador 0.2.1 (19 de diciembre de 2026)
+
+El 19 de diciembre de 2026 se recompiló el instalador con el pulido de interfaz mediante `pnpm desktop:build`: `releases/Nexo_0.2.1_x64-setup.exe` (29 033 802 bytes, SHA-256 `1df6f27453af2befbaf295bfc4b305779b5b1cd508bb44f56d62b8e25e2712fc`), idéntico a la copia del bundle NSIS. Se comprobó que el ejecutable lleva `ProductVersion` y `FileVersion` `0.2.1`, que los recursos incluyen la web compilada 0.2.1 y que el servidor de ese build responde `GET /api/health` → `{"name":"Nexo","version":"0.2.1"}`. La interfaz del pulido se recorrió en navegador (escritorio 1280×720 y móvil 390×700); la instalación, el uso y la desinstalación del `.exe` de 0.2.1 quedan como prueba manual recomendada. La verificación funcional completa del instalador (instalación limpia, escritorio, desinstalación) se hizo sobre 0.2.0 y se conserva debajo como referencia.
+
+### Verificación del instalador 0.2.0 (17 de diciembre de 2026)
 
 El 17 de diciembre de 2026 se verificó el artefacto final `releases/Nexo_0.2.0_x64-setup.exe` (28 997 777 bytes, SHA-256 `555573a7899caa97e5a8410acfa2dbc3dea477322bb635e739ef94071b0bf876`) instalándolo en limpio en modo silencioso como usuario (`/S`) y abriendo Nexo desde el acceso directo del menú Inicio (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Nexo\Nexo.lnk`), no ejecutando el binario a mano:
 

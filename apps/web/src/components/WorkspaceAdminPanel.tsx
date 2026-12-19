@@ -1480,6 +1480,11 @@ export default function WorkspaceAdminPanel({
     setActiveTab(initialTab)
   }, [initialTab])
 
+  useEffect(() => {
+    const index = TABS.findIndex((tab) => tab.id === activeTab)
+    tabRefs.current[index]?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [activeTab])
+
   const load = useCallback(
     async (silent = false) => {
       if (!silent) setLoading(true)

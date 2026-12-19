@@ -54,7 +54,7 @@ function ChannelButton({
   return (
     <button type="button" className="scheduled-channel" onClick={onOpen}>
       {icon}
-      {channel.kind === 'dm' ? channel.name : `#${channel.name}`}
+      {channel.name}
     </button>
   )
 }
@@ -149,7 +149,7 @@ export default function ScheduledPanel({
               <span className="panel-count">{pendingScheduled + pendingReminders}</span>
             )}
           </h2>
-          <p>Mensajes que se enviarán solos y recordatorios para ti</p>
+          <p>Mensajes programados y recordatorios</p>
         </div>
         <div className="panel-head-actions">
           <button

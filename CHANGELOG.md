@@ -1,5 +1,23 @@
 # Cambios de Nexo
 
+## 0.2.1 — 2026-12-19
+
+### Cambiado — pulido de interfaz, experiencia de uso y accesibilidad
+
+- **Móvil y cabecera:** nuevo menú **Más acciones** (`HeaderMoreMenu`, reutilizable en chat y foro) que agrupa llamada, nota, listas, programados, fijados, archivar y ajustes cuando la pantalla mide 720 px o menos; la cabecera muestra solo lo esencial y se conserva el acceso a todo. El botón de canal de **Programados** ya no duplica `#` y su subtítulo es legible. El compositor móvil mantiene visibles Emoji, Adjuntar, Nota/lista y Programar sin cortar el botón de enviar (las herramientas de formato se ocultan por debajo de 480 px). Las acciones de mensaje en táctil son transparentes, sin pastilla blanca que tape el texto.
+- **Paneles y listas:** entre 1041 y 1560 px los paneles flotantes (Nota, Listas, Programados, Actividad, Fijados) se superponen al chat en lugar de estrecharlo, conservando título y subtítulo de la conversación. **Listas** integra la columna **Fecha límite** y elimina la columna duplicada **Vencimiento**; el selector de orden usa `buildListSortOptions` y los campos muestran tooltips cuando el texto es largo. **Actividad** separa el punto de no leído de la hora y añade `title` en autor, canal y extracto; los subtítulos largos de la cabecera llevan tooltip.
+- **Administración y copias:** las pestañas de **Administrar espacio** ocultan la barra de desplazamiento nativa y hacen `scrollIntoView` de la pestaña activa; el selector de archivo (`input[type=file]`) tiene estilo global coherente; el resumen de auditoría de copias usa tamaños legibles (`formatAuditSize`: B, KB, MB) en lugar de bytes crudos.
+- **Accesibilidad y teclado:** `trapTabKey` (`apps/web/src/lib/focus.ts`) mantiene el tabulador dentro del diálogo en `Modal`, `CommandPalette` y `CallRoom`; la paleta de comandos y la sala de llamadas guardan y restauran el foco previo y declaran `aria-modal="true"`.
+- **Rendimiento y presupuesto:** se eliminaron reglas CSS duplicadas o sobrescritas por `redesign.css` en `app.css` para pagar los estilos nuevos sin relajar el presupuesto: **212,54 KB JS (714,17 KB sin comprimir), 43,42 KB CSS (214,68 KB sin comprimir) y 255,96 KB total gzip**; límites 213/44/256 KB, márgenes 0,46/0,58/0,04 KB. Sin librerías nuevas. Justificación en `docs/PLAN.md`.
+- **Capturas antes/después:** `docs/screenshots/pulido-0.2.1/` (chat móvil, menú Más acciones, Nota, Listas, detalle de Lista, Programados, Actividad y Emojis en administración).
+
+### Versión e instalador 0.2.1
+
+- Versión `0.2.1` en la raíz y en `apps/{web,server,desktop,demo-agent}`, `packages/{shared,acp}`, `Cargo.toml`, `Cargo.lock` (bloque `nexo-desktop`), `tauri.conf.json` (versión y título), `NEXO_VERSION` y `AGENT_VERSION`; `GET /api/health` devuelve `{"name":"Nexo","version":"0.2.1"}` comprobado con el servidor compilado.
+- Instalador final `releases/Nexo_0.2.1_x64-setup.exe` (29 033 802 bytes / 27,69 MiB, SHA-256 `1df6f27453af2befbaf295bfc4b305779b5b1cd508bb44f56d62b8e25e2712fc`), idéntico a la copia del bundle NSIS, con `ProductVersion` y `FileVersion` `0.2.1`, recursos actualizados (web 0.2.1 y servidor) y ventana `Nexo 0.2.1`. La instalación, el uso y la desinstalación del `.exe` de 0.2.1 quedan como prueba manual recomendada; la verificación funcional completa del instalador se hizo con 0.2.0 (ver `docs/DESKTOP.md`).
+- Documentación actualizada con la versión, cifras y hash reales: `README.md`, `docs/DESKTOP.md`, `docs/PLAN.md`, `docs/PARITY.md`, `ROADMAP.md` y este changelog.
+- Pruebas nuevas: `apps/web/src/lib/focus.test.ts` (4 pruebas de la trampa de foco), `apps/web/src/lib/lists.test.ts` (orden y etiqueta **Fecha límite**) y `apps/server/test/pulido.test.ts` (formato legible de tamaños en auditoría). Totales: **110 pruebas de servidor (18 archivos) y 71 de cliente (17 archivos)**; `pnpm check` en verde.
+
 ## 0.2.0 — 2026-12-17
 
 ### Añadido — instalador de Windows y app de escritorio 0.2.0

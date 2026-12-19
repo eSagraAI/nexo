@@ -1,6 +1,6 @@
 {
   "name": "nexo",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Nexo: espacio de trabajo open source, local y ligero para personas y agentes.",
   "license": "AGPL-3.0-only",

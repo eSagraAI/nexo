@@ -34,6 +34,7 @@ import { formatDayLabel, formatFullDate, isSameDay } from '../lib/time'
 import { AgentStream, type AgentStreamState } from './AgentStream'
 import { Avatar } from './Avatar'
 import { Composer } from './Composer'
+import { HeaderMoreMenu } from './HeaderMoreMenu'
 import { MessageItem } from './MessageItem'
 
 interface ScrollAnchor {
@@ -707,7 +708,14 @@ export function ChatView({
                 </button>
               )}
             </div>
-            <p>
+            <p
+              title={
+                isDm
+                  ? undefined
+                  : channel.description ||
+                    (channel.kind === 'private' ? 'Canal privado' : 'Canal público')
+              }
+            >
               {isDm
                 ? [
                     channel.dmUserId ? (dmOnline ? 'En línea' : 'Sin conexión') : '',
@@ -813,6 +821,50 @@ export function ChatView({
             )}
             <span className="head-members-count">{channel.memberCount}</span>
           </button>
+          <HeaderMoreMenu
+            label="Más acciones del canal"
+            items={[
+              {
+                label: callLabel,
+                icon: <PhoneCall size={16} aria-hidden="true" />,
+                onSelect: onCall,
+                disabled: callButtonDisabled || archived,
+              },
+              {
+                label: 'Nota del canal',
+                icon: <FileText size={16} aria-hidden="true" />,
+                onSelect: onOpenNote,
+              },
+              {
+                label: 'Listas del canal',
+                icon: <ListChecks size={16} aria-hidden="true" />,
+                onSelect: onOpenLists,
+              },
+              {
+                label: 'Programados y recordatorios',
+                icon: <CalendarClock size={16} aria-hidden="true" />,
+                onSelect: onOpenScheduled,
+              },
+              {
+                label: `Mensajes fijados (${channel.pinnedCount})`,
+                icon: <Pin size={16} aria-hidden="true" />,
+                onSelect: onOpenPinned,
+              },
+              ...(canManageChannel
+                ? [
+                    {
+                      label: archived ? 'Desarchivar canal' : 'Archivar canal',
+                      icon: archived ? (
+                        <ArchiveRestore size={16} aria-hidden="true" />
+                      ) : (
+                        <Archive size={16} aria-hidden="true" />
+                      ),
+                      onSelect: onToggleArchive,
+                    },
+                  ]
+                : []),
+            ]}
+          />
         </div>
       </header>
 

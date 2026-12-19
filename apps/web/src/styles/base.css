@@ -49,6 +49,18 @@ button:disabled {
   cursor: not-allowed;
 }
 
+input[type="file"]::file-selector-button {
+  margin-right: 9px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
 a {
   color: var(--link);
   text-decoration: none;

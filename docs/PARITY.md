@@ -100,7 +100,7 @@ Estados: **Hecho** (funciona y está probado), **Parcial** (hay una base utiliza
 | Gateway separado              | Pendiente | Un proceso hoy                                                                                                                               |
 | Postgres/Valkey/S3/OpenSearch | Pendiente | Camino documentado, no implementado                                                                                                          |
 | Alta disponibilidad           | Pendiente | —                                                                                                                                            |
-| Aplicación de escritorio      | Parcial   | Tauri 2 para Windows con instalador 0.2.0 y servidor incluido; faltan firma, actualizaciones automáticas e instaladores de otras plataformas |
+| Aplicación de escritorio      | Parcial   | Tauri 2 para Windows con instalador 0.2.1 y servidor incluido; faltan firma, actualizaciones automáticas e instaladores de otras plataformas |
 | Aplicación móvil              | Pendiente | Expo en fase 9                                                                                                                               |
 
 ## Acceso remoto y operación

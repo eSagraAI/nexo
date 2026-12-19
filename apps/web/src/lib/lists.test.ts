@@ -2,6 +2,7 @@ import type { ListColumn, ListRow } from '@nexo/shared'
 import { describe, expect, it } from 'vitest'
 import {
   buildListQuery,
+  buildListSortOptions,
   cellDisplayValue,
   dueState,
   formatListDate,
@@ -100,6 +101,19 @@ describe('listas: utilidades de cliente', () => {
       'r2',
       'r1',
       'r3',
+    ])
+  })
+
+  it('etiqueta el vencimiento integrado como Fecha límite y conserva las columnas propias', () => {
+    const options = buildListSortOptions(columns)
+    expect(options.find((option) => option.value === 'dueDate')?.label).toBe('Fecha límite')
+    expect(options.map((option) => option.label)).toEqual([
+      'Orden manual',
+      'Fecha límite',
+      'Creación',
+      'Tarea',
+      'Persona',
+      'Estado',
     ])
   })
 
