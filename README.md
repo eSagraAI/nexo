@@ -1,5 +1,7 @@
 # Nexo
 
+**Español** · [English](README.en.md) · [Português](README.pt-BR.md) · [简体中文](README.zh-CN.md)
+
 > Conversaciones que mueven cosas.
 
 **Nexo** es una alternativa open source a Slack, pensada para funcionar en tu propio ordenador o servidor, sin depender de servicios de pago. Reúne mensajería, foros, hilos, archivos, búsqueda, notas, listas, llamadas, automatizaciones y agentes como miembros en una interfaz propia, rápida y tranquila.
