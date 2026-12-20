@@ -49,13 +49,14 @@ pnpm install            # instalar dependencias
 pnpm dev                # desarrollo: Vite en 127.0.0.1:5173 y API en 127.0.0.1:4000
 pnpm build              # compilar shared, acp, demo-agent, server y web
 pnpm start              # versión compilada en 127.0.0.1:4000
-pnpm check              # lint + typecheck + test + build + bundle:check + perf + perf:agents
+pnpm check              # lint + typecheck + test + build + bundle:check + contrast:check + perf + perf:agents
 pnpm verify             # alias de pnpm check (verificación local completa)
 pnpm lint               # Biome
 pnpm format             # Biome con arreglos seguros
 pnpm typecheck          # tsc --noEmit en todo el monorepo
 pnpm test               # pruebas de acp, demo-agent, server y web
 pnpm bundle:check       # presupuesto del bundle web (requiere pnpm build)
+pnpm contrast:check     # contraste WCAG AA de los temas y acentos
 pnpm perf               # latencias del servidor compilado con base temporal
 pnpm perf:agents        # latencias y control de agentes con el demo local
 pnpm remote:check       # valida configuración de acceso remoto
@@ -145,22 +146,22 @@ Para un adaptador nuevo:
 
 `scripts/check-bundle.mjs` falla si el bundle web comprimido con gzip supera:
 
-| Parte        | Límite | Última medición (vistas previas de archivos) |
-| ------------ | ------ | -------------------------------------------- |
-| JavaScript   | 225 KB | 224,39 KB                                    |
-| CSS          | 47 KB  | 46,67 KB                                     |
-| JS + CSS     | 272 KB | 271,06 KB                                    |
-| JS sin gzip  | —      | 750,64 KB                                    |
-| CSS sin gzip | —      | 229,59 KB                                    |
+| Parte        | Límite | Última medición (temas y apariencia) |
+| ------------ | ------ | ------------------------------------ |
+| JavaScript   | 228 KB | 227,33 KB                            |
+| CSS          | 52 KB  | 51,01 KB                             |
+| JS + CSS     | 280 KB | 278,34 KB                            |
+| JS sin gzip  | —      | 760,57 KB                            |
+| CSS sin gzip | —      | 256,22 KB                            |
 
-El margen total es de solo 0,94 KB: cualquier componente o estilo nuevo puede superarlo. Antes de tocar el presupuesto:
+El margen total es de solo 1,66 KB: cualquier componente o estilo nuevo puede superarlo. Antes de tocar el presupuesto:
 
 - Prefiere cargar paneles pesados con `React.lazy` y CSS propio.
 - No dupliques reglas CSS; usa los tokens y comprueba si una regla existente ya se sobrescribe.
 - No añadas librerías de UI, fechas o estado sin justificarlo.
 - Si de verdad hace falta más espacio, justifícalo en `docs/PLAN.md` y actualiza `scripts/check-bundle.mjs` con revisión; nunca lo relajes en silencio.
 
-`pnpm check` también ejecuta `pnpm perf` y `pnpm perf:agents`: miden latencias locales (p95) y comprueban control de agentes (límites, modo de prueba, inyección, cancelación). Mantén esos objetivos en verde.
+`pnpm check` también ejecuta `pnpm contrast:check`, que comprueba 2.580 combinaciones de texto y fondo de los cuatro temas y sus acentos (WCAG AA), y `pnpm perf` y `pnpm perf:agents`: miden latencias locales (p95) y comprueban control de agentes (límites, modo de prueba, inyección, cancelación). Mantén esos objetivos en verde.
 
 ## Qué no tocar sin justificar
 

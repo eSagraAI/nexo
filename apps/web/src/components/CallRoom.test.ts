@@ -17,6 +17,12 @@ const me: User = {
   avatarUrl: null,
   isAgent: false,
   dndUntil: null,
+  appearance: {
+    theme: 'system',
+    accent: 'coral',
+    density: 'comfortable',
+    chatFontSize: 'medium',
+  },
   createdAt: '2026-12-17T10:00:00.000Z',
 }
 

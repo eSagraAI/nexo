@@ -114,16 +114,17 @@ Estados: **Hecho** (funciona y está probado), **Parcial** (hay una base utiliza
 
 ## Diseño y accesibilidad
 
-| Capacidad                | Estado    | Notas                                                                                             |
-| ------------------------ | --------- | ------------------------------------------------------------------------------------------------- |
-| Tema claro/oscuro        | Hecho     | Variables CSS, preferencia guardada y seguimiento del tema del sistema                            |
-| Densidad compacta        | Hecho     | Ajuste persistente                                                                                |
-| Paleta de comandos       | Hecho     | `Ctrl/Cmd + K`; ejecuta canales, bandeja, notificaciones, tema y más                              |
-| Atajos                   | Hecho     | Canales, actividad, guardados, búsqueda global (`Ctrl/Cmd+Shift+F`), tema, densidad y ayuda (`?`) |
-| Foco visible y etiquetas | Parcial   | Base accesible; falta auditoría WCAG 2.2 AA                                                       |
-| Movimiento reducido      | Hecho     | Regla global que anula animaciones, transiciones y scroll suave                                   |
-| Modo de alto contraste   | Pendiente | —                                                                                                 |
-| Traducciones             | Pendiente | Interfaz en español                                                                               |
+| Capacidad                | Estado    | Notas                                                                                                                                                                                                                   |
+| ------------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Temas propios            | Hecho     | Papel, Noche, Alto contraste y Nexo sobre tokens CSS; sin colores fijos fuera de `tokens.css`; preferencia por persona guardada en servidor y aplicada antes del primer pintado en web y Tauri                          |
+| Acento y tipografía      | Hecho     | Acentos coral, verde bosque, oro y violeta; densidad cómoda/compacta; tamaño de letra del chat (pequeña, media, grande)                                                                                                 |
+| Ajustes de apariencia    | Hecho     | Selector con vista previa en vivo, opción «seguir al sistema» y guardado optimista con reversión (`PATCH /api/me/appearance`)                                                                                           |
+| Paleta de comandos       | Hecho     | `Ctrl/Cmd + K`; ejecuta canales, bandeja, notificaciones, apariencia y más                                                                                                                                              |
+| Atajos                   | Hecho     | Canales, actividad, guardados, búsqueda global (`Ctrl/Cmd+Shift+F`), tema, densidad y ayuda (`?`)                                                                                                                       |
+| Foco visible y etiquetas | Hecho     | Foco global propio por tema y acento, contraste WCAG AA verificado con `pnpm contrast:check` (2.580 pares) y etiquetas revisadas en el selector de apariencia; no hay auditoría externa completa de todas las pantallas |
+| Movimiento reducido      | Hecho     | Regla global que anula animaciones, transiciones y scroll suave; los cambios de tema son instantáneos                                                                                                                   |
+| Modo de alto contraste   | Hecho     | Tema propio «Alto contraste» con bordes y foco reforzados y contraste AA                                                                                                                                                |
+| Traducciones             | Pendiente | Interfaz en español                                                                                                                                                                                                     |
 
 ## API y extensibilidad
 

@@ -8,24 +8,36 @@
   --surface-2: #f5f1e8;
   --surface-3: #ebe5d8;
   --ink: #16211f;
-  --ink-2: #475652;
-  --ink-3: #7b8883;
+  --ink-2: #3f4e4a;
+  --ink-3: #586661;
   --ink-inverse: #f7f4ec;
-  --line: rgba(22, 33, 31, 0.09);
-  --line-strong: rgba(22, 33, 31, 0.16);
+  --ink-on-color: #ffffff;
+  --line: rgba(22, 33, 31, 0.14);
+  --line-strong: rgba(22, 33, 31, 0.28);
 
   --brand: #0f5f50;
   --brand-strong: #0a463b;
   --brand-ink: #0b4a3f;
   --brand-soft: #dcefe8;
-  --accent: #df6840;
-  --accent-strong: #c2502c;
+  --on-brand: #ffffff;
+  --accent: #c2502c;
+  --accent-strong: #9a3d1e;
   --accent-soft: #fbe4d9;
-  --gold: #d7a03a;
-  --danger: #bb3727;
+  --accent-ink: #ffffff;
+  --gold: #8a5a0a;
+  --danger: #b02f20;
   --danger-soft: #fae1dc;
-  --success: #1c8564;
-  --warning: #a96a16;
+  --danger-bg: #b02f20;
+  --danger-bg-hover: #8f2519;
+  --danger-ink: #ffffff;
+  --success: #146c50;
+  --success-soft: #dff3ea;
+  --warning: #85500d;
+  --warning-soft: #f8e8c8;
+  --info: #5b67c7;
+  --info-strong: #3f4aa8;
+  --info-soft: #e7e9fb;
+  --info-ink: #3f4aa8;
 
   --btn-bg: #0f5f50;
   --btn-bg-hover: #0b4b40;
@@ -37,13 +49,134 @@
   --code-ink: #7c3e2a;
   --link: #0d5a4b;
   --marked: #ffe39a;
-  --focus: #df6840;
+  --focus: #9a3d1e;
 
   --shadow-xs: 0 1px 2px rgba(22, 33, 31, 0.06);
   --shadow-sm: 0 2px 8px rgba(22, 33, 31, 0.07), 0 1px 2px rgba(22, 33, 31, 0.05);
   --shadow-md: 0 14px 36px rgba(22, 33, 31, 0.12), 0 2px 6px rgba(22, 33, 31, 0.06);
   --shadow-lg: 0 30px 80px rgba(8, 24, 21, 0.26), 0 6px 18px rgba(8, 24, 21, 0.12);
   --shadow-panel: 0 1px 2px rgba(22, 33, 31, 0.04), 0 12px 34px rgba(22, 33, 31, 0.06);
+  --shadow-soft: 0 6px 18px rgba(10, 24, 21, 0.06);
+  --shadow-float: 0 8px 22px rgba(10, 24, 21, 0.13), 0 1px 2px rgba(10, 24, 21, 0.06);
+  --shadow-card-hover: 0 12px 32px rgba(10, 24, 21, 0.09);
+  --shadow-composer: 0 10px 28px rgba(10, 24, 21, 0.07), 0 1px 2px rgba(10, 24, 21, 0.04);
+  --shadow-composer-focus: 0 12px 32px rgba(10, 24, 21, 0.09);
+  --shadow-sidebar-mobile: 24px 0 60px rgba(0, 0, 0, 0.34);
+  --inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --inset-highlight-strong: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  --avatar-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+
+  --overlay-scrim: rgba(5, 15, 13, 0.5);
+  --overlay-scrim-strong: rgba(5, 15, 13, 0.72);
+  --sidebar-scrim-bg: rgba(4, 12, 11, 0.48);
+  --media-bg: #07100f;
+  --media-ink: #dbe7e3;
+  --media-muted: #b9ccc5;
+  --media-video-bg: #000000;
+  --media-chip-bg: rgba(4, 12, 10, 0.7);
+  --media-chip-ink: #ffffff;
+  --media-flag: rgba(255, 255, 255, 0.75);
+  --media-flag-on: #9fe6cf;
+  --call-speaking-bg: #0f7a5c;
+  --call-speaking-ink: #ffffff;
+  --attachment-chip-bg: rgba(8, 18, 16, 0.64);
+  --attachment-chip-ink: #ffffff;
+  --attachment-kind-bg: rgba(8, 18, 16, 0.68);
+  --attachment-pdf-bg: #ffffff;
+
+  --forum-resolved-bg: color-mix(in srgb, var(--success) 14%, transparent);
+  --forum-resolved-ink: var(--success);
+  --forum-solution-bg: color-mix(in srgb, var(--success) 14%, transparent);
+  --forum-solution-ink: var(--success);
+  --forum-solution-border: color-mix(in srgb, var(--success) 40%, var(--line));
+  --forum-solution-surface: color-mix(in srgb, var(--success) 6%, transparent);
+
+  --presence-offline: #7c8d87;
+  --presence-online: #57d3a6;
+  --presence-away: #74847f;
+
+  --chat-glow-brand: rgba(15, 95, 80, 0.055);
+  --chat-glow-accent: rgba(194, 80, 44, 0.04);
+  --chat-head-shadow: 0 1px 0 rgba(22, 33, 31, 0.02);
+  --star-hover: #8a5a0a;
+  --msg-avatar-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 6px rgba(10, 24, 21, 0.1);
+  --msg-actions-shadow: 0 8px 22px rgba(10, 24, 21, 0.13), 0 1px 2px rgba(10, 24, 21, 0.06);
+
+  --rail-bg: #071816;
+  --rail-ink: #eef4ef;
+  --rail-muted: rgba(238, 244, 239, 0.78);
+  --rail-hover: rgba(255, 255, 255, 0.08);
+  --rail-logo-ink: #4fb39b;
+  --rail-divider: rgba(255, 255, 255, 0.14);
+  --rail-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 5px 14px rgba(0, 0, 0, 0.22);
+  --rail-active-ring: rgba(255, 255, 255, 0.78);
+  --rail-active-shadow: 0 7px 18px rgba(0, 0, 0, 0.28);
+  --rail-add-border: rgba(255, 255, 255, 0.24);
+  --rail-add-border-hover: rgba(255, 255, 255, 0.44);
+  --rail-badge-bg: #f0ba5b;
+  --rail-badge-ink: #1c100b;
+
+  --sidebar-bg: #0e2723;
+  --sidebar-bg-2: #12302a;
+  --sidebar-ink: #f2f6f1;
+  --sidebar-muted: rgba(242, 246, 241, 0.8);
+  --sidebar-faint: rgba(242, 246, 241, 0.67);
+  --sidebar-line: rgba(255, 255, 255, 0.12);
+  --sidebar-hover: rgba(255, 255, 255, 0.075);
+  --sidebar-active: rgba(255, 255, 255, 0.14);
+  --sidebar-accent: #f0ba5b;
+  --sidebar-border: rgba(0, 0, 0, 0.24);
+  --sidebar-glow: rgba(240, 186, 91, 0.08);
+  --sidebar-search-bg: rgba(255, 255, 255, 0.065);
+  --sidebar-search-hover: rgba(255, 255, 255, 0.11);
+  --sidebar-search-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --sidebar-search-border-hover: rgba(255, 255, 255, 0.18);
+  --sidebar-kbd-border: rgba(255, 255, 255, 0.14);
+  --sidebar-kbd-bg: rgba(255, 255, 255, 0.08);
+  --sidebar-active-start: rgba(240, 186, 91, 0.17);
+  --sidebar-active-end: rgba(255, 255, 255, 0.075);
+  --sidebar-star-hover-bg: rgba(255, 255, 255, 0.12);
+  --sidebar-star-hover-ink: #f4c66c;
+  --sidebar-badge-bg: #f0ba5b;
+  --sidebar-badge-ink: #1c100b;
+  --sidebar-count-bg: rgba(255, 255, 255, 0.1);
+  --sidebar-invite-border: rgba(255, 255, 255, 0.18);
+  --sidebar-invite-border-hover: rgba(255, 255, 255, 0.34);
+  --sidebar-foot-bg: rgba(0, 0, 0, 0.16);
+  --sidebar-popover-bg: #15332e;
+  --sidebar-popover-border: rgba(255, 255, 255, 0.15);
+  --sidebar-popover-shadow: 0 22px 48px rgba(0, 0, 0, 0.45);
+  --sidebar-input-bg: rgba(255, 255, 255, 0.07);
+  --sidebar-input-border: rgba(255, 255, 255, 0.14);
+  --sidebar-input-focus: rgba(240, 186, 91, 0.6);
+  --sidebar-chip-bg: rgba(255, 255, 255, 0.1);
+  --sidebar-chip-hover: rgba(255, 255, 255, 0.17);
+  --sidebar-chip-border: rgba(255, 255, 255, 0.3);
+  --sidebar-chip-ink: #0f2a26;
+  --sidebar-selected-bg: rgba(255, 255, 255, 0.1);
+  --sidebar-tab-bg: rgba(255, 255, 255, 0.07);
+  --sidebar-tab-active: rgba(255, 255, 255, 0.14);
+  --sidebar-mention-ink: #ffd9c2;
+  --sidebar-scroll-thumb: rgba(255, 255, 255, 0.2);
+  --sidebar-admin-bg: rgba(240, 186, 91, 0.13);
+  --sidebar-admin-border: rgba(240, 186, 91, 0.24);
+  --sidebar-admin-hover: rgba(240, 186, 91, 0.21);
+  --sidebar-order-hover-bg: rgba(255, 255, 255, 0.12);
+  --sidebar-connection-bg: rgba(240, 186, 91, 0.13);
+  --sidebar-connection-ink: #f2cc85;
+  --sidebar-desktop-bg: rgba(255, 255, 255, 0.05);
+  --sidebar-status-warn: #f0ba5b;
+  --sidebar-status-warn-soft: rgba(240, 186, 91, 0.14);
+  --sidebar-status-online: #6ee0bd;
+  --sidebar-status-online-soft: rgba(110, 224, 189, 0.14);
+  --sidebar-status-offline: #ffa27d;
+  --sidebar-status-offline-soft: rgba(255, 162, 125, 0.14);
+  --sidebar-skeleton-1: rgba(255, 255, 255, 0.065);
+  --sidebar-skeleton-2: rgba(255, 255, 255, 0.15);
+  --sidebar-skeleton-3: rgba(255, 255, 255, 0.07);
+
+  --logo-ink: #f7f2e8;
+  --logo-accent: #e9b44c;
 }
 
 [data-theme="dark"] {
@@ -56,62 +189,666 @@
   --surface-3: #213632;
   --ink: #eef4ef;
   --ink-2: #b2c3bd;
-  --ink-3: #7e938c;
+  --ink-3: #8ea39c;
   --ink-inverse: #10201d;
-  --line: rgba(255, 255, 255, 0.075);
-  --line-strong: rgba(255, 255, 255, 0.15);
+  --ink-on-color: #ffffff;
+  --line: rgba(255, 255, 255, 0.11);
+  --line-strong: rgba(255, 255, 255, 0.22);
 
   --brand: #2f9d83;
   --brand-strong: #7bd4be;
   --brand-ink: #8ee0ca;
-  --brand-soft: rgba(88, 189, 162, 0.13);
+  --brand-soft: rgba(88, 189, 162, 0.15);
+  --on-brand: #06120f;
   --accent: #f0865d;
   --accent-strong: #ffa27d;
-  --accent-soft: rgba(240, 134, 93, 0.14);
+  --accent-soft: rgba(240, 134, 93, 0.16);
+  --accent-ink: #1c100b;
   --gold: #e6b558;
   --danger: #ff7f6b;
-  --danger-soft: rgba(255, 127, 107, 0.13);
+  --danger-soft: rgba(255, 127, 107, 0.15);
+  --danger-bg: #c84b3f;
+  --danger-bg-hover: #b03e34;
+  --danger-ink: #ffffff;
   --success: #64cba6;
+  --success-soft: rgba(100, 203, 166, 0.15);
   --warning: #e2ad62;
+  --warning-soft: rgba(226, 173, 98, 0.15);
+  --info: #9aa4ff;
+  --info-strong: #c3c9ff;
+  --info-soft: rgba(154, 164, 255, 0.16);
+  --info-ink: #c3c9ff;
 
   --btn-bg: #1f7f69;
-  --btn-bg-hover: #29927a;
+  --btn-bg-hover: #1a6e5b;
   --btn-ink: #f8fbf8;
 
-  --mention-bg: rgba(233, 180, 76, 0.16);
+  --mention-bg: rgba(233, 180, 76, 0.18);
   --mention-ink: #f4cd7f;
   --code-bg: #1e302c;
   --code-ink: #f3b79f;
   --link: #7dd5bf;
   --marked: rgba(233, 180, 76, 0.34);
-  --focus: #f0865d;
+  --focus: #ffa27d;
 
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 16px 42px rgba(0, 0, 0, 0.42);
   --shadow-lg: 0 30px 90px rgba(0, 0, 0, 0.58);
-  --shadow-panel: 0 0 0 1px rgba(255, 255, 255, 0.035), 0 14px 36px rgba(0, 0, 0, 0.28);
-}
+  --shadow-panel: 0 0 0 1px rgba(255, 255, 255, 0.045), 0 14px 36px rgba(0, 0, 0, 0.28);
+  --shadow-soft: 0 6px 18px rgba(0, 0, 0, 0.26);
+  --shadow-float: 0 8px 22px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-card-hover: 0 12px 32px rgba(0, 0, 0, 0.36);
+  --shadow-composer: 0 10px 28px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-composer-focus: 0 12px 32px rgba(0, 0, 0, 0.36);
+  --shadow-sidebar-mobile: 24px 0 60px rgba(0, 0, 0, 0.55);
+  --inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --inset-highlight-strong: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --avatar-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
 
-:root {
-  --rail-bg: #071816;
+  --overlay-scrim: rgba(0, 0, 0, 0.62);
+  --overlay-scrim-strong: rgba(0, 0, 0, 0.78);
+  --sidebar-scrim-bg: rgba(0, 0, 0, 0.55);
+  --media-bg: #07100f;
+  --media-ink: #dbe7e3;
+  --media-muted: #b9ccc5;
+  --media-video-bg: #000000;
+  --media-chip-bg: rgba(4, 12, 10, 0.74);
+  --media-chip-ink: #ffffff;
+  --media-flag: rgba(255, 255, 255, 0.75);
+  --media-flag-on: #9fe6cf;
+  --call-speaking-bg: #0f7a5c;
+  --call-speaking-ink: #ffffff;
+  --attachment-chip-bg: rgba(6, 14, 13, 0.72);
+  --attachment-chip-ink: #ffffff;
+  --attachment-kind-bg: rgba(6, 14, 13, 0.76);
+  --attachment-pdf-bg: #ffffff;
+
+  --forum-resolved-bg: color-mix(in srgb, var(--success) 16%, transparent);
+  --forum-resolved-ink: var(--success);
+  --forum-solution-bg: color-mix(in srgb, var(--success) 16%, transparent);
+  --forum-solution-ink: var(--success);
+  --forum-solution-border: color-mix(in srgb, var(--success) 42%, var(--line));
+  --forum-solution-surface: color-mix(in srgb, var(--success) 8%, transparent);
+
+  --presence-offline: #7e938c;
+  --presence-online: #57d3a6;
+  --presence-away: #e2ad62;
+
+  --chat-glow-brand: rgba(47, 157, 131, 0.1);
+  --chat-glow-accent: rgba(240, 134, 93, 0.06);
+  --chat-head-shadow: 0 1px 0 rgba(0, 0, 0, 0.2);
+  --star-hover: #e6b558;
+  --msg-avatar-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 6px rgba(0, 0, 0, 0.24);
+  --msg-actions-shadow: 0 8px 22px rgba(0, 0, 0, 0.38), 0 1px 2px rgba(0, 0, 0, 0.24);
+
+  --rail-bg: #06100f;
   --rail-ink: #eef4ef;
-  --rail-muted: rgba(238, 244, 239, 0.5);
-  --rail-hover: rgba(255, 255, 255, 0.08);
+  --rail-muted: rgba(238, 244, 239, 0.78);
+  --rail-hover: rgba(255, 255, 255, 0.09);
+  --rail-logo-ink: #4fb39b;
+  --rail-divider: rgba(255, 255, 255, 0.13);
+  --rail-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 5px 14px rgba(0, 0, 0, 0.36);
+  --rail-active-ring: rgba(255, 255, 255, 0.78);
+  --rail-active-shadow: 0 7px 18px rgba(0, 0, 0, 0.42);
+  --rail-add-border: rgba(255, 255, 255, 0.24);
+  --rail-add-border-hover: rgba(255, 255, 255, 0.44);
+  --rail-badge-bg: #f0ba5b;
+  --rail-badge-ink: #1c100b;
 
-  --sidebar-bg: #0e2723;
-  --sidebar-bg-2: #12302a;
-  --sidebar-ink: #f2f6f1;
-  --sidebar-muted: rgba(242, 246, 241, 0.6);
-  --sidebar-faint: rgba(242, 246, 241, 0.36);
-  --sidebar-line: rgba(255, 255, 255, 0.075);
-  --sidebar-hover: rgba(255, 255, 255, 0.06);
-  --sidebar-active: rgba(255, 255, 255, 0.115);
+  --sidebar-bg: #0b1817;
+  --sidebar-bg-2: #0f201e;
+  --sidebar-ink: #eef4ef;
+  --sidebar-muted: rgba(238, 244, 239, 0.8);
+  --sidebar-faint: rgba(238, 244, 239, 0.67);
+  --sidebar-line: rgba(255, 255, 255, 0.11);
+  --sidebar-hover: rgba(255, 255, 255, 0.07);
+  --sidebar-active: rgba(255, 255, 255, 0.13);
   --sidebar-accent: #f0ba5b;
+  --sidebar-border: rgba(0, 0, 0, 0.32);
+  --sidebar-glow: rgba(240, 186, 91, 0.07);
+  --sidebar-search-bg: rgba(255, 255, 255, 0.06);
+  --sidebar-search-hover: rgba(255, 255, 255, 0.1);
+  --sidebar-search-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --sidebar-search-border-hover: rgba(255, 255, 255, 0.17);
+  --sidebar-kbd-border: rgba(255, 255, 255, 0.13);
+  --sidebar-kbd-bg: rgba(255, 255, 255, 0.075);
+  --sidebar-active-start: rgba(240, 186, 91, 0.16);
+  --sidebar-active-end: rgba(255, 255, 255, 0.07);
+  --sidebar-star-hover-bg: rgba(255, 255, 255, 0.11);
+  --sidebar-star-hover-ink: #f4c66c;
+  --sidebar-badge-bg: #f0ba5b;
+  --sidebar-badge-ink: #1c100b;
+  --sidebar-count-bg: rgba(255, 255, 255, 0.09);
+  --sidebar-invite-border: rgba(255, 255, 255, 0.17);
+  --sidebar-invite-border-hover: rgba(255, 255, 255, 0.32);
+  --sidebar-foot-bg: rgba(0, 0, 0, 0.2);
+  --sidebar-popover-bg: #122724;
+  --sidebar-popover-border: rgba(255, 255, 255, 0.14);
+  --sidebar-popover-shadow: 0 22px 48px rgba(0, 0, 0, 0.55);
+  --sidebar-input-bg: rgba(255, 255, 255, 0.065);
+  --sidebar-input-border: rgba(255, 255, 255, 0.13);
+  --sidebar-input-focus: rgba(240, 186, 91, 0.6);
+  --sidebar-chip-bg: rgba(255, 255, 255, 0.09);
+  --sidebar-chip-hover: rgba(255, 255, 255, 0.16);
+  --sidebar-chip-border: rgba(255, 255, 255, 0.28);
+  --sidebar-chip-ink: #0f2a26;
+  --sidebar-selected-bg: rgba(255, 255, 255, 0.09);
+  --sidebar-tab-bg: rgba(255, 255, 255, 0.065);
+  --sidebar-tab-active: rgba(255, 255, 255, 0.13);
+  --sidebar-mention-ink: #ffd9c2;
+  --sidebar-scroll-thumb: rgba(255, 255, 255, 0.18);
+  --sidebar-admin-bg: rgba(240, 186, 91, 0.12);
+  --sidebar-admin-border: rgba(240, 186, 91, 0.22);
+  --sidebar-admin-hover: rgba(240, 186, 91, 0.2);
+  --sidebar-order-hover-bg: rgba(255, 255, 255, 0.11);
+  --sidebar-connection-bg: rgba(240, 186, 91, 0.12);
+  --sidebar-connection-ink: #f2cc85;
+  --sidebar-desktop-bg: rgba(255, 255, 255, 0.045);
+  --sidebar-status-warn: #f0ba5b;
+  --sidebar-status-warn-soft: rgba(240, 186, 91, 0.14);
+  --sidebar-status-online: #6ee0bd;
+  --sidebar-status-online-soft: rgba(110, 224, 189, 0.14);
+  --sidebar-status-offline: #ffa27d;
+  --sidebar-status-offline-soft: rgba(255, 162, 125, 0.14);
+  --sidebar-skeleton-1: rgba(255, 255, 255, 0.06);
+  --sidebar-skeleton-2: rgba(255, 255, 255, 0.14);
+  --sidebar-skeleton-3: rgba(255, 255, 255, 0.065);
 
   --logo-ink: #f7f2e8;
   --logo-accent: #e9b44c;
+}
 
+[data-theme="contrast"] {
+  color-scheme: dark;
+
+  --bg: #000000;
+  --bg-elevated: #000000;
+  --surface: #000000;
+  --surface-2: #101010;
+  --surface-3: #1c1c1c;
+  --ink: #ffffff;
+  --ink-2: #f2f2f2;
+  --ink-3: #d6d6d6;
+  --ink-inverse: #000000;
+  --ink-on-color: #ffffff;
+  --line: rgba(255, 255, 255, 0.55);
+  --line-strong: #ffffff;
+
+  --brand: #7df5d0;
+  --brand-strong: #b6ffe9;
+  --brand-ink: #a8ffe4;
+  --brand-soft: #06251d;
+  --on-brand: #00120d;
+  --accent: #ff9e7a;
+  --accent-strong: #ffc2ad;
+  --accent-soft: #3a160b;
+  --accent-ink: #1a0802;
+  --gold: #ffe066;
+  --danger: #ff9e94;
+  --danger-soft: #3a0b08;
+  --danger-bg: #ff8a80;
+  --danger-bg-hover: #ffb3ab;
+  --danger-ink: #1a0503;
+  --success: #7dffb2;
+  --success-soft: #06251d;
+  --warning: #ffd166;
+  --warning-soft: #3a2c00;
+  --info: #9fd4ff;
+  --info-strong: #cfeaff;
+  --info-soft: #0b2233;
+  --info-ink: #cfeaff;
+
+  --btn-bg: #7df5d0;
+  --btn-bg-hover: #a8ffe4;
+  --btn-ink: #00120d;
+
+  --mention-bg: #3a2c00;
+  --mention-ink: #ffe680;
+  --code-bg: #111111;
+  --code-ink: #ffd7b0;
+  --link: #8ff5ff;
+  --marked: #5c4a00;
+  --focus: #ffc2ad;
+
+  --shadow-xs: 0 0 0 1px rgba(255, 255, 255, 0.3);
+  --shadow-sm: 0 0 0 1px rgba(255, 255, 255, 0.45);
+  --shadow-md: 0 0 0 2px #ffffff;
+  --shadow-lg: 0 0 0 2px #ffffff;
+  --shadow-panel: 0 0 0 1px rgba(255, 255, 255, 0.5);
+  --shadow-soft: 0 0 0 1px rgba(255, 255, 255, 0.4);
+  --shadow-float: 0 0 0 2px #ffffff;
+  --shadow-card-hover: 0 0 0 2px #ffffff;
+  --shadow-composer: 0 0 0 1px #ffffff;
+  --shadow-composer-focus: 0 0 0 1px #ffe066;
+  --shadow-sidebar-mobile: 0 0 0 2px #ffffff;
+  --inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  --inset-highlight-strong: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  --avatar-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+
+  --overlay-scrim: rgba(0, 0, 0, 0.86);
+  --overlay-scrim-strong: rgba(0, 0, 0, 0.93);
+  --sidebar-scrim-bg: rgba(0, 0, 0, 0.82);
+  --media-bg: #000000;
+  --media-ink: #ffffff;
+  --media-muted: #e6e6e6;
+  --media-video-bg: #000000;
+  --media-chip-bg: #000000;
+  --media-chip-ink: #ffffff;
+  --media-flag: rgba(255, 255, 255, 0.9);
+  --media-flag-on: #7dffb2;
+  --call-speaking-bg: #7dffb2;
+  --call-speaking-ink: #00120d;
+  --attachment-chip-bg: #000000;
+  --attachment-chip-ink: #ffffff;
+  --attachment-kind-bg: #000000;
+  --attachment-pdf-bg: #ffffff;
+
+  --forum-resolved-bg: #06251d;
+  --forum-resolved-ink: #7dffb2;
+  --forum-solution-bg: #06251d;
+  --forum-solution-ink: #7dffb2;
+  --forum-solution-border: #7dffb2;
+  --forum-solution-surface: #101010;
+
+  --presence-offline: #d6d6d6;
+  --presence-online: #7dffb2;
+  --presence-away: #ffd166;
+
+  --chat-glow-brand: rgba(125, 245, 208, 0.05);
+  --chat-glow-accent: transparent;
+  --chat-head-shadow: none;
+  --star-hover: #ffe066;
+  --msg-avatar-shadow: 0 0 0 1px #ffffff;
+  --msg-actions-shadow: 0 0 0 1px #ffffff;
+
+  --rail-bg: #000000;
+  --rail-ink: #ffffff;
+  --rail-muted: #f0f0f0;
+  --rail-hover: rgba(255, 255, 255, 0.18);
+  --rail-logo-ink: #7df5d0;
+  --rail-divider: rgba(255, 255, 255, 0.6);
+  --rail-tile-shadow: 0 0 0 1px #ffffff;
+  --rail-active-ring: #ffffff;
+  --rail-active-shadow: 0 0 0 1px #ffffff;
+  --rail-add-border: rgba(255, 255, 255, 0.65);
+  --rail-add-border-hover: #ffffff;
+  --rail-badge-bg: #ffe066;
+  --rail-badge-ink: #000000;
+
+  --sidebar-bg: #000000;
+  --sidebar-bg-2: #000000;
+  --sidebar-ink: #ffffff;
+  --sidebar-muted: #f0f0f0;
+  --sidebar-faint: #d6d6d6;
+  --sidebar-line: rgba(255, 255, 255, 0.55);
+  --sidebar-hover: rgba(255, 255, 255, 0.16);
+  --sidebar-active: rgba(255, 255, 255, 0.28);
+  --sidebar-accent: #ffe066;
+  --sidebar-border: #ffffff;
+  --sidebar-glow: transparent;
+  --sidebar-search-bg: #101010;
+  --sidebar-search-hover: #1f1f1f;
+  --sidebar-search-shadow: none;
+  --sidebar-search-border-hover: #ffffff;
+  --sidebar-kbd-border: #ffffff;
+  --sidebar-kbd-bg: #101010;
+  --sidebar-active-start: #3a2c00;
+  --sidebar-active-end: #1c1c1c;
+  --sidebar-star-hover-bg: #1c1c1c;
+  --sidebar-star-hover-ink: #ffe066;
+  --sidebar-badge-bg: #ffe066;
+  --sidebar-badge-ink: #000000;
+  --sidebar-count-bg: #1c1c1c;
+  --sidebar-invite-border: #ffffff;
+  --sidebar-invite-border-hover: #ffe066;
+  --sidebar-foot-bg: #000000;
+  --sidebar-popover-bg: #000000;
+  --sidebar-popover-border: #ffffff;
+  --sidebar-popover-shadow: 0 0 0 2px #ffffff;
+  --sidebar-input-bg: #101010;
+  --sidebar-input-border: #ffffff;
+  --sidebar-input-focus: #ffe066;
+  --sidebar-chip-bg: #1c1c1c;
+  --sidebar-chip-hover: #2e2e2e;
+  --sidebar-chip-border: #ffffff;
+  --sidebar-chip-ink: #000000;
+  --sidebar-selected-bg: #1c1c1c;
+  --sidebar-tab-bg: #101010;
+  --sidebar-tab-active: #2e2e2e;
+  --sidebar-mention-ink: #ffe066;
+  --sidebar-scroll-thumb: #ffffff;
+  --sidebar-admin-bg: #3a2c00;
+  --sidebar-admin-border: #ffe066;
+  --sidebar-admin-hover: #5c4a00;
+  --sidebar-order-hover-bg: #1c1c1c;
+  --sidebar-connection-bg: #3a2c00;
+  --sidebar-connection-ink: #ffe066;
+  --sidebar-desktop-bg: #101010;
+  --sidebar-status-warn: #ffe066;
+  --sidebar-status-warn-soft: #3a2c00;
+  --sidebar-status-online: #7dffb2;
+  --sidebar-status-online-soft: #06251d;
+  --sidebar-status-offline: #ff9e94;
+  --sidebar-status-offline-soft: #3a0b08;
+  --sidebar-skeleton-1: #1c1c1c;
+  --sidebar-skeleton-2: #444444;
+  --sidebar-skeleton-3: #1c1c1c;
+
+  --logo-ink: #ffffff;
+  --logo-accent: #ffe066;
+}
+
+[data-theme="nexo"] {
+  color-scheme: dark;
+
+  --bg: #0b1020;
+  --bg-elevated: #11182c;
+  --surface: #16203a;
+  --surface-2: #1c2946;
+  --surface-3: #243454;
+  --ink: #f4f1e8;
+  --ink-2: #c5c9d9;
+  --ink-3: #9aa6c2;
+  --ink-inverse: #0b1020;
+  --ink-on-color: #ffffff;
+  --line: rgba(244, 241, 232, 0.14);
+  --line-strong: rgba(244, 241, 232, 0.28);
+
+  --brand: #5ec8c0;
+  --brand-strong: #9be8e1;
+  --brand-ink: #9be8e1;
+  --brand-soft: rgba(94, 200, 192, 0.16);
+  --on-brand: #061412;
+  --accent: #ff9a76;
+  --accent-strong: #ffc0a8;
+  --accent-soft: rgba(255, 154, 118, 0.16);
+  --accent-ink: #1a0a04;
+  --gold: #f0c36a;
+  --danger: #ff8f8f;
+  --danger-soft: rgba(255, 143, 143, 0.16);
+  --danger-bg: #c0464c;
+  --danger-bg-hover: #a63a41;
+  --danger-ink: #ffffff;
+  --success: #6fe0b0;
+  --success-soft: rgba(111, 224, 176, 0.16);
+  --warning: #f2c56b;
+  --warning-soft: rgba(242, 197, 107, 0.16);
+  --info: #a8b4ff;
+  --info-strong: #cbd2ff;
+  --info-soft: rgba(168, 180, 255, 0.16);
+  --info-ink: #cbd2ff;
+
+  --btn-bg: #1f6f6c;
+  --btn-bg-hover: #185b59;
+  --btn-ink: #f8fbf8;
+
+  --mention-bg: rgba(240, 195, 106, 0.18);
+  --mention-ink: #f7d58f;
+  --code-bg: #1b2540;
+  --code-ink: #ffc9a8;
+  --link: #8fe3dc;
+  --marked: rgba(240, 195, 106, 0.35);
+  --focus: #ffc0a8;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.32);
+  --shadow-md: 0 16px 42px rgba(0, 0, 0, 0.46);
+  --shadow-lg: 0 30px 90px rgba(0, 0, 0, 0.62);
+  --shadow-panel: 0 0 0 1px rgba(244, 241, 232, 0.05), 0 14px 36px rgba(0, 0, 0, 0.3);
+  --shadow-soft: 0 6px 18px rgba(0, 0, 0, 0.28);
+  --shadow-float: 0 8px 22px rgba(0, 0, 0, 0.44), 0 1px 2px rgba(0, 0, 0, 0.26);
+  --shadow-card-hover: 0 12px 32px rgba(0, 0, 0, 0.38);
+  --shadow-composer: 0 10px 28px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.22);
+  --shadow-composer-focus: 0 12px 32px rgba(0, 0, 0, 0.38);
+  --shadow-sidebar-mobile: 24px 0 60px rgba(0, 0, 0, 0.58);
+  --inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --inset-highlight-strong: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --avatar-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+
+  --overlay-scrim: rgba(4, 8, 20, 0.68);
+  --overlay-scrim-strong: rgba(4, 8, 20, 0.82);
+  --sidebar-scrim-bg: rgba(4, 8, 20, 0.6);
+  --media-bg: #070b18;
+  --media-ink: #f4f1e8;
+  --media-muted: #b8c0d8;
+  --media-video-bg: #000000;
+  --media-chip-bg: rgba(4, 8, 20, 0.74);
+  --media-chip-ink: #f4f1e8;
+  --media-flag: rgba(244, 241, 232, 0.78);
+  --media-flag-on: #9be8e1;
+  --call-speaking-bg: #1f6f6c;
+  --call-speaking-ink: #f8fbf8;
+  --attachment-chip-bg: rgba(4, 8, 20, 0.7);
+  --attachment-chip-ink: #f4f1e8;
+  --attachment-kind-bg: rgba(4, 8, 20, 0.76);
+  --attachment-pdf-bg: #ffffff;
+
+  --forum-resolved-bg: color-mix(in srgb, var(--success) 16%, transparent);
+  --forum-resolved-ink: var(--success);
+  --forum-solution-bg: color-mix(in srgb, var(--success) 16%, transparent);
+  --forum-solution-ink: var(--success);
+  --forum-solution-border: color-mix(in srgb, var(--success) 42%, var(--line));
+  --forum-solution-surface: color-mix(in srgb, var(--success) 8%, transparent);
+
+  --presence-offline: #9aa6c2;
+  --presence-online: #6fe0b0;
+  --presence-away: #f2c56b;
+
+  --chat-glow-brand: rgba(94, 200, 192, 0.1);
+  --chat-glow-accent: rgba(240, 195, 106, 0.07);
+  --chat-head-shadow: 0 1px 0 rgba(0, 0, 0, 0.22);
+  --star-hover: #f0c36a;
+  --msg-avatar-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 6px rgba(0, 0, 0, 0.26);
+  --msg-actions-shadow: 0 8px 22px rgba(0, 0, 0, 0.42), 0 1px 2px rgba(0, 0, 0, 0.26);
+
+  --rail-bg: #070b18;
+  --rail-ink: #f4f1e8;
+  --rail-muted: rgba(244, 241, 232, 0.8);
+  --rail-hover: rgba(255, 255, 255, 0.09);
+  --rail-logo-ink: #5ec8c0;
+  --rail-divider: rgba(244, 241, 232, 0.16);
+  --rail-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 5px 14px rgba(0, 0, 0, 0.36);
+  --rail-active-ring: rgba(244, 241, 232, 0.82);
+  --rail-active-shadow: 0 7px 18px rgba(0, 0, 0, 0.42);
+  --rail-add-border: rgba(244, 241, 232, 0.28);
+  --rail-add-border-hover: rgba(244, 241, 232, 0.5);
+  --rail-badge-bg: #f0c36a;
+  --rail-badge-ink: #1a1405;
+
+  --sidebar-bg: #0c1428;
+  --sidebar-bg-2: #101b34;
+  --sidebar-ink: #f4f1e8;
+  --sidebar-muted: rgba(244, 241, 232, 0.8);
+  --sidebar-faint: rgba(244, 241, 232, 0.67);
+  --sidebar-line: rgba(244, 241, 232, 0.13);
+  --sidebar-hover: rgba(255, 255, 255, 0.07);
+  --sidebar-active: rgba(255, 255, 255, 0.13);
+  --sidebar-accent: #f0c36a;
+  --sidebar-border: rgba(0, 0, 0, 0.32);
+  --sidebar-glow: rgba(240, 195, 106, 0.08);
+  --sidebar-search-bg: rgba(255, 255, 255, 0.06);
+  --sidebar-search-hover: rgba(255, 255, 255, 0.1);
+  --sidebar-search-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --sidebar-search-border-hover: rgba(244, 241, 232, 0.2);
+  --sidebar-kbd-border: rgba(244, 241, 232, 0.16);
+  --sidebar-kbd-bg: rgba(255, 255, 255, 0.075);
+  --sidebar-active-start: rgba(240, 195, 106, 0.17);
+  --sidebar-active-end: rgba(255, 255, 255, 0.075);
+  --sidebar-star-hover-bg: rgba(255, 255, 255, 0.11);
+  --sidebar-star-hover-ink: #f0c36a;
+  --sidebar-badge-bg: #f0c36a;
+  --sidebar-badge-ink: #1a1405;
+  --sidebar-count-bg: rgba(255, 255, 255, 0.09);
+  --sidebar-invite-border: rgba(244, 241, 232, 0.2);
+  --sidebar-invite-border-hover: rgba(244, 241, 232, 0.36);
+  --sidebar-foot-bg: rgba(0, 0, 0, 0.2);
+  --sidebar-popover-bg: #14213e;
+  --sidebar-popover-border: rgba(244, 241, 232, 0.16);
+  --sidebar-popover-shadow: 0 22px 48px rgba(0, 0, 0, 0.55);
+  --sidebar-input-bg: rgba(255, 255, 255, 0.065);
+  --sidebar-input-border: rgba(244, 241, 232, 0.16);
+  --sidebar-input-focus: rgba(240, 195, 106, 0.6);
+  --sidebar-chip-bg: rgba(255, 255, 255, 0.09);
+  --sidebar-chip-hover: rgba(255, 255, 255, 0.16);
+  --sidebar-chip-border: rgba(244, 241, 232, 0.3);
+  --sidebar-chip-ink: #0c1428;
+  --sidebar-selected-bg: rgba(255, 255, 255, 0.09);
+  --sidebar-tab-bg: rgba(255, 255, 255, 0.065);
+  --sidebar-tab-active: rgba(255, 255, 255, 0.13);
+  --sidebar-mention-ink: #ffd0b8;
+  --sidebar-scroll-thumb: rgba(244, 241, 232, 0.2);
+  --sidebar-admin-bg: rgba(240, 195, 106, 0.13);
+  --sidebar-admin-border: rgba(240, 195, 106, 0.24);
+  --sidebar-admin-hover: rgba(240, 195, 106, 0.21);
+  --sidebar-order-hover-bg: rgba(255, 255, 255, 0.11);
+  --sidebar-connection-bg: rgba(240, 195, 106, 0.13);
+  --sidebar-connection-ink: #f7d58f;
+  --sidebar-desktop-bg: rgba(255, 255, 255, 0.045);
+  --sidebar-status-warn: #f0c36a;
+  --sidebar-status-warn-soft: rgba(240, 195, 106, 0.14);
+  --sidebar-status-online: #6fe0b0;
+  --sidebar-status-online-soft: rgba(111, 224, 176, 0.14);
+  --sidebar-status-offline: #ffb09c;
+  --sidebar-status-offline-soft: rgba(255, 176, 156, 0.14);
+  --sidebar-skeleton-1: rgba(255, 255, 255, 0.06);
+  --sidebar-skeleton-2: rgba(255, 255, 255, 0.14);
+  --sidebar-skeleton-3: rgba(255, 255, 255, 0.065);
+
+  --logo-ink: #f4f1e8;
+  --logo-accent: #f0c36a;
+}
+
+/* Acentos por tema. Van después de los temas para ganar por especificidad. */
+[data-theme="light"][data-accent="coral"] {
+  --accent: #c2502c;
+  --accent-strong: #9a3d1e;
+  --accent-soft: #fbe4d9;
+  --accent-ink: #ffffff;
+  --focus: #9a3d1e;
+}
+
+[data-theme="light"][data-accent="forest"] {
+  --accent: #1f6b52;
+  --accent-strong: #14523e;
+  --accent-soft: #dcefe6;
+  --accent-ink: #ffffff;
+  --focus: #14523e;
+}
+
+[data-theme="light"][data-accent="gold"] {
+  --accent: #8a5a0a;
+  --accent-strong: #6d4606;
+  --accent-soft: #f8e8c8;
+  --accent-ink: #ffffff;
+  --focus: #6d4606;
+}
+
+[data-theme="light"][data-accent="violet"] {
+  --accent: #5b4bb5;
+  --accent-strong: #43358f;
+  --accent-soft: #e8e4fa;
+  --accent-ink: #ffffff;
+  --focus: #43358f;
+}
+
+[data-theme="dark"][data-accent="coral"] {
+  --accent: #f0865d;
+  --accent-strong: #ffa27d;
+  --accent-soft: rgba(240, 134, 93, 0.16);
+  --accent-ink: #1c100b;
+  --focus: #ffa27d;
+}
+
+[data-theme="dark"][data-accent="forest"] {
+  --accent: #4cc4a4;
+  --accent-strong: #8ee0ca;
+  --accent-soft: rgba(76, 196, 164, 0.16);
+  --accent-ink: #07130f;
+  --focus: #8ee0ca;
+}
+
+[data-theme="dark"][data-accent="gold"] {
+  --accent: #e6b558;
+  --accent-strong: #f4cd7f;
+  --accent-soft: rgba(230, 181, 88, 0.16);
+  --accent-ink: #1c1405;
+  --focus: #f4cd7f;
+}
+
+[data-theme="dark"][data-accent="violet"] {
+  --accent: #a99bff;
+  --accent-strong: #c4baff;
+  --accent-soft: rgba(169, 155, 255, 0.16);
+  --accent-ink: #120f24;
+  --focus: #c4baff;
+}
+
+[data-theme="contrast"][data-accent="coral"] {
+  --accent: #ff9e7a;
+  --accent-strong: #ffc2ad;
+  --accent-soft: #3a160b;
+  --accent-ink: #1a0802;
+  --focus: #ffc2ad;
+}
+
+[data-theme="contrast"][data-accent="forest"] {
+  --accent: #7df5d0;
+  --accent-strong: #b6ffe9;
+  --accent-soft: #06251d;
+  --accent-ink: #00120d;
+  --focus: #b6ffe9;
+}
+
+[data-theme="contrast"][data-accent="gold"] {
+  --accent: #ffe066;
+  --accent-strong: #fff0a8;
+  --accent-soft: #3a2c00;
+  --accent-ink: #1a1400;
+  --focus: #fff0a8;
+}
+
+[data-theme="contrast"][data-accent="violet"] {
+  --accent: #c9b8ff;
+  --accent-strong: #e2d9ff;
+  --accent-soft: #241a45;
+  --accent-ink: #100a24;
+  --focus: #e2d9ff;
+}
+
+[data-theme="nexo"][data-accent="coral"] {
+  --accent: #ff9a76;
+  --accent-strong: #ffc0a8;
+  --accent-soft: rgba(255, 154, 118, 0.16);
+  --accent-ink: #1a0a04;
+  --focus: #ffc0a8;
+}
+
+[data-theme="nexo"][data-accent="forest"] {
+  --accent: #5ec8c0;
+  --accent-strong: #9be8e1;
+  --accent-soft: rgba(94, 200, 192, 0.16);
+  --accent-ink: #061412;
+  --focus: #9be8e1;
+}
+
+[data-theme="nexo"][data-accent="gold"] {
+  --accent: #f0c36a;
+  --accent-strong: #ffdd9a;
+  --accent-soft: rgba(240, 195, 106, 0.16);
+  --accent-ink: #1a1405;
+  --focus: #ffdd9a;
+}
+
+[data-theme="nexo"][data-accent="violet"] {
+  --accent: #b9a4ff;
+  --accent-strong: #d6c8ff;
+  --accent-soft: rgba(185, 164, 255, 0.16);
+  --accent-ink: #120b2a;
+  --focus: #d6c8ff;
+}
+
+:root {
   --font-ui: "Manrope Variable", "Manrope", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-display: "Newsreader Variable", "Newsreader", "Iowan Old Style", Georgia, serif;
   --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
@@ -126,10 +863,18 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --chat-font-size: 14.5px;
 }
 
-[data-theme="dark"] {
-  --sidebar-bg: #0b1817;
-  --sidebar-bg-2: #0f201e;
-  --rail-bg: #06100f;
+[data-chat-font="small"] {
+  --chat-font-size: 13px;
+}
+
+[data-chat-font="medium"] {
+  --chat-font-size: 14.5px;
+}
+
+[data-chat-font="large"] {
+  --chat-font-size: 16.5px;
 }

@@ -90,6 +90,22 @@ ol {
   outline-offset: 2px;
 }
 
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--focus) !important;
+  outline-offset: 2px;
+}
+
+.sidebar :focus-visible,
+.rail :focus-visible {
+  outline-color: var(--sidebar-accent) !important;
+}
+
 * {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--ink-3) 45%, transparent) transparent;
@@ -238,12 +254,12 @@ kbd {
 }
 
 .btn-danger {
-  background: var(--danger);
-  color: #fff;
+  background: var(--danger-bg);
+  color: var(--danger-ink);
 }
 
 .btn-danger:hover:not(:disabled) {
-  filter: brightness(0.94);
+  background: var(--danger-bg-hover);
 }
 
 .btn-primary:disabled,

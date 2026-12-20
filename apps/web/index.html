@@ -1,15 +1,64 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-theme="light" data-accent="coral" data-density="comfortable" data-chat-font="medium">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#102a26" />
+    <meta name="theme-color" content="#0e2723" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta
       name="description"
       content="Nexo: conversaciones claras, ligeras y tuyas. Un espacio de trabajo open source para personas y agentes."
     />
     <title>Nexo</title>
+    <script>
+      ;(() => {
+        var root = document.documentElement
+        var themes = ['system', 'light', 'dark', 'contrast', 'nexo']
+        var accents = ['coral', 'forest', 'gold', 'violet']
+        var densities = ['comfortable', 'compact']
+        var fonts = ['small', 'medium', 'large']
+        var saved = null
+        var legacyTheme = null
+        var legacyDensity = null
+        var theme = 'system'
+        var accent = 'coral'
+        var density = 'comfortable'
+        var chatFont = 'medium'
+        var prefersDark = false
+        var resolved = 'light'
+        try {
+          try {
+            saved = JSON.parse(localStorage.getItem('nexo.appearance') || 'null')
+          } catch (error) {
+            saved = null
+          }
+          legacyTheme = localStorage.getItem('nexo.theme')
+          legacyDensity = localStorage.getItem('nexo.density')
+          if (saved && themes.indexOf(saved.theme) !== -1) theme = saved.theme
+          else if (legacyTheme === 'light' || legacyTheme === 'dark') theme = legacyTheme
+          if (saved && accents.indexOf(saved.accent) !== -1) accent = saved.accent
+          if (saved && densities.indexOf(saved.density) !== -1) density = saved.density
+          else if (legacyDensity === 'compact') density = 'compact'
+          if (saved && fonts.indexOf(saved.chatFontSize) !== -1) chatFont = saved.chatFontSize
+          prefersDark = Boolean(
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches,
+          )
+          resolved = theme === 'system' ? (prefersDark ? 'dark' : 'light') : theme
+          root.dataset.theme = resolved
+          root.dataset.accent = accent
+          root.dataset.density = density
+          root.dataset.chatFont = chatFont
+        } catch (error) {
+          prefersDark = Boolean(
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches,
+          )
+          root.dataset.theme = prefersDark ? 'dark' : 'light'
+          root.dataset.accent = 'coral'
+          root.dataset.density = 'comfortable'
+          root.dataset.chatFont = 'medium'
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

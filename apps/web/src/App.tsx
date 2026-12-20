@@ -2,6 +2,7 @@ import type {
   ActivityItem,
   AgentApproval,
   AgentSummary,
+  AppearancePreferences,
   Attachment,
   BootstrapResponse,
   CallSnapshot,
@@ -14,6 +15,7 @@ import type {
   NotificationPreferences,
   NotificationsOverviewResponse,
   ReactionGroup,
+  ResolvedTheme,
   SavedMessage,
   SearchResult,
   ServerRealtimeEvent,
@@ -48,6 +50,15 @@ import { type ToastItem, Toasts } from './components/Toasts'
 import { WorkspaceRail } from './components/WorkspaceRail'
 import { useRealtime } from './hooks/useRealtime'
 import { type AppLink, type AppLinkType, parseAppLink, parseLocationTarget } from './lib/app-links'
+import {
+  applyAppearance,
+  normalizeAppearance,
+  readCachedAppearance,
+  resolveTheme,
+  toggleDensityPreference,
+  toggleThemePreference,
+  writeCachedAppearance,
+} from './lib/appearance'
 import { findOtherCallForUser } from './lib/calls'
 import {
   type DesktopInfo,
@@ -90,9 +101,8 @@ const NotificationsPanel = lazy(() => import('./components/NotificationsPanel'))
 const ProfileModal = lazy(() => import('./components/ProfileModal'))
 const WorkspaceAdminPanel = lazy(() => import('./components/WorkspaceAdminPanel'))
 const GroupPanel = lazy(() => import('./components/GroupPanel'))
+const AppearanceModal = lazy(() => import('./components/AppearanceModal'))
 
-type Theme = 'light' | 'dark'
-type Density = 'comfortable' | 'compact'
 type PanelState =
   | { type: 'thread'; messageId: string }
   | { type: 'members' }
@@ -128,6 +138,7 @@ type ModalState =
   | { type: 'create-agent' }
   | { type: 'edit-agent'; agent: AgentSummary }
   | { type: 'shortcuts' }
+  | { type: 'appearance' }
   | null
 
 interface ConfirmState {
@@ -294,21 +305,11 @@ function ChatSkeleton() {
   )
 }
 
-function readTheme(): Theme {
+function prefersDarkScheme(): boolean {
   try {
-    const saved = localStorage.getItem('nexo.theme')
-    if (saved === 'light' || saved === 'dark') return saved
+    return window.matchMedia('(prefers-color-scheme: dark)').matches
   } catch {
-    // Sin acceso al almacenamiento local.
-  }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
-
-function readDensity(): Density {
-  try {
-    return localStorage.getItem('nexo.density') === 'compact' ? 'compact' : 'comfortable'
-  } catch {
-    return 'comfortable'
+    return false
   }
 }
 
@@ -342,8 +343,10 @@ export function App() {
   const [highlightMessageId, setHighlightMessageId] = useState<string | null>(null)
   const [bookmarkMessage, setBookmarkMessage] = useState<Message | null>(null)
   const [savedVersion, setSavedVersion] = useState(0)
-  const [theme, setTheme] = useState<Theme>(readTheme)
-  const [density, setDensity] = useState<Density>(readDensity)
+  const [appearance, setAppearance] = useState<AppearancePreferences>(() => readCachedAppearance())
+  const [systemDark, setSystemDark] = useState(prefersDarkScheme)
+  const [appearanceSaving, setAppearanceSaving] = useState(false)
+  const [appearanceError, setAppearanceError] = useState<string | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [modal, setModal] = useState<ModalState>(null)
@@ -386,6 +389,9 @@ export function App() {
   const activeChannelRef = useRef<string | null>(null)
   const bootRef = useRef<BootstrapResponse | null>(null)
   const meRef = useRef<User | null>(null)
+  const appearanceRef = useRef(appearance)
+  const systemDarkRef = useRef(systemDark)
+  const appearanceVersionRef = useRef(0)
   const threadRef = useRef<ThreadState | null>(null)
   const panelRef = useRef<PanelState>(null)
   const channelCacheRef = useRef<Record<string, ChannelCacheEntry>>(channelCache)
@@ -465,20 +471,48 @@ export function App() {
     setThread(next)
   }, [])
 
-  const toggleTheme = useCallback(() => {
-    setTheme((current) => {
-      const next = current === 'dark' ? 'light' : 'dark'
-      try {
-        localStorage.setItem('nexo.theme', next)
-      } catch {
-        // Sin acceso al almacenamiento local.
-      }
-      return next
-    })
+  const saveAppearance = useCallback((next: AppearancePreferences) => {
+    const previous = appearanceRef.current
+    appearanceRef.current = next
+    setAppearance(next)
+    setAppearanceError(null)
+    writeCachedAppearance(next)
+    applyAppearance(document.documentElement, next, systemDarkRef.current, document)
+    if (!meRef.current) return
+    const version = ++appearanceVersionRef.current
+    setAppearanceSaving(true)
+    void api
+      .updateAppearance(next)
+      .then((result) => {
+        if (appearanceVersionRef.current !== version) return
+        setMe((current) => (current ? { ...current, appearance: result.user.appearance } : current))
+        setAppearanceSaving(false)
+        setAppearanceError(null)
+      })
+      .catch((error: unknown) => {
+        if (appearanceVersionRef.current !== version) return
+        appearanceRef.current = previous
+        setAppearance(previous)
+        writeCachedAppearance(previous)
+        applyAppearance(document.documentElement, previous, systemDarkRef.current, document)
+        setAppearanceSaving(false)
+        setAppearanceError(
+          error instanceof ApiError ? error.message : 'No se pudo guardar la apariencia.',
+        )
+      })
   }, [])
 
+  const toggleTheme = useCallback(() => {
+    saveAppearance(toggleThemePreference(appearanceRef.current, systemDarkRef.current))
+  }, [saveAppearance])
+
   const toggleDensity = useCallback(() => {
-    setDensity((current) => (current === 'compact' ? 'comfortable' : 'compact'))
+    saveAppearance(toggleDensityPreference(appearanceRef.current))
+  }, [saveAppearance])
+
+  const openAppearance = useCallback(() => {
+    setAppearanceError(null)
+    setModal({ type: 'appearance' })
   }, [])
 
   const toggleFavorite = useCallback(
@@ -640,33 +674,22 @@ export function App() {
     }
   }, [inviteCode])
 
-  // Tema, densidad y título. El tema guardado manda; si no hay, sigue al sistema.
+  // Apariencia: se aplica al documento y se guarda en caché; el servidor manda al entrar.
+  appearanceRef.current = appearance
+  systemDarkRef.current = systemDark
+  const resolvedTheme = resolveTheme(appearance.theme, systemDark)
+
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
-  }, [theme])
+    writeCachedAppearance(appearance)
+    applyAppearance(document.documentElement, appearance, systemDark, document)
+  }, [appearance, systemDark])
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const onChange = (event: MediaQueryListEvent) => {
-      try {
-        if (localStorage.getItem('nexo.theme')) return
-      } catch {
-        // Sin acceso al almacenamiento local.
-      }
-      setTheme(event.matches ? 'dark' : 'light')
-    }
+    const onChange = (event: MediaQueryListEvent) => setSystemDark(event.matches)
     media.addEventListener('change', onChange)
     return () => media.removeEventListener('change', onChange)
   }, [])
-
-  useEffect(() => {
-    document.documentElement.dataset.density = density
-    try {
-      localStorage.setItem('nexo.density', density)
-    } catch {
-      // Sin acceso al almacenamiento local.
-    }
-  }, [density])
 
   // Limpieza de indicadores de escritura caducados.
   useEffect(() => {
@@ -2144,6 +2167,14 @@ export function App() {
     setCallsByChannel({})
     setCallSession(null)
     setCallMinimized(false)
+    const serverAppearance = normalizeAppearance(session.user.appearance, readCachedAppearance())
+    appearanceRef.current = serverAppearance
+    appearanceVersionRef.current += 1
+    setAppearance(serverAppearance)
+    writeCachedAppearance(serverAppearance)
+    applyAppearance(document.documentElement, serverAppearance, systemDarkRef.current, document)
+    setAppearanceSaving(false)
+    setAppearanceError(null)
     setMe(session.user)
     setMyWorkspaces(session.workspaces)
     setSessionChecked(true)
@@ -3367,6 +3398,7 @@ export function App() {
       onOpenAdmin: () => setModal({ type: 'admin' }),
       onExplore: () => setModal({ type: 'explore' }),
       onProfile: () => setModal({ type: 'profile' }),
+      onOpenAppearance: openAppearance,
       onToggleTheme: toggleTheme,
       onToggleDensity: toggleDensity,
       onSearchMessages: (query: string) => openSearchPanel({ query, channelId: null }),
@@ -3391,6 +3423,7 @@ export function App() {
       logout,
       openActivity,
       openAgents,
+      openAppearance,
       openAutomations,
       openInbox,
       openMembers,
@@ -3416,6 +3449,7 @@ export function App() {
       onOpenAdmin: () => setModal({ type: 'admin' }),
       onExplore: () => setModal({ type: 'explore' }),
       onProfile: () => setModal({ type: 'profile' }),
+      onOpenAppearance: openAppearance,
       onToggleTheme: toggleTheme,
       onToggleDensity: toggleDensity,
       onSearchMessages: (query) => openSearchPanel({ query, channelId: null }),
@@ -3445,6 +3479,7 @@ export function App() {
       logout,
       openActivity,
       openAgents,
+      openAppearance,
       openAutomations,
       openInbox,
       openMembers,
@@ -3539,7 +3574,7 @@ export function App() {
             if (workspaceId !== activeWorkspaceId || !boot) void openWorkspace(workspaceId)
           }}
           onCreate={() => setModal({ type: 'create-workspace' })}
-          theme={theme}
+          theme={resolvedTheme}
           onToggleTheme={toggleTheme}
         />
 
@@ -3579,10 +3614,11 @@ export function App() {
             onOpenAdmin={handlers.onOpenAdmin}
             onOpenShortcuts={handlers.onOpenShortcuts}
             activityCounts={activityCounts}
-            density={density}
+            density={appearance.density}
             onToggleDensity={toggleDensity}
-            theme={theme}
+            theme={resolvedTheme}
             onToggleTheme={toggleTheme}
+            onOpenAppearance={openAppearance}
             favoriteIds={favoriteIds}
             favoriteOrder={favorites}
             onToggleFavorite={toggleFavorite}
@@ -4100,6 +4136,29 @@ export function App() {
           </Suspense>
         )}
         {modal?.type === 'shortcuts' && <ShortcutsModal onClose={() => setModal(null)} />}
+        {modal?.type === 'appearance' && (
+          <Suspense
+            fallback={
+              <div className="modal-layer" role="status">
+                <div className="modal-card modal-lg">
+                  <div className="admin-loading">
+                    <LoaderCircle size={18} className="spin" aria-hidden="true" />
+                    Abriendo apariencia…
+                  </div>
+                </div>
+              </div>
+            }
+          >
+            <AppearanceModal
+              appearance={appearance}
+              resolvedTheme={resolvedTheme}
+              saving={appearanceSaving}
+              error={appearanceError}
+              onChange={saveAppearance}
+              onClose={() => setModal(null)}
+            />
+          </Suspense>
+        )}
         {bookmarkMessage && (
           <Suspense fallback={null}>
             <BookmarkModal
@@ -4161,8 +4220,8 @@ export function App() {
           <CommandPalette
             boot={boot}
             me={me}
-            theme={theme}
-            density={density}
+            theme={resolvedTheme}
+            density={appearance.density}
             notificationsEnabled={notifyEnabled}
             canManageAgents={canManageAgents}
             canManageWorkspace={canManageWorkspace}

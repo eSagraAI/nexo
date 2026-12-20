@@ -155,8 +155,8 @@
 }
 
 .search-result-icon.is-topic {
-  background: color-mix(in srgb, #6f7bd6 16%, transparent);
-  color: #5663c4;
+  background: color-mix(in srgb, var(--info) 16%, transparent);
+  color: var(--info-strong);
 }
 
 .search-result-icon.is-list {

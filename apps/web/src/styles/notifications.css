@@ -152,8 +152,8 @@
 }
 
 .notif-kind.is-thread {
-  background: color-mix(in srgb, #6f7bd6 18%, var(--surface));
-  color: #4d59bd;
+  background: color-mix(in srgb, var(--info) 18%, var(--surface));
+  color: var(--info-strong);
 }
 
 .notif-kind.is-keyword {
@@ -404,8 +404,8 @@
 }
 
 .notif-status-pill.is-dnd {
-  background: color-mix(in srgb, #6f7bd6 18%, var(--surface));
-  color: #4d59bd;
+  background: color-mix(in srgb, var(--info) 18%, var(--surface));
+  color: var(--info-strong);
 }
 
 .notif-count {

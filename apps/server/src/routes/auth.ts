@@ -56,6 +56,29 @@ const loginSchema = z.object({
     .max(200, 'La contraseña es demasiado larga.'),
 })
 
+const appearanceSchema = z.object({
+  theme: z
+    .enum(['system', 'light', 'dark', 'contrast', 'nexo'], {
+      message: 'Elige un tema válido.',
+    })
+    .optional(),
+  accent: z
+    .enum(['coral', 'forest', 'gold', 'violet'], {
+      message: 'Elige un acento válido.',
+    })
+    .optional(),
+  density: z
+    .enum(['comfortable', 'compact'], {
+      message: 'Elige una densidad válida.',
+    })
+    .optional(),
+  chatFontSize: z
+    .enum(['small', 'medium', 'large'], {
+      message: 'Elige un tamaño de letra válido.',
+    })
+    .optional(),
+})
+
 const profileSchema = z.object({
   name: z
     .string()
@@ -335,6 +358,25 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): void {
       user: toUser(updated),
       workspaces: listWorkspaceSummaries(db, user.id),
     }
+  })
+
+  app.patch('/api/me/appearance', async (request) => {
+    const user = requireUser(request, db)
+    const input = parseBody(appearanceSchema, request.body ?? {})
+    run(
+      db,
+      `UPDATE users
+       SET appearance_theme = ?, appearance_accent = ?, appearance_density = ?, appearance_chat_font = ?
+       WHERE id = ?`,
+      input.theme ?? user.appearance_theme,
+      input.accent ?? user.appearance_accent,
+      input.density ?? user.appearance_density,
+      input.chatFontSize ?? user.appearance_chat_font,
+      user.id,
+    )
+    const updated = getUserById(db, user.id)
+    if (!updated) throw new HttpError(500, 'No se pudo guardar la apariencia.')
+    return { user: toUser(updated) }
   })
 
   app.post('/api/me/avatar', async (request) => {

@@ -874,6 +874,15 @@ const migrations: Migration[] = [
       CREATE INDEX idx_drafts_workspace_user ON drafts(workspace_id, user_id);
     `,
   },
+  {
+    version: 14,
+    sql: `
+      ALTER TABLE users ADD COLUMN appearance_theme TEXT NOT NULL DEFAULT 'system';
+      ALTER TABLE users ADD COLUMN appearance_accent TEXT NOT NULL DEFAULT 'coral';
+      ALTER TABLE users ADD COLUMN appearance_density TEXT NOT NULL DEFAULT 'comfortable';
+      ALTER TABLE users ADD COLUMN appearance_chat_font TEXT NOT NULL DEFAULT 'medium';
+    `,
+  },
 ]
 
 export function openDatabase(dbPath: string): Db {

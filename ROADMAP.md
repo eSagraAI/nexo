@@ -28,6 +28,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Monorepo TypeScript con pnpm.
 - [x] Verificación local con lint, tipos, pruebas y build (`pnpm check` / `pnpm verify`).
 - [x] Sistema de diseño y componentes accesibles.
+- [x] Temas y apariencia (hito propio): Papel, Noche, Alto contraste y Nexo sobre tokens CSS; acentos coral, verde bosque, oro y violeta; densidad y tamaño de letra del chat; selector con vista previa en vivo y «seguir al sistema»; preferencia por persona en servidor, aplicada sin destello en web y Tauri; contraste AA verificado (`pnpm contrast:check`).
 - [x] Cuentas, sesiones, invitaciones, espacios y roles base.
 - [x] Aislamiento entre espacios probado en la API.
 - [ ] Banderas de función y observabilidad con métricas y trazas.
