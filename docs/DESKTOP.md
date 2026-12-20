@@ -34,18 +34,27 @@ La app de escritorio de Nexo 0.2.1 instala Nexo como un programa normal de Windo
 - **Descargas:** el ZIP de **Administrar espacio → Copias → Exportar espacio (ZIP)** y los adjuntos se descargan con el diálogo nativo **Guardar como** (abre en Descargas por defecto) y se escriben por bloques; no se pierde nada aunque el archivo sea grande.
 - **Subida de archivos:** el botón de adjuntar del compositor abre el selector nativo de archivos de Windows y sube los archivos al servidor local como en la web.
 - **Llamadas y notificaciones:** la sala de llamadas, los avisos en el canal y las notificaciones nativas de Windows usan los permisos del sistema. La primera vez que se usa el micrófono, WebView2 pide permiso; al aceptar, la llamada funciona con normalidad. Las notificaciones se activan en el menú del avatar (**Notificaciones del escritorio**) o desde la paleta (`Ctrl+K`).
-- **Menú y atajos:** menú nativo **Nexo**, **Editar**, **Ir**, **Ver** y **Ayuda**; `Ctrl+K` paleta, `Ctrl+Shift+F` búsqueda, `Ctrl+Q` salir. Instancia única: si se abre dos veces, se enfoca la ventana existente.
+- **Menú y atajos:** menú nativo **Nexo**, **Editar**, **Ir**, **Ver** y **Ayuda** (con **Buscar actualizaciones**); `Ctrl+K` paleta, `Ctrl+Shift+F` búsqueda, `Ctrl+Q` salir. Instancia única: si se abre dos veces, se enfoca la ventana existente.
+- **Actualizaciones:** desde 0.3.0 la app comprueba GitHub Releases al arrancar y cada 4 horas, muestra un diálogo propio con la versión nueva, notas, tamaño y progreso, instala en silencio y se reinicia sola sin tocar `%LOCALAPPDATA%\NexoData`. La comprobación manual está en **Ajustes** y en **Ayuda → Buscar actualizaciones**. Detalle completo en [docs/UPDATES.md](UPDATES.md).
 
 ## Actualizar a una versión nueva
 
-Las actualizaciones automáticas todavía no están implementadas (quedan para un hito siguiente). Por ahora la actualización es manual y conserva los datos:
+Desde la versión 0.3.0, Nexo se actualiza solo con el updater oficial de Tauri 2 y GitHub Releases:
+
+1. Al arrancar (a los pocos segundos de iniciar sesión) y cada 4 horas, Nexo consulta `https://github.com/eSagraAI/nexo/releases/latest/download/latest.json` sin interrumpir si no hay red o no hay versión nueva.
+2. Si hay una versión nueva, aparece un diálogo propio de Nexo con la versión, la fecha, el tamaño y las notas de la release, y los botones **Actualizar ahora** y **Más tarde**. **Más tarde** no vuelve a insistir con esa misma versión.
+3. **Actualizar ahora** descarga el paquete firmado, muestra el progreso, verifica la firma del updater (independiente de la firma de código de Windows), instala en silencio y vuelve a abrir Nexo. Tus datos en `%LOCALAPPDATA%\NexoData` no se tocan.
+4. La comprobación manual está en **Ajustes → Buscar actualizaciones**, en la paleta (`Ctrl+K`) y en **Ayuda → Buscar actualizaciones**. Ahí se ve también la versión instalada.
+5. Si algo falla, el diálogo explica el motivo, indica que no se ha cambiado nada y enlaza a la release para descargar el instalador a mano.
+
+El instalador 0.2.1 no incluye el updater: para pasar de 0.2.1 a 0.3.0 hay que instalar `Nexo_0.3.0_x64-setup.exe` una vez a mano. La actualización manual sigue funcionando igual y conserva los datos:
 
 1. Cierra Nexo por completo (**Nexo → Salir de Nexo** o el icono de la bandeja → **Salir**). Comprueba que no queda `nexo-desktop.exe` en el Administrador de tareas.
 2. Ejecuta el instalador nuevo, por ejemplo `Nexo_0.3.0_x64-setup.exe`. Se instala sobre la versión anterior en `%LOCALAPPDATA%\Nexo` y actualiza accesos directos y la entrada de **Aplicaciones instaladas**.
 3. Abre Nexo: la base y los archivos de `%LOCALAPPDATA%\NexoData` se conservan y se migran solos si la versión nueva trae cambios de esquema. La ventana y **Acerca de** deben mostrar la versión nueva.
 4. Antes de actualizar si tienes datos importantes, crea una copia desde **Administrar espacio → Copias → Crear copia ahora** (o copia la carpeta `%LOCALAPPDATA%\NexoData` con la app cerrada).
 
-Si algo falla al actualizar, desinstala la versión nueva y vuelve a instalar la anterior: `%LOCALAPPDATA%\NexoData` no se toca.
+Si una versión automática sale mala, la forma de revertir (borrador/eliminación de la release, publicar una versión superior o reinstalar a mano el instalador anterior) está en [docs/UPDATES.md](UPDATES.md).
 
 ## Desinstalar
 
@@ -73,7 +82,7 @@ El icono se regenera desde `apps/desktop/src-tauri/icons/icon.svg` con `pnpm --f
 
 ## Seguridad y SmartScreen
 
-- El instalador **no está firmado** con un certificado de firma de código (los certificados de confianza son de pago). Windows SmartScreen puede mostrar un aviso al ejecutarlo por primera vez. Pulsa **Más información → Ejecutar de todas formas** solo si has descargado el archivo de una fuente fiable.
+- El instalador **no está firmado** con un certificado de firma de código (los certificados de confianza son de pago). Windows SmartScreen puede mostrar un aviso al ejecutarlo por primera vez. Pulsa **Más información → Ejecutar de todas formas** solo si has descargado el archivo de una fuente fiable. La firma del updater de Tauri es otra cosa: verifica que la actualización viene del proyecto antes de instalarla, pero no elimina el aviso de SmartScreen.
 - La descarga directa desde internet puede marcarlo además como «archivo no seguro»; en **Propiedades** del `.exe` aparece **Desbloquear** si Windows lo bloqueó.
 - El servidor escucha solo en `127.0.0.1`, salvo que se configure lo contrario, y la app usa los mismos permisos de espacio y canal que la web. Las descargas y enlaces externos pasan por comandos Tauri con lista blanca de URL (`http`, `https`, `mailto`) y lista de comandos permitidos en `capabilities/default.json`.
 - Las copias de seguridad locales **no van cifradas** y las llamadas no tienen cifrado propio más allá de DTLS-SRTP de WebRTC; el cifrado en reposo y el cifrado adicional de extremo a extremo quedan para hitos siguientes.
@@ -104,7 +113,7 @@ El 17 de diciembre de 2026 se verificó el artefacto final `releases/Nexo_0.2.0_
 
 Quedan expresamente para hitos siguientes:
 
-- **Actualizaciones automáticas** y firma de código de los instaladores (por ahora la actualización es manual y SmartScreen avisa).
+- **Firma de código de Windows** (Authenticode): el instalador y el ejecutable siguen sin certificado de pago y SmartScreen avisa; la firma del updater no quita ese aviso.
 - **Cifrado** de datos en reposo y de copias de seguridad, y cifrado adicional de extremo a extremo si se añade.
 - **Agentes en llamadas** (participación de agentes en audio/vídeo) y mejoras de llamadas grandes con un SFU como LiveKit.
 - Instaladores firmados para macOS y Linux, y app móvil con Expo.

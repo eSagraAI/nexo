@@ -1,3 +1,5 @@
+import type { DesktopUpdateInfo, DesktopUpdateProgress } from './updates'
+
 export interface DesktopBridgeHandlers {
   onOpenPalette: () => void
   onOpenActivity: () => void
@@ -6,6 +8,7 @@ export interface DesktopBridgeHandlers {
   onOpenShortcuts: () => void
   onToggleTheme: () => void
   onToggleDensity: () => void
+  onCheckUpdates: () => void
 }
 
 const BRIDGE_EVENTS: Array<[event: string, key: keyof DesktopBridgeHandlers]> = [
@@ -16,6 +19,7 @@ const BRIDGE_EVENTS: Array<[event: string, key: keyof DesktopBridgeHandlers]> = 
   ['nexo://open-shortcuts', 'onOpenShortcuts'],
   ['nexo://toggle-theme', 'onToggleTheme'],
   ['nexo://toggle-density', 'onToggleDensity'],
+  ['nexo://check-updates', 'onCheckUpdates'],
 ]
 
 /** Indica si la web se está ejecutando dentro de la app de escritorio Tauri. */
@@ -166,6 +170,39 @@ export async function getDesktopInfo(): Promise<DesktopInfo | null> {
     return (await invoke('desktop_info')) as DesktopInfo
   } catch {
     return null
+  }
+}
+
+/** Comprueba en GitHub Releases si hay una versión nueva (solo app de escritorio). */
+export async function checkDesktopUpdate(): Promise<DesktopUpdateInfo | null> {
+  const invoke = await desktopInvoke()
+  if (!invoke) return null
+  return (await invoke('desktop_update_check')) as DesktopUpdateInfo | null
+}
+
+/** Descarga, verifica la firma e instala la actualización pendiente. */
+export async function installDesktopUpdate(): Promise<void> {
+  const invoke = await desktopInvoke()
+  if (!invoke)
+    throw new Error(
+      'Las actualizaciones automáticas solo están disponibles en la app de escritorio.',
+    )
+  await invoke('desktop_update_install')
+}
+
+/** Escucha el progreso de descarga e instalación de la actualización. */
+export async function onDesktopUpdateProgress(
+  handler: (progress: DesktopUpdateProgress) => void,
+): Promise<() => void> {
+  if (!isTauri()) return () => undefined
+  try {
+    const { listen } = await import('@tauri-apps/api/event')
+    const unlisten = await listen<DesktopUpdateProgress>('nexo://update-progress', (event) => {
+      handler(event.payload)
+    })
+    return () => unlisten()
+  } catch {
+    return () => undefined
   }
 }
 

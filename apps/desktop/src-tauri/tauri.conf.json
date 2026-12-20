@@ -25,8 +25,18 @@
       "csp": null
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM5MTY4NDk4MjQ3MEVCNTkKUldSWjYzQWttSVFXeVczeXhrdmJkZUt1OHFNaU96NVJIVXZKRTg3Z0pTYmk2dldlRnBjQXh6MnMK",
+      "endpoints": ["https://github.com/eSagraAI/nexo/releases/latest/download/latest.json"],
+      "windows": {
+        "installMode": "quiet"
+      }
+    }
+  },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["nsis"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
     "publisher": "Nexo",

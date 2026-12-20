@@ -1,5 +1,5 @@
-import type { AppearancePreferences, ResolvedTheme } from '@nexo/shared'
-import { Check, LoaderCircle, Palette, RotateCcw } from 'lucide-react'
+import { type AppearancePreferences, NEXO_VERSION, type ResolvedTheme } from '@nexo/shared'
+import { Check, LoaderCircle, Palette, RefreshCw, RotateCcw } from 'lucide-react'
 import {
   ACCENT_OPTIONS,
   CHAT_FONT_OPTIONS,
@@ -16,6 +16,9 @@ interface AppearanceModalProps {
   resolvedTheme: ResolvedTheme
   saving?: boolean
   error?: string | null
+  version?: string
+  desktop?: boolean
+  onCheckUpdates?: () => void
   onChange: (next: AppearancePreferences) => void
   onClose: () => void
 }
@@ -25,6 +28,9 @@ export default function AppearanceModal({
   resolvedTheme,
   saving = false,
   error = null,
+  version = NEXO_VERSION,
+  desktop = false,
+  onCheckUpdates,
   onChange,
   onClose,
 }: AppearanceModalProps) {
@@ -35,8 +41,8 @@ export default function AppearanceModal({
 
   return (
     <Modal
-      title="Apariencia"
-      subtitle="Elige tema, acento, densidad y letra del chat. Los cambios se aplican al instante y se guardan en tu cuenta."
+      title="Ajustes"
+      subtitle="Apariencia y actualizaciones. Los cambios de tema se aplican al instante y se guardan en tu cuenta."
       size="lg"
       onClose={onClose}
       footer={
@@ -240,6 +246,23 @@ export default function AppearanceModal({
             })}
           </div>
         </fieldset>
+
+        <section className="appearance-updates" aria-label="Actualizaciones">
+          <div className="appearance-updates-copy">
+            <strong>Nexo {version}</strong>
+            <small>
+              {desktop
+                ? 'Actualizaciones automáticas desde GitHub Releases, firmadas y verificadas.'
+                : 'Las actualizaciones automáticas están disponibles en la app de escritorio para Windows.'}
+            </small>
+          </div>
+          {desktop && onCheckUpdates && (
+            <button type="button" className="btn-ghost" onClick={onCheckUpdates}>
+              <RefreshCw size={15} aria-hidden="true" />
+              Buscar actualizaciones
+            </button>
+          )}
+        </section>
       </div>
     </Modal>
   )

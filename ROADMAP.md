@@ -194,7 +194,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Permisos ACL de Tauri para los comandos propios (`desktop_info`, `open_external`, `pick_save_path`, `write_download_chunk`, `desktop_quit`) generados desde `build.rs` y declarados en `capabilities/default.json`.
 - [x] Prueba real del artefacto final: instalación silenciosa como usuario y apertura desde el acceso directo del menú Inicio, cuenta nueva, espacio inicial y segundo espacio, mensajes, foro con tema y respuesta, adjunto subido y descargado con diálogo nativo, notificaciones, notificación nativa, llamada con permiso de micrófono y aviso, exportación ZIP con diálogo nativo abierto en Descargas y contenido verificado, enlace externo abierto en el navegador y URL no permitida rechazada, cierre limpio, reapertura sin pérdida de datos, reutilización de servidor existente en el puerto 4000, puerto ocupado por otro servicio, y desinstalación limpia (`/S`) que elimina programa, accesos directos, entrada de desinstalación y `HKCU\Software\Nexo`, conservando `%LOCALAPPDATA%\NexoData`.
 - [x] Documentación: `docs/DESKTOP.md`, README, `docs/PLAN.md`, `docs/PARITY.md`, `ROADMAP.md` y `CHANGELOG.md` con ruta, tamaño y SHA-256 del instalador, instalación, aviso de SmartScreen, actualización manual, datos y desinstalación.
-- [ ] **Para los siguientes hitos:** actualizaciones automáticas y firma de código del instalador; cifrado de datos en reposo y copias; agentes en llamadas; instaladores para macOS y Linux.
+- [ ] **Para los siguientes hitos:** firma de código del instalador; cifrado de datos en reposo y copias; agentes en llamadas; instaladores para macOS y Linux. (Las actualizaciones automáticas se completaron en el hito posterior de actualizaciones automáticas.)
 
 ## Hito — Pulido de interfaz 0.2.1 (fases 2, 8 y 9)
 
@@ -233,6 +233,19 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Pruebas nuevas de servidor (rangos, permisos, MIME seguro y límites) y cliente (clasificación, CSV, PDF, tiempos y zoom), `pnpm check` en verde y presupuesto revisado a **225/47/272 KB** con justificación en `docs/PLAN.md` y `AGENTS.md`.
 - [x] Documentación: README y traducciones, guía [docs/FILES.md](docs/FILES.md), paridad, arquitectura, roadmap, plan y changelog.
 - [ ] **Para los siguientes hitos:** cuotas por espacio, más tipos de documento (ZIP/Office) y edición de archivos.
+
+## Hito — Actualizaciones automáticas (fase 9)
+
+**Estado: completado en código y verificado con pruebas, `cargo check` y `pnpm check`; la release 0.3.0 se compila y publica después de fusionar la PR.**
+
+- [x] Updater oficial de Tauri 2 con GitHub Releases (`releases/latest/download/latest.json`), firma minisign propia y `createUpdaterArtifacts: true`; el instalador sigue sin firma Authenticode de Windows.
+- [x] Comprobación silenciosa al arrancar y cada 4 horas; diálogo propio con versión, notas, tamaño, progreso y botones **Actualizar ahora** / **Más tarde**; «Más tarde» recuerda la versión.
+- [x] Instalación en silencio, reinicio limpio, parada previa del servidor incluido y aviso legible con enlace a la release si falla; `%LOCALAPPDATA%\NexoData` no se toca.
+- [x] Comprobación manual en **Ajustes**, en la paleta y en **Ayuda → Buscar actualizaciones**, con versión actual visible.
+- [x] Script `pnpm release` con validación de versiones y notas, compilación firmada, `latest.json`, subida en borrador y publicación como latest; guía completa en `docs/UPDATES.md`.
+- [x] Pruebas de versión, notas, tamaño, progreso, estados, versión pospuesta y render del diálogo y de Ajustes.
+- [ ] Compilar y publicar la release 0.3.0 y probar una actualización real entre dos versiones (se hace tras fusionar la PR).
+- [ ] Firma de código de Windows (Authenticode).
 
 ## Fase 3 — Búsqueda, archivos y retención
 
@@ -315,7 +328,8 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 
 - [x] Aplicación de escritorio para Windows con Tauri 2 (ventana propia, icono, menú nativo, atajos, notificaciones, bandeja, tema del sistema y comprobación del servidor al arrancar).
 - [x] Instalador Windows 0.2.1 por usuario con servidor incluido, arranque automático y datos en `%LOCALAPPDATA%\NexoData`; instalación, uso y desinstalación probados a fondo con 0.2.0 y 0.2.1 recompilado con el pulido (hitos del instalador de escritorio y del pulido).
-- [ ] Actualizaciones automáticas y firma de código del instalador (siguientes hitos; la actualización actual es manual y SmartScreen avisa).
+- [x] Actualizaciones automáticas firmadas con el updater de Tauri 2 y GitHub Releases (hito de actualizaciones automáticas; la primera instalación de 0.3.0 desde 0.2.1 es manual).
+- [ ] Firma de código de Windows del instalador (siguiente hito; SmartScreen sigue avisando).
 - [ ] Cifrado en reposo de datos y copias (siguiente hito).
 - [ ] Aplicación móvil con React Native y Expo.
 - [ ] Gateway WebSocket separado y workers.
@@ -348,4 +362,4 @@ Las metas se medirán con mediciones locales repetibles y pruebas de carga antes
 - **Seguridad.** Faltan verificación de correo, recuperación de contraseña, auditoría general del espacio y límites distribuidos. Los foros tienen auditoría propia (`forum_audit`) y permisos de publicación/moderación; los agentes tienen auditoría propia (`agent_audit`), aprobaciones humanas, límites, modo de prueba y defensa básica ante inyección. Las notas y listas comprueban pertenencia al canal, pero no tienen auditoría propia ni cifrado en reposo.
 - **Programados y notas.** El ticker de mensajes programados y recordatorios corre en el proceso del servidor; con varias réplicas hará falta un coordinador o cola persistente. La edición concurrente de notas usa merge de texto por bloque, no CRDT, y las imágenes son enlaces externos.
 - **Agentes.** El puente y el flujo ACP funcionan y están medidos en loopback; la calidad y la latencia con Claude Code o Codex dependen de sus adaptadores y de sus modelos externos, que no se incluyen en el repositorio.
-- **Clientes nativos y escritorio.** La app de escritorio de Windows (Tauri 2) tiene instalador 0.2.1 y funciona de punta a punta, pero no está firmada (SmartScreen avisa) y se actualiza a mano; las actualizaciones automáticas, la firma, el cifrado en reposo y los agentes en llamadas quedan para los siguientes hitos, igual que la app móvil con Expo.
+- **Clientes nativos y escritorio.** La app de escritorio de Windows (Tauri 2) tiene instalador 0.2.1 y funciona de punta a punta. Desde 0.3.0 se actualiza sola con firma del updater y GitHub Releases; el instalador sigue sin firma Authenticode (SmartScreen avisa) y la primera instalación de 0.3.0 desde 0.2.1 es manual. La firma de código, el cifrado en reposo y los agentes en llamadas quedan para los siguientes hitos, igual que la app móvil con Expo.

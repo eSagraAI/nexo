@@ -23,6 +23,7 @@ import type {
   UserSummary,
   WorkspaceSummary,
 } from '@nexo/shared'
+import { NEXO_VERSION } from '@nexo/shared'
 import { LoaderCircle } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, api } from './api'
@@ -61,6 +62,7 @@ import {
 } from './lib/appearance'
 import { findOtherCallForUser } from './lib/calls'
 import {
+  checkDesktopUpdate,
   type DesktopInfo,
   ensureNotificationPermission,
   getDesktopInfo,
@@ -81,6 +83,12 @@ import { recordPerf } from './lib/perf'
 import { setPublicOrigin } from './lib/public-url'
 import { emitRealtimeEvent } from './lib/realtime-bus'
 import { formatScheduleDate } from './lib/schedule'
+import {
+  type DesktopUpdateInfo,
+  dismissUpdateVersion,
+  readDismissedUpdateVersion,
+  shouldPromptUpdate,
+} from './lib/updates'
 
 const ActivityPanel = lazy(() => import('./components/ActivityPanel'))
 const SavedPanel = lazy(() => import('./components/SavedPanel'))
@@ -102,6 +110,7 @@ const ProfileModal = lazy(() => import('./components/ProfileModal'))
 const WorkspaceAdminPanel = lazy(() => import('./components/WorkspaceAdminPanel'))
 const GroupPanel = lazy(() => import('./components/GroupPanel'))
 const AppearanceModal = lazy(() => import('./components/AppearanceModal'))
+const UpdateModal = lazy(() => import('./components/UpdateModal'))
 
 type PanelState =
   | { type: 'thread'; messageId: string }
@@ -139,6 +148,7 @@ type ModalState =
   | { type: 'edit-agent'; agent: AgentSummary }
   | { type: 'shortcuts' }
   | { type: 'appearance' }
+  | { type: 'update'; manual: boolean; info?: DesktopUpdateInfo }
   | null
 
 interface ConfirmState {
@@ -513,6 +523,14 @@ export function App() {
   const openAppearance = useCallback(() => {
     setAppearanceError(null)
     setModal({ type: 'appearance' })
+  }, [])
+
+  const openUpdateCheck = useCallback(() => {
+    setModal({ type: 'update', manual: true })
+  }, [])
+
+  const dismissUpdate = useCallback((version: string) => {
+    dismissUpdateVersion(version)
   }, [])
 
   const toggleFavorite = useCallback(
@@ -3450,6 +3468,7 @@ export function App() {
       onExplore: () => setModal({ type: 'explore' }),
       onProfile: () => setModal({ type: 'profile' }),
       onOpenAppearance: openAppearance,
+      onCheckUpdates: openUpdateCheck,
       onToggleTheme: toggleTheme,
       onToggleDensity: toggleDensity,
       onSearchMessages: (query) => openSearchPanel({ query, channelId: null }),
@@ -3487,6 +3506,7 @@ export function App() {
       openPinned,
       openSaved,
       openSearchPanel,
+      openUpdateCheck,
       toggleDensity,
       toggleNotifications,
       toggleTheme,
@@ -3523,6 +3543,7 @@ export function App() {
       onOpenShortcuts: () => setModal({ type: 'shortcuts' }),
       onToggleTheme: toggleTheme,
       onToggleDensity: toggleDensity,
+      onCheckUpdates: openUpdateCheck,
     }).then((cleanup) => {
       if (cancelled) cleanup()
       else dispose = cleanup
@@ -3532,7 +3553,31 @@ export function App() {
       dispose?.()
       cancelLinks?.()
     }
-  }, [openActivity, openSaved, openSearchPanel, toggleDensity, toggleTheme, toast])
+  }, [openActivity, openSaved, openSearchPanel, openUpdateCheck, toggleDensity, toggleTheme, toast])
+
+  const authed = Boolean(me)
+  useEffect(() => {
+    if (!desktopInfo || !authed) return
+    let cancelled = false
+    const runSilentCheck = () => {
+      void checkDesktopUpdate()
+        .then((info) => {
+          if (cancelled || !info) return
+          if (!shouldPromptUpdate(info, readDismissedUpdateVersion(), false)) return
+          setModal((current) =>
+            current?.type === 'update' ? current : { type: 'update', manual: false, info },
+          )
+        })
+        .catch(() => undefined)
+    }
+    const firstCheck = window.setTimeout(runSilentCheck, 5000)
+    const interval = window.setInterval(runSilentCheck, 4 * 60 * 60 * 1000)
+    return () => {
+      cancelled = true
+      window.clearTimeout(firstCheck)
+      window.clearInterval(interval)
+    }
+  }, [authed, desktopInfo])
 
   const isInvitePath = inviteCode !== null
   const alreadyInInvitedWorkspace = Boolean(
@@ -4154,8 +4199,22 @@ export function App() {
               resolvedTheme={resolvedTheme}
               saving={appearanceSaving}
               error={appearanceError}
+              version={desktopInfo?.version ?? NEXO_VERSION}
+              desktop={Boolean(desktopInfo)}
+              onCheckUpdates={openUpdateCheck}
               onChange={saveAppearance}
               onClose={() => setModal(null)}
+            />
+          </Suspense>
+        )}
+        {modal?.type === 'update' && (
+          <Suspense fallback={null}>
+            <UpdateModal
+              manual={modal.manual}
+              initialInfo={modal.info}
+              currentVersion={desktopInfo?.version ?? NEXO_VERSION}
+              onClose={() => setModal(null)}
+              onDismiss={dismissUpdate}
             />
           </Suspense>
         )}
