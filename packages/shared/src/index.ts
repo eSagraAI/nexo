@@ -306,6 +306,8 @@ export interface ChannelSummary {
   kind: ChannelKind
   channelType: ChannelType
   postPermission: ForumPostPermission
+  /** Color propio del canal; vacío si no se eligió ninguno. */
+  color: string
   createdBy: string
   createdAt: string
   archived: boolean
@@ -1713,3 +1715,5 @@ export interface ApiErrorBody {
   error: string
   code?: string
 }
+
+export * from './templates.js'

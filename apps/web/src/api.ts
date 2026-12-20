@@ -27,8 +27,11 @@ import type {
   ChannelAssets,
   ChannelMessagesResponse,
   ChannelSummary,
+  ChannelTemplateData,
   ChannelType,
   ClientConfigResponse,
+  CreateWorkspaceResponse,
+  CreationTemplate,
   CustomEmoji,
   DndResponse,
   Draft,
@@ -66,12 +69,15 @@ import type {
   SourceImportJobStatus,
   SourceImportProvider,
   StartSourceImportResponse,
+  TemplateInput,
+  TemplatesResponse,
   ThreadResponse,
   User,
   WorkspaceInfo,
   WorkspaceInvite,
   WorkspaceRole,
   WorkspaceSummary,
+  WorkspaceTemplateData,
 } from '@nexo/shared'
 import { buildForumQuery } from './lib/forum'
 
@@ -324,8 +330,8 @@ export const api = {
     request<BootstrapResponse>(`/workspaces/${workspaceId}/bootstrap`),
   calls: () => request<CallsResponse>('/calls'),
   callConfig: () => request<CallsConfigResponse>('/calls/config'),
-  createWorkspace: (input: { name: string; description?: string }) =>
-    request<{ workspaceId: string }>('/workspaces', { method: 'POST', body: input }),
+  createWorkspace: (input: { name: string; description?: string; templateId?: string }) =>
+    request<CreateWorkspaceResponse>('/workspaces', { method: 'POST', body: input }),
   createChannel: (
     workspaceId: string,
     input: {
@@ -334,9 +340,32 @@ export const api = {
       kind: 'public' | 'private'
       channelType?: ChannelType
       postPermission?: ForumPostPermission
+      color?: string
+      templateId?: string
     },
   ) =>
     request<ChannelSummary>(`/workspaces/${workspaceId}/channels`, { method: 'POST', body: input }),
+  templates: (workspaceId: string) =>
+    request<TemplatesResponse>(`/workspaces/${workspaceId}/templates`),
+  createTemplate: (workspaceId: string, input: TemplateInput) =>
+    request<{ template: CreationTemplate }>(`/workspaces/${workspaceId}/templates`, {
+      method: 'POST',
+      body: input,
+    }),
+  updateTemplate: (
+    templateId: string,
+    input: {
+      name?: string
+      description?: string
+      data?: ChannelTemplateData | WorkspaceTemplateData
+    },
+  ) =>
+    request<{ template: CreationTemplate }>(`/templates/${encodeURIComponent(templateId)}`, {
+      method: 'PATCH',
+      body: input,
+    }),
+  deleteTemplate: (templateId: string) =>
+    request<{ ok: true }>(`/templates/${encodeURIComponent(templateId)}`, { method: 'DELETE' }),
   joinChannel: (channelId: string) =>
     request<ChannelSummary>(`/channels/${channelId}/join`, { method: 'POST' }),
   addChannelMember: (channelId: string, userId: string) =>

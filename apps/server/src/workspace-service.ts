@@ -52,12 +52,13 @@ export function normalizeChannelName(rawName: string): string {
     .slice(0, 40)
 }
 
-/** Inserta un espacio, su canal #general, su invitación general y al propietario. El llamador debe abrir la transacción. */
+/** Inserta un espacio, su canal #general (opcional), su invitación general y al propietario. El llamador debe abrir la transacción. */
 export function createWorkspaceRecords(
   db: Db,
   owner: Pick<UserRow, 'id' | 'name'>,
   name: string,
   description = '',
+  options: { createDefaultGeneral?: boolean } = {},
 ): WorkspaceRow {
   const now = new Date().toISOString()
   const workspaceId = randomUUID()
@@ -96,25 +97,27 @@ export function createWorkspaceRecords(
     owner.id,
     now,
   )
-  const generalId = randomUUID()
-  run(
-    db,
-    `INSERT INTO channels (id, workspace_id, name, description, kind, created_by, created_at)
-     VALUES (?, ?, 'general', ?, 'public', ?, ?)`,
-    generalId,
-    workspaceId,
-    'El punto de encuentro de todo el equipo.',
-    owner.id,
-    now,
-  )
-  run(
-    db,
-    `INSERT INTO channel_members (channel_id, user_id, role, joined_at)
-     VALUES (?, ?, 'owner', ?)`,
-    generalId,
-    owner.id,
-    now,
-  )
+  if (options.createDefaultGeneral !== false) {
+    const generalId = randomUUID()
+    run(
+      db,
+      `INSERT INTO channels (id, workspace_id, name, description, kind, created_by, created_at)
+       VALUES (?, ?, 'general', ?, 'public', ?, ?)`,
+      generalId,
+      workspaceId,
+      'El punto de encuentro de todo el equipo.',
+      owner.id,
+      now,
+    )
+    run(
+      db,
+      `INSERT INTO channel_members (channel_id, user_id, role, joined_at)
+       VALUES (?, ?, 'owner', ?)`,
+      generalId,
+      owner.id,
+      now,
+    )
+  }
   return {
     id: workspaceId,
     name,

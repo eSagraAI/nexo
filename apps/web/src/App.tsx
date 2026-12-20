@@ -7,6 +7,7 @@ import type {
   BootstrapResponse,
   CallSnapshot,
   ChannelSummary,
+  CreateWorkspaceResponse,
   DraftSummary,
   InviteInfo,
   MeResponse,
@@ -19,6 +20,7 @@ import type {
   SavedMessage,
   SearchResult,
   ServerRealtimeEvent,
+  TemplateKind,
   User,
   UserSummary,
   WorkspaceSummary,
@@ -32,8 +34,6 @@ import type { AgentStreamState } from './components/AgentStream'
 import {
   AddMembersModal,
   ConfirmDialog,
-  CreateChannelModal,
-  CreateWorkspaceModal,
   ExploreModal,
   InviteModal,
   JoinInviteModal,
@@ -42,6 +42,7 @@ import {
 import { AuthScreen } from './components/AuthScreen'
 import { ChatView } from './components/ChatView'
 import { CommandPalette, type PaletteActions } from './components/CommandPalette'
+import { CreateChannelModal, CreateWorkspaceModal } from './components/CreateModals'
 import { Brand } from './components/Logo'
 import { MembersPanel } from './components/MembersPanel'
 import type { SearchSeed } from './components/SearchPanel'
@@ -111,6 +112,7 @@ const WorkspaceAdminPanel = lazy(() => import('./components/WorkspaceAdminPanel'
 const GroupPanel = lazy(() => import('./components/GroupPanel'))
 const AppearanceModal = lazy(() => import('./components/AppearanceModal'))
 const UpdateModal = lazy(() => import('./components/UpdateModal'))
+const TemplatesModal = lazy(() => import('./components/TemplatesModal'))
 
 type PanelState =
   | { type: 'thread'; messageId: string }
@@ -148,6 +150,7 @@ type ModalState =
   | { type: 'edit-agent'; agent: AgentSummary }
   | { type: 'shortcuts' }
   | { type: 'appearance' }
+  | { type: 'templates'; kind: TemplateKind }
   | { type: 'update'; manual: boolean; info?: DesktopUpdateInfo }
   | null
 
@@ -3181,11 +3184,32 @@ export function App() {
   )
 
   const handleWorkspaceCreated = useCallback(
-    async (workspaceId: string) => {
+    async (result: CreateWorkspaceResponse, templateName: string | null) => {
       setModal(null)
       const data = await refreshMe()
       if (!data) return
-      await openWorkspace(workspaceId)
+      await openWorkspace(result.workspaceId)
+      if (templateName && result.applied) {
+        const { createdChannels, skippedChannels, notesCreated, listsCreated } = result.applied
+        const parts = [`Espacio creado con la plantilla «${templateName}»`]
+        const details: string[] = []
+        if (createdChannels.length > 0) {
+          details.push(
+            `${createdChannels.length} ${createdChannels.length === 1 ? 'canal' : 'canales'}`,
+          )
+        }
+        if (notesCreated > 0)
+          details.push(`${notesCreated} ${notesCreated === 1 ? 'nota' : 'notas'}`)
+        if (listsCreated > 0)
+          details.push(`${listsCreated} ${listsCreated === 1 ? 'lista' : 'listas'}`)
+        let message = parts[0]
+        if (details.length > 0) message += `: ${details.join(', ')}`
+        if (skippedChannels.length > 0) {
+          message += `. Se omitieron por nombre repetido: ${skippedChannels.map((name) => `#${name}`).join(', ')}`
+        }
+        toast(`${message}.`, skippedChannels.length > 0 ? 'info' : 'success')
+        return
+      }
       toast('Nuevo espacio creado.', 'success')
     },
     [openWorkspace, refreshMe, toast],
@@ -3656,6 +3680,7 @@ export function App() {
             canManageAgents={canManageAgents}
             canManageWorkspace={canManageWorkspace}
             canCreateChannel={canCreateChannel}
+            onOpenTemplates={() => setModal({ type: 'templates', kind: 'workspace' })}
             onOpenAdmin={handlers.onOpenAdmin}
             onOpenShortcuts={handlers.onOpenShortcuts}
             activityCounts={activityCounts}
@@ -4087,12 +4112,30 @@ export function App() {
         {modal?.type === 'create-channel' && boot && (
           <CreateChannelModal
             workspaceId={boot.workspace.id}
+            existingChannels={boot.channels}
             onClose={() => setModal(null)}
             onCreated={handleChannelCreated}
+            onManageTemplates={() => setModal({ type: 'templates', kind: 'channel' })}
           />
         )}
         {modal?.type === 'create-workspace' && (
-          <CreateWorkspaceModal onClose={() => setModal(null)} onCreated={handleWorkspaceCreated} />
+          <CreateWorkspaceModal
+            workspaceId={boot?.workspace.id ?? null}
+            onClose={() => setModal(null)}
+            onCreated={handleWorkspaceCreated}
+            onManageTemplates={() => setModal({ type: 'templates', kind: 'workspace' })}
+          />
+        )}
+        {modal?.type === 'templates' && boot && (
+          <Suspense fallback={null}>
+            <TemplatesModal
+              workspaceId={boot.workspace.id}
+              canManageWorkspace={canManageWorkspace}
+              initialKind={modal.kind}
+              onClose={() => setModal(null)}
+              onToast={toast}
+            />
+          </Suspense>
         )}
         {modal?.type === 'invite' && boot && (
           <InviteModal workspace={boot.workspace} onClose={() => setModal(null)} onToast={toast} />

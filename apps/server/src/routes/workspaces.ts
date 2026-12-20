@@ -15,6 +15,7 @@ import {
   listSavedMessages,
   requireWorkspaceMember,
 } from '../store.js'
+import { applyWorkspaceTemplate, resolveWorkspaceTemplate } from '../templates.js'
 import {
   consumeInvite,
   createWorkspaceRecords,
@@ -30,6 +31,7 @@ const createWorkspaceSchema = z.object({
     .min(2, 'El nombre debe tener al menos 2 caracteres.')
     .max(60, 'El nombre es demasiado largo.'),
   description: z.string().trim().max(160, 'La descripción es demasiado larga.').optional(),
+  templateId: z.string().trim().min(1).max(120).optional(),
 })
 
 export function registerWorkspaceRoutes(app: FastifyInstance, deps: AppDeps): void {
@@ -43,8 +45,17 @@ export function registerWorkspaceRoutes(app: FastifyInstance, deps: AppDeps): vo
   app.post('/api/workspaces', async (request, reply) => {
     const user = requireUser(request, db)
     const input = parseBody(createWorkspaceSchema, request.body)
-    const workspace = tx(db, () => {
-      const created = createWorkspaceRecords(db, user, input.name, input.description ?? '')
+    const template = input.templateId
+      ? resolveWorkspaceTemplate(db, input.templateId, user.id)
+      : null
+    const createdAt = now().toISOString()
+    const { workspace, applied } = tx(db, () => {
+      const created = createWorkspaceRecords(db, user, input.name, input.description ?? '', {
+        createDefaultGeneral: !template,
+      })
+      const result = template
+        ? applyWorkspaceTemplate(db, created.id, user.id, template.data, createdAt)
+        : undefined
       logWorkspaceAudit(
         db,
         {
@@ -52,15 +63,23 @@ export function registerWorkspaceRoutes(app: FastifyInstance, deps: AppDeps): vo
           actorId: user.id,
           actorName: user.name,
           type: 'workspace.created',
-          summary: `Creó el espacio «${created.name}».`,
-          data: { color: created.color },
+          summary: template
+            ? `Creó el espacio «${created.name}» con la plantilla «${template.name}».`
+            : `Creó el espacio «${created.name}».`,
+          data: {
+            color: created.color,
+            templateId: template?.id ?? null,
+            templateName: template?.name ?? null,
+            createdChannels: result?.createdChannels.length ?? 1,
+            skippedChannels: result?.skippedChannels ?? [],
+          },
         },
-        now().toISOString(),
+        createdAt,
       )
-      return created
+      return { workspace: created, applied: result }
     })
     reply.code(201)
-    return { workspaceId: workspace.id }
+    return applied ? { workspaceId: workspace.id, applied } : { workspaceId: workspace.id }
   })
 
   app.get('/api/workspaces/:id/bootstrap', async (request) => {

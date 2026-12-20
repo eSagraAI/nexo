@@ -502,6 +502,12 @@ export function ChatView({
   const isDm = channel.kind === 'dm'
   const isGroup = isDm && Boolean(channel.dmGroup)
   const archived = Boolean(channel.archived)
+  const moderatedReadOnly =
+    !isDm &&
+    !archived &&
+    channel.postPermission === 'moderators' &&
+    !canManageChannel &&
+    channel.createdBy !== me.id
   const dmOnline = !isGroup && channel.dmUserId ? onlineIds.has(channel.dmUserId) : false
   const dmStatus = !isGroup && channel.dmUser ? activeStatus(channel.dmUser, statusNow) : null
   const createdLabel = formatDayLabel(channel.createdAt)
@@ -535,6 +541,13 @@ export function ChatView({
       nodes.push(
         <div className="channel-intro" key="channel-intro">
           <span className={cn('channel-intro-icon', isDm && 'is-dm')}>
+            {!isDm && channel.color && (
+              <span
+                className="chat-channel-dot"
+                style={{ background: channel.color }}
+                aria-hidden="true"
+              />
+            )}
             {isDm ? (
               <Avatar
                 name={channel.dmUser?.name ?? channel.name}
@@ -718,6 +731,9 @@ export function ChatView({
           ) : (
             <span className="chat-head-hash" aria-hidden="true">
               {channel.kind === 'private' ? <Lock size={17} /> : <Hash size={19} />}
+              {channel.color && (
+                <span className="chat-channel-dot" style={{ background: channel.color }} />
+              )}
             </span>
           )}
           <div className="chat-head-text">
@@ -1003,6 +1019,13 @@ export function ChatView({
           ) : messages.length === 0 && channelStreams.length === 0 ? (
             <div className="channel-blank">
               <span className={cn('channel-intro-icon channel-intro-icon-large', isDm && 'is-dm')}>
+                {!isDm && channel.color && (
+                  <span
+                    className="chat-channel-dot"
+                    style={{ background: channel.color }}
+                    aria-hidden="true"
+                  />
+                )}
                 {isDm ? (
                   <Avatar
                     name={channel.dmUser?.name ?? channel.name}
@@ -1058,7 +1081,17 @@ export function ChatView({
         )}
       </div>
 
-      {!archived && (
+      {moderatedReadOnly && (
+        <div className="readonly-banner" role="status">
+          <Lock size={15} aria-hidden="true" />
+          <span>
+            <strong>Solo administradores y responsables del canal pueden escribir.</strong> Puedes
+            leer el historial, las notas y los fijados.
+          </span>
+        </div>
+      )}
+
+      {!archived && !moderatedReadOnly && (
         <div className="composer-dock">
           <Composer
             key={channel.id}

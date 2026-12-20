@@ -4,7 +4,7 @@ Este archivo explica cómo trabajar dentro del monorepo de Nexo sin romper permi
 
 ## Qué es Nexo
 
-Nexo es un espacio de trabajo open source, local y self-hosted: mensajería, foros, archivos, búsqueda, notas, listas, programados, llamadas WebRTC, automatizaciones y agentes ACP como miembros. El servidor sirve la web compilada y la API desde el mismo origen. No usa servicios externos obligatorios. Todo el código actual es **AGPL-3.0-only**.
+Nexo es un espacio de trabajo open source, local y self-hosted: mensajería, foros, archivos, búsqueda, notas, listas, programados, llamadas WebRTC, automatizaciones, plantillas de espacio y canal y agentes ACP como miembros. El servidor sirve la web compilada y la API desde el mismo origen. No usa servicios externos obligatorios. Todo el código actual es **AGPL-3.0-only**.
 
 Reglas base:
 
@@ -97,6 +97,7 @@ En Windows, `pnpm desktop:build` necesita Rust (`cargo`) en el `PATH` (`%USERPRO
 - Las acciones administrativas, de foros, de agentes y de automatizaciones deben registrar auditoría.
 - Las operaciones que modifican varias tablas o archivos usan transacción y limpieza en caso de error.
 - Si tocas permisos, búsqueda, archivos o importación, añade o revisa pruebas de aislamiento.
+- Plantillas: las incluidas (`packages/shared/src/templates.ts`) no se editan; solo `owner`/`admin` gestionan las del espacio (con auditoría) y cada persona las suyas. Los canales con `post_permission = 'moderators'` bloquean la escritura de chat a quien no es administrador ni creador del canal. Detalles en [docs/TEMPLATES.md](docs/TEMPLATES.md).
 - No escribas datos reales ni rutas absolutas de tu máquina en código, pruebas o documentación.
 
 ## Cómo añadir un endpoint
@@ -148,15 +149,15 @@ Para un adaptador nuevo:
 
 `scripts/check-bundle.mjs` falla si el bundle web comprimido con gzip supera:
 
-| Parte        | Límite | Última medición (actualizaciones automáticas) |
-| ------------ | ------ | --------------------------------------------- |
-| JavaScript   | 234 KB | 230,85 KB                                     |
-| CSS          | 53 KB  | 51,96 KB                                      |
-| JS + CSS     | 287 KB | 282,81 KB                                     |
-| JS sin gzip  | —      | 771,86 KB                                     |
-| CSS sin gzip | —      | 259,48 KB                                     |
+| Parte        | Límite | Última medición (plantillas de espacio y canal) |
+| ------------ | ------ | ----------------------------------------------- |
+| JavaScript   | 248 KB | 244,08 KB                                       |
+| CSS          | 56 KB  | 54,66 KB                                        |
+| JS + CSS     | 304 KB | 298,73 KB                                       |
+| JS sin gzip  | —      | 823,57 KB                                       |
+| CSS sin gzip | —      | 274,51 KB                                       |
 
-El margen total es de 4,19 KB: cualquier componente o estilo nuevo puede superarlo. Antes de tocar el presupuesto:
+El margen total es de 5,27 KB: cualquier componente o estilo nuevo puede superarlo. Antes de tocar el presupuesto:
 
 - Prefiere cargar paneles pesados con `React.lazy` y CSS propio.
 - No dupliques reglas CSS; usa los tokens y comprueba si una regla existente ya se sobrescribe.
