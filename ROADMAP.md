@@ -59,6 +59,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Envío programado y recordatorios con panel propio y cancelación.
 - [x] Borradores por persona y conversación (canal, DM, grupo o hilo) con autoguardado local y en servidor, restauración, indicador en la lista y borrado al enviar o descartar (hito de DMs de grupo y borradores).
 - [x] Emojis personalizados del espacio (hito de administración y personalización).
+- [x] Plantillas de espacio y canal con catálogo incluido, biblioteca y editor propios por espacio y persona, vista previa, permisos por rol, colores de canal y guía en `docs/TEMPLATES.md` (hito de plantillas de espacio y canal).
 - [ ] Comandos de barra y grupos de usuarios.
 - [ ] Editor enriquecido con barra completa y vista previa.
 
@@ -246,6 +247,18 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Pruebas de versión, notas, tamaño, progreso, estados, versión pospuesta y render del diálogo y de Ajustes.
 - [ ] Compilar y publicar la release 0.3.0 y probar una actualización real entre dos versiones (se hace tras fusionar la PR).
 - [ ] Firma de código de Windows (Authenticode).
+
+## Hito — Plantillas de espacio y canal (fase 2)
+
+**Estado: completado; verificado con pruebas automáticas, `pnpm check` en verde y prueba manual en el navegador.**
+
+- [x] Cuatro plantillas de espacio incluidas («Proyecto de software», «Equipo pequeño», «Comunidad open source» y «Con agentes») con canales, descripciones, colores, permisos sensatos, notas y listas iniciales; **Empezar en blanco** siempre visible.
+- [x] Cinco plantillas de canal incluidas (Anuncios, Proyecto, Soporte, Voz y llamada y Agentes) con descripción, color, permiso de escritura, fijados de bienvenida y guía corta.
+- [x] Biblioteca y editor propios en la barra lateral: ver, duplicar, crear, editar y borrar plantillas del espacio (solo `owner`/`admin`, con auditoría) o personales (cada persona); las incluidas solo se duplican.
+- [x] Vista previa de canales, notas, listas, permisos y fijados; los canales con nombre repetido, ya existente o inválido se omiten con un aviso claro y el servidor aplica la misma regla.
+- [x] Migración v15 con `channels.color` y `creation_templates`; `POST /api/workspaces` y `POST /api/workspaces/:id/channels` aceptan `templateId`; rutas de plantillas con validación Zod y permisos; canales de chat con permiso solo para administradores bloquean la escritura al resto y muestran banner de solo lectura.
+- [x] Pruebas de servidor (8) y cliente (16), presupuesto revisado a 248/56/304 KB con justificación en `docs/PLAN.md`, documentación y cinco capturas nuevas.
+- [ ] Incluir el color de canal en la exportación e importación propias (hoy se conserva el valor por defecto) y en el importador de Slack o Discord.
 
 ## Fase 3 — Búsqueda, archivos y retención
 

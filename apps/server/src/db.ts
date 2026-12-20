@@ -883,6 +883,41 @@ const migrations: Migration[] = [
       ALTER TABLE users ADD COLUMN appearance_chat_font TEXT NOT NULL DEFAULT 'medium';
     `,
   },
+  {
+    version: 15,
+    sql: `
+      ALTER TABLE channels ADD COLUMN color TEXT NOT NULL DEFAULT '';
+
+      CREATE TABLE creation_templates (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('workspace', 'channel')),
+        scope TEXT NOT NULL CHECK (scope IN ('workspace', 'user')),
+        owner_user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        data TEXT NOT NULL,
+        created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+        updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        CHECK (
+          (scope = 'workspace' AND workspace_id IS NOT NULL AND owner_user_id IS NULL)
+          OR (scope = 'user' AND owner_user_id IS NOT NULL AND workspace_id IS NULL)
+        )
+      );
+      CREATE INDEX idx_creation_templates_workspace
+        ON creation_templates(workspace_id, kind, scope);
+      CREATE INDEX idx_creation_templates_owner
+        ON creation_templates(owner_user_id, kind);
+      CREATE UNIQUE INDEX idx_creation_templates_workspace_name
+        ON creation_templates(workspace_id, kind, lower(name))
+        WHERE scope = 'workspace';
+      CREATE UNIQUE INDEX idx_creation_templates_user_name
+        ON creation_templates(owner_user_id, kind, lower(name))
+        WHERE scope = 'user';
+    `,
+  },
 ]
 
 export function openDatabase(dbPath: string): Db {

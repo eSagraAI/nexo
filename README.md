@@ -28,6 +28,7 @@ Hay más capturas en [docs/screenshots](docs/screenshots), incluidas de los cuat
 ## Qué incluye
 
 - **Mensajería:** canales públicos y privados, mensajes directos 1:1 y de grupo (desde **Nuevo mensaje → Grupo**, con 2 o más personas, nombre generado o propio, color, añadir/quitar miembros y salir del grupo), hilos, menciones, reacciones, edición, borrado, adjuntos de hasta 10 MB, fijados, guardados privados con etiqueta y nota, borradores que se guardan solos por persona y conversación (canal, DM o hilo) con indicador **Borrador** en la lista, y enlaces permanentes a mensajes (`/m/:id`) que saltan al canal y al mensaje.
+- **Plantillas de espacio y canal:** al crear un espacio o un canal se elige una plantilla lista (Proyecto de software, Equipo pequeño, Comunidad open source, Con agentes; o Anuncios, Proyecto, Soporte, Voz y llamada y Agentes) con canales, descripciones, colores, permisos, fijados de bienvenida, guía y notas o listas iniciales; **Empezar en blanco** sigue disponible. Biblioteca y editor propios para ver, duplicar, crear, editar y borrar plantillas del espacio (solo administradores) o personales (cada persona), con vista previa y aviso claro cuando un nombre ya existe y se omite. Guía en [docs/TEMPLATES.md](docs/TEMPLATES.md).
 - **Vistas previas de archivos:** visor propio sin salir de la app para imágenes (zoom, ajustar y descargar), PDF (páginas, zoom y navegación por teclado), vídeo y audio (controles, tiempo y velocidad) y texto, Markdown y CSV pequeños (hasta 256 KB); miniaturas perezosas de imágenes y PDF en el chat, aviso claro para tipos no soportados o demasiado grandes, permisos de canal, rangos HTTP, descarga y apertura en pestaña. Guía breve en [docs/FILES.md](docs/FILES.md).
 - **Foros:** canales de tipo foro con temas, etiquetas, filtros, respuestas, citas, solución aceptada, respuesta fijada, suscripciones, moderación y auditoría propia.
 - **Búsqueda global:** índice FTS5 de SQLite en mensajes, temas, notas, listas y personas, con filtros por tipo, canal, persona y fecha, resultados agrupados y resaltado. Respeta los permisos de cada canal.
@@ -153,6 +154,7 @@ No hay Postgres, Valkey, S3, OpenSearch ni Docker en esta etapa. La decisión es
 - [Acceso remoto con Cloudflare Tunnel y Tailscale](docs/REMOTE.md)
 - [Llamadas de voz y vídeo y coturn](docs/CALLS.md)
 - [Vistas previas de archivos](docs/FILES.md)
+- [Plantillas de espacio y canal](docs/TEMPLATES.md)
 - [Copias de seguridad, restauración y exportación](docs/BACKUP.md)
 - [Importar desde Slack y Discord](docs/IMPORT.md)
 - [Agentes ACP](docs/AGENTS.md)

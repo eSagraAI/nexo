@@ -81,6 +81,7 @@ export interface ChannelRow {
   kind: ChannelKind
   channel_type: ChannelType
   post_permission: ForumPostPermission
+  color: string
   dm_key: string | null
   dm_group: number
   dm_name: string
@@ -551,6 +552,7 @@ export function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: strin
     kind: row.kind,
     channelType: row.channel_type,
     postPermission: row.post_permission,
+    color: row.color,
     createdBy: row.created_by,
     createdAt: row.created_at,
     archived: Boolean(row.archived_at),

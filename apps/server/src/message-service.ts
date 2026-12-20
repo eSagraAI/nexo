@@ -5,7 +5,12 @@ import type { AutomationEngine } from './automations.js'
 import { type Db, get, run, tx } from './db.js'
 import { parseEmbedInput } from './embeds.js'
 import { HttpError } from './errors.js'
-import { canPostInForum, type ForumTopicRow, getTopicRowByMessageId } from './forums.js'
+import {
+  canPostInForum,
+  type ForumTopicRow,
+  getTopicRowByMessageId,
+  isForumModerator,
+} from './forums.js'
 import type { NotificationEngine } from './notifications.js'
 import type { RealtimeHub } from './realtime.js'
 import {
@@ -68,6 +73,8 @@ export function createMessage(
     if (!canPostInForum(db, channel, user.id)) {
       throw new HttpError(403, 'Solo los moderadores pueden publicar en este foro.')
     }
+  } else if (channel.post_permission === 'moderators' && !isForumModerator(db, channel, user.id)) {
+    throw new HttpError(403, 'Solo los administradores del canal pueden escribir aquí.')
   }
   const clientMsgId = input.clientMsgId?.trim() || null
   if (clientMsgId) {

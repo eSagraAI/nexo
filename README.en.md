@@ -28,6 +28,7 @@ There are more screenshots in [docs/screenshots](docs/screenshots), including th
 ## What's included
 
 - **Messaging:** public and private channels, 1:1 and group direct messages (from **New message → Group**, with 2 or more people, generated or custom name, color, adding/removing members and leaving the group), threads, mentions, reactions, editing, deletion, attachments up to 10 MB, pinned messages, private saved items with a label and note, drafts saved automatically per person and conversation (channel, DM or thread) with a **Draft** badge in the list, and permanent links to messages (`/m/:id`) that jump to the channel and the message.
+- **Space and channel templates:** when creating a space or a channel you can pick a ready-made template (Software project, Small team, Open source community, With agents; or Announcements, Project, Support, Voice and call, Agents) with channels, descriptions, colors, permissions, welcome pins, a short guide and initial notes or lists; **Start blank** is always available. A built-in library and editor let you view, duplicate, create, edit and delete workspace templates (administrators only) or personal ones (each person), with a preview and a clear warning when a channel name already exists and is skipped. Guide in [docs/TEMPLATES.md](docs/TEMPLATES.md).
 - **File previews:** built-in viewer without leaving the app for images (zoom, fit and download), PDFs (pages, zoom and keyboard navigation), video and audio (controls, time and playback speed) and small text, Markdown and CSV files (up to 256 KB); lazy thumbnails for images and PDFs in chat, a clear notice for unsupported or oversized types, channel permissions, HTTP ranges, download and open in a new tab. Brief guide in [docs/FILES.md](docs/FILES.md).
 - **Forums:** forum-type channels with topics, tags, filters, replies, quotes, accepted solution, pinned reply, subscriptions, moderation and its own audit log.
 - **Global search:** SQLite FTS5 index over messages, topics, notes, lists and people, with filters by type, channel, person and date, grouped results and highlighting. It respects each channel's permissions.
@@ -153,6 +154,7 @@ There is no Postgres, Valkey, S3, OpenSearch or Docker at this stage. The decisi
 - [Remote access with Cloudflare Tunnel and Tailscale](docs/REMOTE.md)
 - [Voice and video calls and coturn](docs/CALLS.md)
 - [File previews](docs/FILES.md)
+- [Space and channel templates](docs/TEMPLATES.md)
 - [Backup, restore and export](docs/BACKUP.md)
 - [Import from Slack and Discord](docs/IMPORT.md)
 - [ACP agents](docs/AGENTS.md)

@@ -20,6 +20,7 @@ import {
   Compass,
   Hash,
   Keyboard,
+  LayoutTemplate,
   Link2,
   Lock,
   LogOut,
@@ -141,6 +142,7 @@ interface SidebarProps {
   canManageAgents: boolean
   canManageWorkspace: boolean
   canCreateChannel: boolean
+  onOpenTemplates: () => void
   onOpenAdmin: () => void
   onOpenShortcuts: () => void
   activityCounts: { mentions: number; threads: number; unread: number }
@@ -188,6 +190,7 @@ export function Sidebar({
   canManageAgents,
   canManageWorkspace,
   canCreateChannel,
+  onOpenTemplates,
   onOpenAdmin,
   onOpenShortcuts,
   activityCounts,
@@ -336,6 +339,13 @@ export function Sidebar({
             <Lock size={14} aria-hidden="true" />
           ) : (
             <Hash size={15} aria-hidden="true" />
+          )}
+          {!archived && channel.color && (
+            <span
+              className="side-channel-dot"
+              style={{ background: channel.color }}
+              aria-hidden="true"
+            />
           )}
           <span className="side-row-label">{channel.name}</span>
           {draftIds.has(channel.id) && (
@@ -579,6 +589,17 @@ export function Sidebar({
           >
             <Zap size={15} aria-hidden="true" />
             <span>Automatizaciones</span>
+          </button>
+          <button
+            type="button"
+            className="sidebar-quick-btn"
+            onClick={() => {
+              onOpenTemplates()
+              onCloseMobile()
+            }}
+          >
+            <LayoutTemplate size={15} aria-hidden="true" />
+            <span>Plantillas</span>
           </button>
           {canManageWorkspace && (
             <button

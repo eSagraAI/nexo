@@ -20,6 +20,7 @@ import {
   requireWorkspaceAdmin,
   requireWorkspaceMember,
 } from '../store.js'
+import { insertChannelRecords, resolveChannelTemplate } from '../templates.js'
 import {
   createDirectChannelRecords,
   createGroupDmRecords,
@@ -36,6 +37,12 @@ const createChannelSchema = z.object({
   kind: z.enum(['public', 'private']).optional(),
   channelType: z.enum(['chat', 'forum']).optional(),
   postPermission: z.enum(['everyone', 'moderators']).optional(),
+  color: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, 'Usa un color con formato #RRGGBB.')
+    .optional(),
+  templateId: z.string().trim().min(1).max(120).optional(),
 })
 
 const addMemberSchema = z.object({
@@ -87,6 +94,9 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
       throw new HttpError(403, 'Solo los administradores pueden crear canales en este espacio.')
     }
     const input = parseBody(createChannelSchema, request.body)
+    const template = input.templateId
+      ? resolveChannelTemplate(db, workspaceId, input.templateId, user.id)
+      : null
     const name = normalizeChannelName(input.name)
     if (name.length < 2) {
       throw new HttpError(400, 'Usa al menos 2 letras o números en el nombre del canal.')
@@ -101,33 +111,25 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
 
     const kind = input.kind ?? 'public'
     const channelType = input.channelType ?? 'chat'
-    const postPermission =
-      channelType === 'forum' ? (input.postPermission ?? 'everyone') : 'everyone'
-    const channelId = randomUUID()
+    const postPermission = input.postPermission ?? template?.data.postPermission ?? 'everyone'
+    const description = input.description ?? template?.data.description ?? ''
+    const color = input.color ?? template?.data.color ?? ''
     const now = deps.now().toISOString()
+    let channelId = ''
     tx(db, () => {
-      run(
-        db,
-        `INSERT INTO channels
-           (id, workspace_id, name, description, kind, channel_type, post_permission, created_by, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        channelId,
+      channelId = insertChannelRecords(db, {
         workspaceId,
+        actorId: user.id,
         name,
-        input.description ?? '',
+        description,
+        color,
         kind,
         channelType,
         postPermission,
-        user.id,
+        pinnedMessages: template?.data.pinnedMessages,
+        guide: template?.data.guide,
         now,
-      )
-      run(
-        db,
-        `INSERT INTO channel_members (channel_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)`,
-        channelId,
-        user.id,
-        now,
-      )
+      })
       logWorkspaceAudit(
         db,
         {
@@ -135,8 +137,10 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
           actorId: user.id,
           actorName: user.name,
           type: 'channel.created',
-          summary: `Creó el canal ${kind === 'private' ? 'privado' : 'público'} #${name}.`,
-          data: { channelId, kind, channelType },
+          summary: template
+            ? `Creó el canal #${name} con la plantilla «${template.name}».`
+            : `Creó el canal ${kind === 'private' ? 'privado' : 'público'} #${name}.`,
+          data: { channelId, kind, channelType, color, templateId: template?.id ?? null },
         },
         now,
       )
