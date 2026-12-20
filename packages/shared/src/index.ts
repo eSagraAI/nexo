@@ -4,6 +4,142 @@ export const APP_TAGLINE = 'Conversaciones que mueven cosas.'
 export const MESSAGE_MAX_LENGTH = 4000
 export const FILE_MAX_BYTES = 10 * 1024 * 1024
 export const MAX_FILES_PER_MESSAGE = 5
+/** Límite de tamaño para vista previa de texto, Markdown y CSV. */
+export const FILE_PREVIEW_TEXT_MAX_BYTES = 256 * 1024
+export type FilePreviewKind =
+  'image' | 'pdf' | 'video' | 'audio' | 'text' | 'markdown' | 'csv' | 'unsupported'
+
+const PREVIEW_IMAGE_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+  'image/avif',
+])
+const PREVIEW_VIDEO_MIMES = new Set(['video/mp4', 'video/webm', 'video/ogg'])
+const PREVIEW_AUDIO_MIMES = new Set([
+  'audio/mpeg',
+  'audio/mp4',
+  'audio/ogg',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/webm',
+  'audio/flac',
+  'audio/x-flac',
+])
+const PREVIEW_TEXT_MIMES = new Set([
+  'text/plain',
+  'text/markdown',
+  'text/x-markdown',
+  'application/json',
+  'application/xml',
+  'text/xml',
+  'text/javascript',
+  'application/javascript',
+])
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  avif: 'image/avif',
+}
+const VIDEO_EXTENSIONS: Record<string, string> = {
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  webm: 'video/webm',
+  ogv: 'video/ogg',
+}
+const AUDIO_EXTENSIONS: Record<string, string> = {
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  ogg: 'audio/ogg',
+  oga: 'audio/ogg',
+  wav: 'audio/wav',
+  webm: 'audio/webm',
+  flac: 'audio/flac',
+}
+function fileExtension(name: string): string {
+  const dot = name.lastIndexOf('.')
+  return dot >= 0 ? name.slice(dot + 1).toLowerCase() : ''
+}
+function normalizedMime(mime: string): string {
+  return mime.split(';')[0]?.trim().toLowerCase() ?? ''
+}
+function isGenericMime(mime: string): boolean {
+  return mime === '' || mime === 'application/octet-stream'
+}
+
+/** Clasifica un archivo por MIME y, si es genérico, por extensión. */
+export function filePreviewKind(mime: string, name: string): FilePreviewKind {
+  const clean = normalizedMime(mime)
+  const ext = fileExtension(name)
+  if (PREVIEW_IMAGE_MIMES.has(clean)) return 'image'
+  if (clean === 'application/pdf') return 'pdf'
+  if (PREVIEW_VIDEO_MIMES.has(clean)) return 'video'
+  if (PREVIEW_AUDIO_MIMES.has(clean)) return 'audio'
+  if (clean === 'text/csv' || clean === 'application/csv') return 'csv'
+  if (clean === 'application/vnd.ms-excel' && ext === 'csv') return 'csv'
+  if (clean === 'text/markdown' || clean === 'text/x-markdown') return 'markdown'
+  if (PREVIEW_TEXT_MIMES.has(clean)) {
+    if (ext === 'csv') return 'csv'
+    if (ext === 'md' || ext === 'markdown') return 'markdown'
+    return 'text'
+  }
+  if (!isGenericMime(clean)) return 'unsupported'
+  if (ext in IMAGE_EXTENSIONS) return 'image'
+  if (ext === 'pdf') return 'pdf'
+  if (ext in VIDEO_EXTENSIONS) return 'video'
+  if (ext in AUDIO_EXTENSIONS) return 'audio'
+  if (ext === 'csv') return 'csv'
+  if (ext === 'md' || ext === 'markdown') return 'markdown'
+  if (['txt', 'log', 'json', 'xml', 'js', 'ts', 'css', 'html'].includes(ext)) return 'text'
+  return 'unsupported'
+}
+
+export function isTextPreviewKind(kind: FilePreviewKind): boolean {
+  return kind === 'text' || kind === 'markdown' || kind === 'csv'
+}
+
+export function isFilePreviewTooLarge(kind: FilePreviewKind, size: number): boolean {
+  return isTextPreviewKind(kind) && size > FILE_PREVIEW_TEXT_MAX_BYTES
+}
+
+/** Indica si el archivo se puede servir inline con un MIME seguro. */
+export function isFilePreviewInline(kind: FilePreviewKind, size: number): boolean {
+  return kind !== 'unsupported' && !isFilePreviewTooLarge(kind, size)
+}
+
+/** MIME con el que se sirve un archivo inline; nunca HTML ni SVG. */
+export function filePreviewContentType(mime: string, name: string): string {
+  const kind = filePreviewKind(mime, name)
+  const clean = normalizedMime(mime)
+  const ext = fileExtension(name)
+  if (kind === 'image') {
+    return PREVIEW_IMAGE_MIMES.has(clean)
+      ? clean
+      : (IMAGE_EXTENSIONS[ext] ?? 'application/octet-stream')
+  }
+  if (kind === 'pdf') return 'application/pdf'
+  if (kind === 'video') {
+    return PREVIEW_VIDEO_MIMES.has(clean)
+      ? clean
+      : (VIDEO_EXTENSIONS[ext] ?? 'application/octet-stream')
+  }
+  if (kind === 'audio') {
+    return PREVIEW_AUDIO_MIMES.has(clean)
+      ? clean === 'audio/x-wav'
+        ? 'audio/wav'
+        : clean === 'audio/x-flac'
+          ? 'audio/flac'
+          : clean
+      : (AUDIO_EXTENSIONS[ext] ?? 'application/octet-stream')
+  }
+  if (kind === 'csv') return 'text/csv; charset=utf-8'
+  if (kind === 'text' || kind === 'markdown') return 'text/plain; charset=utf-8'
+  return 'application/octet-stream'
+}
 /** Tope de participantes por llamada en malla WebRTC (sin servidor de medios). */
 export const CALL_MAX_PARTICIPANTS = 6
 export const SAVED_TAG_MAX_LENGTH = 40

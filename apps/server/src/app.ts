@@ -155,12 +155,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.addHook('onSend', async (request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff')
     reply.header('Referrer-Policy', 'same-origin')
-    reply.header('X-Frame-Options', 'DENY')
+    const isFileContent = request.url.startsWith('/api/files/')
+    reply.header('X-Frame-Options', isFileContent ? 'SAMEORIGIN' : 'DENY')
     reply.header(
       'Permissions-Policy',
       'camera=(self), microphone=(self), display-capture=(self), geolocation=()',
     )
-    if (!request.url.startsWith('/api/files/')) {
+    if (!isFileContent) {
       reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY)
     }
     return payload

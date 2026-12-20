@@ -6,13 +6,13 @@ import zlib from 'node:zlib'
 
 const assetsDir = path.resolve(process.cwd(), 'apps', 'web', 'dist', 'assets')
 
-// Presupuesto revisado en el hito de DMs de grupo y borradores (0.2.2):
-// sube 5 KB JS, 1 KB CSS y 6 KB el total para el selector de grupos, el panel
-// de grupo perezoso, los borradores y sus estilos. Justificación en docs/PLAN.md.
+// Presupuesto revisado en el hito de vistas previas de archivos:
+// sube 7 KB JS, 2 KB CSS y 10 KB el total para el visor perezoso, las
+// miniaturas perezosas y su CSS. Justificación en docs/PLAN.md.
 const BUDGETS = {
-  js: 218 * 1024,
-  css: 45 * 1024,
-  total: 262 * 1024,
+  js: 225 * 1024,
+  css: 47 * 1024,
+  total: 272 * 1024,
 }
 
 function formatSize(bytes) {

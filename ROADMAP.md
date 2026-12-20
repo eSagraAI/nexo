@@ -52,6 +52,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Rediseño de la interfaz: barra lateral con secciones y favoritos, cabecera con miembros y búsqueda, mensajes agrupados, separadores de día, compositor con menciones y formato, paneles de hilo y búsqueda, paleta, menús contextuales, esqueletos y modo compacto real.
 - [x] Compositor con formato (negrita, cursiva, tachado, código, bloque de código, citas, títulos, enlaces), autocompletado de menciones y atajos de teclado.
 - [x] Mensajes directos de grupo con 2 o más personas, nombre generado o editable, color, añadir/quitar miembros, salir, permisos y panel propio (hito de DMs de grupo y borradores).
+- [x] Vistas previas de archivos con visor propio para imágenes, PDF, vídeo, audio, texto, Markdown y CSV pequeños, miniaturas perezosas y rangos HTTP (hito de vistas previas de archivos).
 - [x] Enlaces permanentes a notas, listas y temas de foro con tarjeta de vista previa en el chat.
 - [x] Enlaces permanentes a mensajes concretos (`/m/:id`) con salto al canal y al día, resaltado, apertura de hilo y tarjeta con autor, canal y texto.
 - [x] Envío programado y recordatorios con panel propio y cancelación.
@@ -220,12 +221,24 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Presupuesto del bundle revisado a **218/45/262 KB** gzip (medido 217,69/44,15/261,84 KB; margen 0,31/0,85/0,16 KB) con justificación en `docs/PLAN.md` y `AGENTS.md`; sin librerías nuevas. Documentación actualizada (README y traducciones, paridad, arquitectura, roadmap, plan y changelog).
 - [ ] **Para los siguientes hitos:** conversión de grupo a canal privado, grupos de usuarios y comandos de barra.
 
+## Hito — Vistas previas de archivos (fases 2 y 3)
+
+**Estado: completado; verificado con pruebas automáticas y `pnpm check` en verde.**
+
+- [x] Visor propio cargado con `React.lazy` y CSS propio: imágenes con zoom, ajustar y descargar; PDF con páginas, zoom y navegación por teclado; vídeo y audio con controles, tiempo y velocidad; texto y Markdown con desplazamiento; CSV con encabezado fijo, detección de delimitador y límite de 500 filas/50 columnas.
+- [x] Modal accesible con foco atrapado, `Esc`, restauración del foco y bloqueo del desplazamiento; botones de descarga y abrir en pestaña; estados de carga, error y reintento; aviso claro para tipos no soportados o texto/CSV de más de 256 KB.
+- [x] Miniaturas perezosas en el chat para imágenes y PDF con `IntersectionObserver`, placeholder de proporción estable y sin peticiones fuera de pantalla; los adjuntos se abren con botones en lugar de enlaces de descarga directa.
+- [x] Servidor: mismo endpoint y comprobación de permisos de canal, rangos HTTP (`206`, `Accept-Ranges`, `Content-Range`, `416`), MIME inline seguro (sin HTML ni SVG) y `X-Frame-Options: SAMEORIGIN` solo para `/api/files/` para el visor PDF; texto/CSV grande se sirve como descarga.
+- [x] Pruebas nuevas de servidor (rangos, permisos, MIME seguro y límites) y cliente (clasificación, CSV, PDF, tiempos y zoom), `pnpm check` en verde y presupuesto revisado a **225/47/272 KB** con justificación en `docs/PLAN.md` y `AGENTS.md`.
+- [x] Documentación: README y traducciones, guía [docs/FILES.md](docs/FILES.md), paridad, arquitectura, roadmap, plan y changelog.
+- [ ] **Para los siguientes hitos:** cuotas por espacio, más tipos de documento (ZIP/Office) y edición de archivos.
+
 ## Fase 3 — Búsqueda, archivos y retención
 
 **Estado: parcial, con búsqueda de texto completo local funcionando.**
 
 - [x] Índice de texto completo con permisos por canal (FTS5 de SQLite; OpenSearch queda para escala mayor).
-- [ ] Vistas previas de documentos, vídeo y audio.
+- [x] Vistas previas propias de imágenes, PDF, vídeo, audio, texto, Markdown y CSV pequeños con miniaturas perezosas, permisos, rangos HTTP y presupuesto revisado (hito de vistas previas de archivos).
 - [ ] Cuotas, tipos permitidos y análisis de archivos.
 - [ ] Retención configurable y exportación de un espacio.
 - [ ] Almacenamiento S3 compatible para despliegues grandes.
