@@ -132,9 +132,21 @@ export function CommandPalette({
         id: `dm-${dm.id}`,
         section: 'Mensajes directos',
         label: dm.name,
-        hint: dm.lastMessagePreview ? `DM · ${dm.lastMessagePreview}` : 'Mensaje directo',
-        icon: <Avatar name={dm.name} color={dm.dmUser?.avatarColor} size={22} />,
-        keywords: `dm mensaje directo ${dm.name}`,
+        hint: dm.dmGroup
+          ? dm.lastMessagePreview
+            ? `Grupo · ${dm.lastMessagePreview}`
+            : `Grupo · ${dm.memberCount} personas`
+          : dm.lastMessagePreview
+            ? `DM · ${dm.lastMessagePreview}`
+            : 'Mensaje directo',
+        icon: (
+          <Avatar
+            name={dm.name}
+            color={dm.dmGroup ? (dm.dmColor ?? undefined) : dm.dmUser?.avatarColor}
+            size={22}
+          />
+        ),
+        keywords: `dm mensaje directo grupo ${dm.name}`,
         run: () => actions.onOpenChannel(dm.id),
       })
     }

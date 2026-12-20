@@ -851,6 +851,29 @@ const migrations: Migration[] = [
       CREATE INDEX idx_backup_runs_created ON backup_runs(created_at DESC);
     `,
   },
+  {
+    version: 12,
+    sql: `
+      ALTER TABLE channels ADD COLUMN dm_group INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE channels ADD COLUMN dm_name TEXT NOT NULL DEFAULT '';
+      ALTER TABLE channels ADD COLUMN dm_color TEXT NOT NULL DEFAULT '';
+    `,
+  },
+  {
+    version: 13,
+    sql: `
+      CREATE TABLE drafts (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+        thread_id TEXT NOT NULL DEFAULT '',
+        content TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, channel_id, thread_id)
+      );
+      CREATE INDEX idx_drafts_workspace_user ON drafts(workspace_id, user_id);
+    `,
+  },
 ]
 
 export function openDatabase(dbPath: string): Db {

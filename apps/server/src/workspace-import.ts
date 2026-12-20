@@ -167,6 +167,9 @@ const exportSchema = z
           description: z.string().max(2000),
           kind: z.enum(['public', 'private', 'dm']),
           dmKey: nullableShortTextSchema,
+          dmGroup: z.boolean().optional(),
+          dmName: nullableShortTextSchema.optional(),
+          dmColor: nullableShortTextSchema.optional(),
           createdBy: idSchema,
           lastSeq: integerSchema,
           createdAt: timestampSchema,
@@ -1128,15 +1131,18 @@ export async function importWorkspace(
             run(
               db,
               `INSERT INTO channels
-                 (id, workspace_id, name, description, kind, dm_key, created_by, last_seq, created_at,
-                  channel_type, post_permission, archived_at, archived_by)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                 (id, workspace_id, name, description, kind, dm_key, dm_group, dm_name, dm_color,
+                  created_by, last_seq, created_at, channel_type, post_permission, archived_at, archived_by)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
               channel.id,
               data.workspace.id,
               channel.name,
               channel.description,
               channel.kind,
               channel.dmKey,
+              channel.dmGroup ? 1 : 0,
+              channel.dmName ?? '',
+              channel.dmColor ?? '',
               channel.createdBy,
               channel.lastSeq,
               channel.createdAt,

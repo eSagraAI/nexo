@@ -541,6 +541,8 @@ export function AddMembersModal({
 }) {
   const [added, setAdded] = useState<Set<string>>(new Set())
   const [addingId, setAddingId] = useState<string | null>(null)
+  const isDm = channel.kind === 'dm'
+  const label = isDm ? channel.name : `#${channel.name}`
   const candidates = useMemo(
     () =>
       members.filter((member) => !channel.memberIds.includes(member.id) && !added.has(member.id)),
@@ -554,7 +556,7 @@ export function AddMembersModal({
       const updated = await api.addChannelMember(channel.id, member.id)
       setAdded((current) => new Set(current).add(member.id))
       await onAdded(updated)
-      onToast(`${member.name} se unió a #${channel.name}.`, 'success')
+      onToast(`${member.name} se unió a ${label}.`, 'success')
     } catch (caught) {
       onToast(errorMessage(caught), 'error')
     } finally {
@@ -564,8 +566,12 @@ export function AddMembersModal({
 
   return (
     <Modal
-      title={`Añadir personas a #${channel.name}`}
-      subtitle="Elige a quién quieres dentro de este canal."
+      title={`Añadir personas a ${label}`}
+      subtitle={
+        isDm
+          ? 'Elige a quién quieres añadir al grupo.'
+          : 'Elige a quién quieres dentro de este canal.'
+      }
       onClose={onClose}
       footer={
         <button type="button" className="btn-ghost" onClick={onClose}>
@@ -579,13 +585,19 @@ export function AddMembersModal({
             <Users size={24} aria-hidden="true" />
           </span>
           <h3>Todo el espacio ya está aquí</h3>
-          <p>No quedan personas por añadir a este canal.</p>
+          <p>No quedan personas por añadir {isDm ? 'a este grupo' : 'a este canal'}.</p>
         </div>
       ) : (
         <div className="add-list">
           {candidates.map((member) => (
             <div className="add-row" key={member.id}>
-              <Avatar name={member.name} color={member.avatarColor} size={34} />
+              <Avatar
+                name={member.name}
+                color={member.avatarColor}
+                src={member.avatarUrl}
+                size={34}
+                agent={member.isAgent}
+              />
               <div className="add-body">
                 <strong>{member.name}</strong>
                 <span>{member.title || member.email}</span>

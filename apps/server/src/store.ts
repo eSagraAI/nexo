@@ -1,27 +1,29 @@
-import type {
-  ActivityChannel,
-  ActivityItem,
-  ActivityResponse,
-  Attachment,
-  BootstrapResponse,
-  ChannelKind,
-  ChannelSummary,
-  ChannelType,
-  CustomEmoji,
-  ForumPostPermission,
-  Message,
-  MessageDetailResponse,
-  PinnedMessagesResponse,
-  ReactionGroup,
-  SavedMessage,
-  SavedMessagesResponse,
-  ThreadResponse,
-  User,
-  UserSummary,
-  WorkspaceInfo,
-  WorkspaceMember,
-  WorkspaceRole,
-  WorkspaceSummary,
+import {
+  type ActivityChannel,
+  type ActivityItem,
+  type ActivityResponse,
+  type Attachment,
+  type BootstrapResponse,
+  type ChannelKind,
+  type ChannelSummary,
+  type ChannelType,
+  type CustomEmoji,
+  DM_GROUP_COLORS,
+  type DraftSummary,
+  type ForumPostPermission,
+  type Message,
+  type MessageDetailResponse,
+  type PinnedMessagesResponse,
+  type ReactionGroup,
+  type SavedMessage,
+  type SavedMessagesResponse,
+  type ThreadResponse,
+  type User,
+  type UserSummary,
+  type WorkspaceInfo,
+  type WorkspaceMember,
+  type WorkspaceRole,
+  type WorkspaceSummary,
 } from '@nexo/shared'
 import { all, type Db, get, run } from './db.js'
 import { extractLinkPreviews, serializeEmbed } from './embeds.js'
@@ -71,6 +73,9 @@ export interface ChannelRow {
   channel_type: ChannelType
   post_permission: ForumPostPermission
   dm_key: string | null
+  dm_group: number
+  dm_name: string
+  dm_color: string
   created_by: string
   last_seq: number
   archived_at: string | null
@@ -356,6 +361,68 @@ export function getDmOtherUser(db: Db, channelId: string, viewerId: string): Use
   )
 }
 
+export function dmGroupColor(seed: string): string {
+  let hash = 0
+  for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return DM_GROUP_COLORS[hash % DM_GROUP_COLORS.length] ?? DM_GROUP_COLORS[0]
+}
+
+function firstNameOf(name: string): string {
+  return name.trim().split(/\s+/)[0] || name
+}
+
+export interface DmDisplayInfo {
+  /** Nombre visible para quien mira: el de la otra persona o el del grupo. */
+  name: string
+  color: string | null
+  user: UserSummary | null
+  group: boolean
+}
+
+/** Resuelve el nombre y el color visibles de un mensaje directo (1:1 o de grupo). */
+export function resolveDmDisplay(db: Db, row: ChannelRow, viewerId: string): DmDisplayInfo {
+  if (row.dm_group === 1) {
+    const others = all<{ id: string; name: string }>(
+      db,
+      `SELECT u.id AS id, u.name AS name FROM channel_members cm
+       JOIN users u ON u.id = cm.user_id
+       WHERE cm.channel_id = ? AND cm.user_id != ?
+       ORDER BY cm.joined_at ASC, lower(u.name) ASC`,
+      row.id,
+      viewerId,
+    )
+    const generated =
+      others.length > 0 ? others.map((other) => firstNameOf(other.name)).join(', ') : 'Grupo'
+    const custom = row.dm_name.trim()
+    return {
+      name: (custom || generated).slice(0, 60),
+      color: row.dm_color.trim() || dmGroupColor(row.id),
+      user: null,
+      group: true,
+    }
+  }
+  const other = getDmOtherUser(db, row.id, viewerId)
+  return {
+    name: other?.name ?? 'Mensaje directo',
+    color: other?.avatar_color ?? null,
+    user: other ? toUserSummary(other) : null,
+    group: false,
+  }
+}
+
+export function dmOwnerIdOf(db: Db, channelId: string): string | null {
+  return (
+    get<{ user_id: string }>(
+      db,
+      `SELECT cm.user_id FROM channel_members cm
+       JOIN users u ON u.id = cm.user_id
+       WHERE cm.channel_id = ? AND cm.role = 'owner'
+       ORDER BY cm.joined_at ASC LIMIT 1`,
+      channelId,
+    )?.user_id ?? null
+  )
+}
+
 export function messageMentionsUser(content: string, name: string): boolean {
   const first = name.trim().split(/\s+/)[0]
   if (!first) return false
@@ -426,11 +493,8 @@ export function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: strin
     row.id,
   )
 
-  let dmUser: UserSummary | null = null
-  if (row.kind === 'dm') {
-    const other = getDmOtherUser(db, row.id, viewerId)
-    if (other) dmUser = toUserSummary(other)
-  }
+  const dmInfo = row.kind === 'dm' ? resolveDmDisplay(db, row, viewerId) : null
+  const dmUser = dmInfo?.user ?? null
 
   let lastMessagePreview: string | null = null
   if (lastMessage) {
@@ -443,11 +507,16 @@ export function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: strin
       ? firstUnreadSeqForChannel(db, row.id, viewerId, lastReadSeq)
       : null
 
+  const dmGroup = row.kind === 'dm' && row.dm_group === 1
   return {
     id: row.id,
     workspaceId: row.workspace_id,
-    name: row.kind === 'dm' ? (dmUser?.name ?? 'Mensaje directo') : row.name,
-    description: row.kind === 'dm' ? dmUser?.title || 'Mensaje directo' : row.description,
+    name: dmInfo ? dmInfo.name : row.name,
+    description: dmInfo
+      ? dmGroup
+        ? `Grupo · ${memberCount} ${memberCount === 1 ? 'persona' : 'personas'}`
+        : dmUser?.title || 'Mensaje directo'
+      : row.description,
     kind: row.kind,
     channelType: row.channel_type,
     postPermission: row.post_permission,
@@ -465,6 +534,10 @@ export function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: strin
     firstUnreadSeq,
     dmUserId: dmUser?.id ?? null,
     dmUser,
+    dmGroup,
+    dmColor: dmGroup ? (dmInfo?.color ?? null) : null,
+    dmName: dmGroup ? row.dm_name.trim() || null : null,
+    dmOwnerId: dmGroup ? dmOwnerIdOf(db, row.id) : null,
     lastMessagePreview,
     lastMessageAt: lastMessage?.created_at ?? null,
     lastMessageAuthorId: lastMessage?.user_id ?? null,
@@ -618,6 +691,30 @@ export function listBootstrap(
   const favorites = listFavoriteIds(db, workspace.id, viewerId).filter((id) =>
     accessibleIds.has(id),
   )
+  const draftRows = all<{
+    channel_id: string
+    thread_id: string
+    content: string
+    updated_at: string
+  }>(
+    db,
+    `SELECT d.channel_id, d.thread_id, d.content, d.updated_at FROM drafts d
+     JOIN channels c ON c.id = d.channel_id
+     JOIN channel_members cm ON cm.channel_id = d.channel_id AND cm.user_id = d.user_id
+     WHERE d.workspace_id = ? AND d.user_id = ?
+     ORDER BY d.updated_at DESC LIMIT 100`,
+    workspace.id,
+    viewerId,
+  )
+  const drafts: DraftSummary[] = draftRows.map((row) => {
+    const clean = row.content.replace(/\s+/g, ' ').trim()
+    return {
+      channelId: row.channel_id,
+      threadId: row.thread_id || null,
+      preview: clean.length > 90 ? `${clean.slice(0, 89)}…` : clean,
+      updatedAt: row.updated_at,
+    }
+  })
 
   return {
     workspace: toWorkspaceInfo(workspace),
@@ -628,6 +725,7 @@ export function listBootstrap(
     onlineUserIds: onlineUserIds.filter((id) => memberIds.has(id)),
     favorites,
     emojis: listCustomEmojis(db, workspace.id),
+    drafts,
   }
 }
 
@@ -876,13 +974,15 @@ export function getMessageDetail(
 }
 
 export function toActivityChannel(db: Db, channel: ChannelRow, viewerId: string): ActivityChannel {
-  const dmUser = channel.kind === 'dm' ? getDmOtherUser(db, channel.id, viewerId) : undefined
+  const dmInfo = channel.kind === 'dm' ? resolveDmDisplay(db, channel, viewerId) : null
   return {
     id: channel.id,
-    name: channel.kind === 'dm' ? (dmUser?.name ?? 'Mensaje directo') : channel.name,
+    name: dmInfo ? dmInfo.name : channel.name,
     kind: channel.kind,
     channelType: channel.channel_type,
-    dmUserId: dmUser?.id ?? null,
+    dmUserId: dmInfo?.user?.id ?? null,
+    dmGroup: dmInfo?.group ?? false,
+    dmColor: dmInfo?.group ? dmInfo.color : null,
   }
 }
 

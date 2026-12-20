@@ -8,6 +8,7 @@ import {
   Bookmark,
   Bot,
   CalendarClock,
+  Check,
   ChevronDown,
   Compass,
   Hash,
@@ -26,12 +27,15 @@ import {
   Sun,
   UserPlus,
   UserRound,
+  Users,
   WifiOff,
   X,
   Zap,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { DesktopInfo } from '../lib/desktop'
+import { filterDmCandidates, groupColorFor, toggleGroupMember } from '../lib/dm'
+import { conversationDraft, draftChannelIds } from '../lib/drafts'
 import { moveFavorite, orderFavoriteChannels } from '../lib/favorites'
 import { cn } from '../lib/format'
 import { isDndActive } from '../lib/notifications'
@@ -114,6 +118,7 @@ interface SidebarProps {
   onOpenProfile: () => void
   onLogout: () => void
   onOpenDm: (userId: string) => void
+  onCreateGroupDm: (userIds: string[]) => void
   onOpenPalette: () => void
   onOpenActivity: () => void
   onOpenSaved: () => void
@@ -159,6 +164,7 @@ export function Sidebar({
   onOpenProfile,
   onLogout,
   onOpenDm,
+  onCreateGroupDm,
   onOpenPalette,
   onOpenActivity,
   onOpenSaved,
@@ -190,9 +196,12 @@ export function Sidebar({
   const [sections, setSections] = useState<Record<SectionKey, boolean>>(readSections)
   const [menuOpen, setMenuOpen] = useState(false)
   const [dmPickerOpen, setDmPickerOpen] = useState(false)
+  const [dmMode, setDmMode] = useState<'direct' | 'group'>('direct')
   const [dmQuery, setDmQuery] = useState('')
+  const [groupSelected, setGroupSelected] = useState<string[]>([])
   const dmPickerRef = useRef<HTMLDivElement>(null)
   const dmSearchRef = useRef<HTMLInputElement>(null)
+  const draftIds = useMemo(() => draftChannelIds(boot.drafts), [boot.drafts])
 
   const myRole = boot.members.find((member) => member.id === me.id)?.role ?? 'member'
   const sortedChannels = useMemo(
@@ -237,13 +246,21 @@ export function Sidebar({
     [activeChannels, favoriteIds, favoriteOrder],
   )
   const favoriteCount = favoriteChannels.length
-  const dmCandidates = useMemo(() => {
-    const needle = dmQuery.trim().toLocaleLowerCase('es')
-    return sortedMembers.filter(
-      (member) =>
-        member.id !== me.id && (!needle || member.name.toLocaleLowerCase('es').includes(needle)),
-    )
-  }, [sortedMembers, me.id, dmQuery])
+  const dmCandidates = useMemo(
+    () =>
+      filterDmCandidates(
+        sortedMembers.filter((member) => member.id !== me.id),
+        dmQuery,
+      ),
+    [sortedMembers, me.id, dmQuery],
+  )
+
+  const closeDmPicker = () => {
+    setDmPickerOpen(false)
+    setDmQuery('')
+    setDmMode('direct')
+    setGroupSelected([])
+  }
 
   const activityTotal = activityCounts.mentions + activityCounts.threads + activityCounts.unread
 
@@ -251,7 +268,12 @@ export function Sidebar({
     if (!dmPickerOpen) return
     dmSearchRef.current?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setDmPickerOpen(false)
+      if (event.key === 'Escape') {
+        setDmPickerOpen(false)
+        setDmQuery('')
+        setDmMode('direct')
+        setGroupSelected([])
+      }
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
@@ -306,6 +328,11 @@ export function Sidebar({
             <Hash size={15} aria-hidden="true" />
           )}
           <span className="side-row-label">{channel.name}</span>
+          {draftIds.has(channel.id) && (
+            <span className="side-draft-tag" title="Tiene un borrador sin enviar">
+              Borrador
+            </span>
+          )}
           {channel.unreadCount > 0 && (
             <span className="side-badge">
               {channel.unreadCount > 99 ? '99+' : channel.unreadCount}
@@ -368,7 +395,9 @@ export function Sidebar({
   const renderDmRow = (dm: ChannelSummary) => {
     const active = dm.id === activeChannelId
     const unread = dm.unreadCount > 0
-    const online = dm.dmUserId ? onlineIds.has(dm.dmUserId) : false
+    const isGroup = Boolean(dm.dmGroup)
+    const online = !isGroup && dm.dmUserId ? onlineIds.has(dm.dmUserId) : false
+    const draft = conversationDraft(boot.drafts, dm.id)
     return (
       <div
         key={dm.id}
@@ -382,30 +411,44 @@ export function Sidebar({
         >
           <Avatar
             name={dm.dmUser?.name ?? dm.name}
-            color={dm.dmUser?.avatarColor}
-            src={dm.dmUser?.avatarUrl}
+            color={isGroup ? (dm.dmColor ?? groupColorFor(dm.name)) : dm.dmUser?.avatarColor}
+            src={isGroup ? null : dm.dmUser?.avatarUrl}
             size={26}
-            presence={dm.dmUserId ? (online ? 'online' : 'offline') : null}
-            agent={dm.dmUser?.isAgent}
+            presence={isGroup ? null : dm.dmUserId ? (online ? 'online' : 'offline') : null}
+            agent={isGroup ? false : dm.dmUser?.isAgent}
           />
           <span className="side-dm-body">
             <span className="side-dm-name">
               {dm.name}
+              {isGroup && (
+                <span className="side-group-count" title={`${dm.memberCount} personas en el grupo`}>
+                  <Users size={11} aria-hidden="true" />
+                  {dm.memberCount}
+                </span>
+              )}
               {dm.dmUser && !dm.dmUser.isAgent && (
                 <StatusChip user={dm.dmUser} variant="inline" className="side-dm-status" />
               )}
-              {dm.dmUserId && inCallIds.has(dm.dmUserId) && (
+              {!isGroup && dm.dmUserId && inCallIds.has(dm.dmUserId) && (
                 <span className="side-call-chip" title="En llamada">
                   <PhoneCall size={11} aria-hidden="true" />
                   <span className="visually-hidden">En llamada</span>
                 </span>
               )}
             </span>
-            {dm.lastMessagePreview && (
-              <span className="side-dm-preview">
-                {dm.lastMessageAuthorId === me.id ? 'Tú: ' : ''}
-                {dm.lastMessagePreview}
+            {draft ? (
+              <span className="side-dm-preview is-draft">
+                <span className="side-draft-tag">Borrador</span>
+                {draft.threadId ? 'Hilo: ' : ''}
+                {draft.preview}
               </span>
+            ) : (
+              dm.lastMessagePreview && (
+                <span className="side-dm-preview">
+                  {dm.lastMessageAuthorId === me.id ? 'Tú: ' : ''}
+                  {dm.lastMessagePreview}
+                </span>
+              )
             )}
           </span>
           {dm.unreadCount > 0 && (
@@ -631,12 +674,12 @@ export function Sidebar({
                   type="button"
                   className={cn('side-add', dmPickerOpen && 'is-active')}
                   onClick={() => {
-                    setDmPickerOpen((current) => !current)
-                    setDmQuery('')
+                    if (dmPickerOpen) closeDmPicker()
+                    else setDmPickerOpen(true)
                   }}
-                  aria-label="Escribir a una persona"
+                  aria-label="Nuevo mensaje"
                   aria-expanded={dmPickerOpen}
-                  title="Escribir a una persona"
+                  title="Nuevo mensaje"
                 >
                   <Plus size={15} />
                 </button>
@@ -647,24 +690,44 @@ export function Sidebar({
                 <button
                   type="button"
                   className="popover-backdrop"
-                  aria-label="Cerrar selector de persona"
-                  onClick={() => setDmPickerOpen(false)}
+                  aria-label="Cerrar selector de nuevo mensaje"
+                  onClick={closeDmPicker}
                 />
                 <div
                   className="dm-picker"
                   ref={dmPickerRef}
                   role="dialog"
-                  aria-label="Nuevo mensaje directo"
+                  aria-label="Nuevo mensaje"
                 >
                   <div className="dm-picker-head">
-                    <strong>Escribir a…</strong>
+                    <strong>Nuevo mensaje</strong>
                     <button
                       type="button"
                       className="icon-btn"
-                      onClick={() => setDmPickerOpen(false)}
+                      onClick={closeDmPicker}
                       aria-label="Cerrar"
                     >
                       <X size={15} />
+                    </button>
+                  </div>
+                  <div className="dm-picker-tabs" role="tablist" aria-label="Tipo de conversación">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={dmMode === 'direct'}
+                      className={cn('dm-picker-tab', dmMode === 'direct' && 'is-active')}
+                      onClick={() => setDmMode('direct')}
+                    >
+                      Directo
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={dmMode === 'group'}
+                      className={cn('dm-picker-tab', dmMode === 'group' && 'is-active')}
+                      onClick={() => setDmMode('group')}
+                    >
+                      Grupo
                     </button>
                   </div>
                   <div className="dm-picker-search">
@@ -673,55 +736,127 @@ export function Sidebar({
                       type="text"
                       value={dmQuery}
                       onChange={(event) => setDmQuery(event.target.value)}
-                      placeholder="Buscar a una persona"
-                      aria-label="Buscar a una persona"
+                      placeholder={dmMode === 'group' ? 'Buscar personas' : 'Buscar a una persona'}
+                      aria-label="Buscar personas"
                       ref={dmSearchRef}
                     />
                   </div>
+                  {dmMode === 'group' && groupSelected.length > 0 && (
+                    <div className="dm-picker-selected">
+                      {groupSelected.map((id) => {
+                        const member = sortedMembers.find((item) => item.id === id)
+                        if (!member) return null
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            className="dm-picker-chip"
+                            onClick={() => setGroupSelected(toggleGroupMember(groupSelected, id))}
+                            aria-label={`Quitar a ${member.name} de la selección`}
+                            title={`Quitar a ${member.name}`}
+                          >
+                            <Avatar
+                              name={member.name}
+                              color={member.avatarColor}
+                              src={member.avatarUrl}
+                              size={18}
+                              agent={member.isAgent}
+                            />
+                            {member.name}
+                            <X size={11} aria-hidden="true" />
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
                   <div className="dm-picker-list">
                     {dmCandidates.length === 0 && (
                       <p className="dm-picker-empty">No hay nadie con ese nombre.</p>
                     )}
-                    {dmCandidates.map((member) => (
+                    {dmCandidates.map((member) => {
+                      const selected = groupSelected.includes(member.id)
+                      return (
+                        <button
+                          key={member.id}
+                          type="button"
+                          className={cn(
+                            'dm-picker-row',
+                            dmMode === 'group' && selected && 'is-selected',
+                          )}
+                          aria-pressed={dmMode === 'group' ? selected : undefined}
+                          onClick={() => {
+                            if (dmMode === 'group') {
+                              setGroupSelected(toggleGroupMember(groupSelected, member.id))
+                              return
+                            }
+                            closeDmPicker()
+                            onOpenDm(member.id)
+                            onCloseMobile()
+                          }}
+                        >
+                          {dmMode === 'group' && (
+                            <span
+                              className={cn('dm-picker-check', selected && 'is-checked')}
+                              aria-hidden="true"
+                            >
+                              {selected && <Check size={12} />}
+                            </span>
+                          )}
+                          <Avatar
+                            name={member.name}
+                            color={member.avatarColor}
+                            src={member.avatarUrl}
+                            size={26}
+                            presence={onlineIds.has(member.id) ? 'online' : 'offline'}
+                            agent={member.isAgent}
+                          />
+                          <span>
+                            <span className="dm-picker-name">
+                              <strong>{member.name}</strong>
+                              {!member.isAgent && <StatusChip user={member} variant="inline" />}
+                            </span>
+                            <em>
+                              {member.isAgent
+                                ? member.agent?.description || 'Agente · mensaje directo'
+                                : member.title || 'Enviar mensaje directo'}
+                            </em>
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {dmMode === 'group' && (
+                    <div className="dm-picker-foot">
+                      <span className="dm-picker-count">
+                        {groupSelected.length < 2
+                          ? 'Elige al menos 2 personas'
+                          : `${groupSelected.length} ${groupSelected.length === 1 ? 'persona' : 'personas'}`}
+                      </span>
                       <button
-                        key={member.id}
                         type="button"
-                        className="dm-picker-row"
+                        className="btn-primary btn-sm dm-picker-create"
+                        disabled={groupSelected.length < 2}
                         onClick={() => {
-                          setDmPickerOpen(false)
-                          onOpenDm(member.id)
+                          const ids = [...groupSelected]
+                          closeDmPicker()
                           onCloseMobile()
+                          onCreateGroupDm(ids)
                         }}
                       >
-                        <Avatar
-                          name={member.name}
-                          color={member.avatarColor}
-                          src={member.avatarUrl}
-                          size={26}
-                          presence={onlineIds.has(member.id) ? 'online' : 'offline'}
-                          agent={member.isAgent}
-                        />
-                        <span>
-                          <span className="dm-picker-name">
-                            <strong>{member.name}</strong>
-                            {!member.isAgent && <StatusChip user={member} variant="inline" />}
-                          </span>
-                          <em>
-                            {member.isAgent
-                              ? member.agent?.description || 'Agente · mensaje directo'
-                              : member.title || 'Enviar mensaje directo'}
-                          </em>
-                        </span>
+                        <Users size={13} aria-hidden="true" />
+                        Crear grupo
                       </button>
-                    ))}
-                  </div>
+                    </div>
+                  )}
                 </div>
               </>
             )}
             {sections.dms && (
               <div className="side-list">
                 {sortedDms.length === 0 && (
-                  <p className="side-empty">Abre una conversación con el botón +.</p>
+                  <p className="side-empty">
+                    Abre una conversación o crea un grupo con el botón +.
+                  </p>
                 )}
                 {sortedDms.map((dm) => renderDmRow(dm))}
               </div>

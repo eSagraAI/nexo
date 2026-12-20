@@ -380,6 +380,9 @@ function buildExportPlan(
     description: string
     kind: string
     dm_key: string | null
+    dm_group: number
+    dm_name: string
+    dm_color: string
     created_by: string
     last_seq: number
     created_at: string
@@ -389,8 +392,8 @@ function buildExportPlan(
     archived_by: string | null
   }>(
     db,
-    `SELECT id, name, description, kind, dm_key, created_by, last_seq, created_at,
-            channel_type, post_permission, archived_at, archived_by
+    `SELECT id, name, description, kind, dm_key, dm_group, dm_name, dm_color, created_by,
+            last_seq, created_at, channel_type, post_permission, archived_at, archived_by
      FROM channels WHERE workspace_id = ? ORDER BY created_at ASC, id ASC`,
     workspaceId,
   ).map((row) => ({
@@ -399,6 +402,9 @@ function buildExportPlan(
     description: row.description,
     kind: row.kind,
     dmKey: nullableText(row.dm_key),
+    dmGroup: row.dm_group === 1,
+    dmName: nullableText(row.dm_name),
+    dmColor: nullableText(row.dm_color),
     createdBy: row.created_by,
     lastSeq: row.last_seq,
     createdAt: row.created_at,

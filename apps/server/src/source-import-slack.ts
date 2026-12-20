@@ -158,6 +158,7 @@ function findSlackRoot(archive: ZipArchive): string {
 interface ChannelSeed {
   id: string
   kind: 'public' | 'private' | 'dm'
+  dmGroup?: boolean
   rawName: string
   label: string
   description: string
@@ -360,7 +361,11 @@ export async function parseSlackSource(
     const seedIds = new Set<string>()
     let invalidIndexEntries = 0
 
-    const parseSeed = (indexValue: unknown, kind: 'public' | 'private' | 'dm'): void => {
+    const parseSeed = (
+      indexValue: unknown,
+      kind: 'public' | 'private' | 'dm',
+      dmGroup = false,
+    ): void => {
       const item = asRecord(indexValue)
       const id = item && typeof item.id === 'string' ? item.id.trim() : ''
       if (!item || !id) {
@@ -382,6 +387,7 @@ export async function parseSlackSource(
         seeds.push({
           id,
           kind,
+          dmGroup,
           rawName,
           label,
           description: '',
@@ -419,17 +425,17 @@ export async function parseSlackSource(
       })
     }
 
-    for (const [indexName, kind] of [
-      ['channels.json', 'public'],
-      ['groups.json', 'private'],
-      ['dms.json', 'dm'],
-      ['mpims.json', 'dm'],
+    for (const [indexName, kind, dmGroup] of [
+      ['channels.json', 'public', false],
+      ['groups.json', 'private', false],
+      ['dms.json', 'dm', false],
+      ['mpims.json', 'dm', true],
     ] as const) {
       const raw = await readJsonEntry(archive, root, indexName, true)
       if (raw === null) continue
       const list = asArray(raw)
       if (!list) sourceError(`El archivo «${indexName}» no tiene el formato esperado.`)
-      for (const item of list) parseSeed(item, kind)
+      for (const item of list) parseSeed(item, kind, dmGroup)
     }
 
     for (const seed of seeds) {
@@ -815,14 +821,16 @@ export async function parseSlackSource(
         0,
       )
 
+      const uniqueMemberKeys = uniqueStrings(memberKeys)
       convertingChannels.push({
         sourceKey: `slack:${seed.id}`,
         name: channelName,
         kind: seed.kind,
+        dmGroup: seed.kind === 'dm' && (seed.dmGroup === true || uniqueMemberKeys.length > 2),
         description: seed.description,
         createdAt: seed.createdAt ?? earliest ?? nowIso,
         creatorKey: channelCreatorKey,
-        memberKeys: uniqueStrings(memberKeys),
+        memberKeys: uniqueMemberKeys,
         messages: parsedMessages,
       })
       channelIndex += 1

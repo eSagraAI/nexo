@@ -1,5 +1,6 @@
 import {
   type ChannelAssets,
+  type DraftSummary,
   FILE_MAX_BYTES,
   MESSAGE_MAX_LENGTH,
   type WorkspaceMember,
@@ -23,12 +24,20 @@ import {
   type DragEvent,
   type FormEvent,
   type KeyboardEvent,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react'
 import { api } from '../api'
+import {
+  clearLocalDraft,
+  DRAFT_DEBOUNCE_MS,
+  draftPreview,
+  readLocalDraft,
+  writeLocalDraft,
+} from '../lib/drafts'
 import { cn, firstNameOf, formatBytes, normalizeText } from '../lib/format'
 import { defaultScheduleDate, fromDateTimeLocalValue, toDateTimeLocalValue } from '../lib/schedule'
 import { Avatar } from './Avatar'
@@ -52,6 +61,15 @@ interface ComposerProps {
   currentUserId?: string
   channelId?: string
   topicId?: string | null
+  /** Sincroniza el borrador con el servidor (chat, DM e hilos). */
+  syncDraft?: boolean
+  /** Hilo destino del borrador; null o vacío para el compositor principal. */
+  threadId?: string | null
+  onDraftStateChange?: (
+    channelId: string,
+    threadId: string | null,
+    draft: DraftSummary | null,
+  ) => void
   onSend: (
     content: string,
     files: File[],
@@ -75,15 +93,18 @@ export function Composer({
   currentUserId,
   channelId,
   topicId,
+  syncDraft = false,
+  threadId = null,
+  onDraftStateChange,
   onSend,
   onSchedule,
   onTyping,
   onStopTyping,
 }: ComposerProps) {
-  const storageKey = `nexo.draft.${draftKey}`
+  const syncEnabled = Boolean(syncDraft && channelId)
   const [text, setText] = useState(() => {
     try {
-      return localStorage.getItem(storageKey) ?? ''
+      return readLocalDraft(localStorage, draftKey)
     } catch {
       return ''
     }
@@ -105,6 +126,63 @@ export function Composer({
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const lastTypingRef = useRef(0)
+  const textRef = useRef(text)
+  const dirtyRef = useRef(false)
+  const lastSavedRef = useRef('')
+  const saveTimerRef = useRef<number | null>(null)
+  const draftStateRef = useRef(onDraftStateChange)
+  draftStateRef.current = onDraftStateChange
+
+  const persistDraft = useCallback(
+    (content: string, keepalive: boolean) => {
+      if (!syncEnabled || !channelId) return
+      const normalized = content.trim() ? content : ''
+      void api
+        .saveDraft(channelId, { threadId, content: normalized }, keepalive)
+        .then((result) => {
+          lastSavedRef.current = normalized
+          draftStateRef.current?.(channelId, threadId, result.draft)
+        })
+        .catch(() => {
+          // Sin conexión el borrador local sigue guardado y se reintenta al escribir.
+        })
+    },
+    [channelId, syncEnabled, threadId],
+  )
+
+  const scheduleServerSave = useCallback(
+    (content: string) => {
+      if (!syncEnabled) return
+      if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = window.setTimeout(() => {
+        saveTimerRef.current = null
+        persistDraft(content, false)
+      }, DRAFT_DEBOUNCE_MS)
+    },
+    [persistDraft, syncEnabled],
+  )
+
+  const clearDraft = useCallback(() => {
+    dirtyRef.current = false
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
+    lastSavedRef.current = ''
+    textRef.current = ''
+    try {
+      clearLocalDraft(localStorage, draftKey)
+    } catch {
+      // Sin acceso al almacenamiento local.
+    }
+    if (!syncEnabled || !channelId) {
+      return
+    }
+    void api
+      .saveDraft(channelId, { threadId, content: '' })
+      .then(() => draftStateRef.current?.(channelId, threadId, null))
+      .catch(() => draftStateRef.current?.(channelId, threadId, null))
+  }, [channelId, draftKey, syncEnabled, threadId])
 
   const mentionCandidates = useMemo(() => {
     if (mentionQuery === null) return []
@@ -129,14 +207,71 @@ export function Composer({
     textarea.style.height = `${Math.min(textarea.scrollHeight, 220)}px`
   }, [text])
 
+  // Restaura el borrador guardado en servidor si este dispositivo no tiene nada local.
   useEffect(() => {
+    if (!syncEnabled || !channelId) return
+    let cancelled = false
+    void api
+      .channelDrafts(channelId)
+      .then((data) => {
+        if (cancelled) return
+        const serverDraft = data.drafts.find((draft) => draft.threadId === threadId)
+        const serverContent = serverDraft?.content ?? ''
+        const local = textRef.current
+        if (!dirtyRef.current && !local.trim() && serverContent.trim()) {
+          textRef.current = serverContent
+          lastSavedRef.current = serverContent
+          setText(serverContent)
+          try {
+            writeLocalDraft(localStorage, draftKey, serverContent)
+          } catch {
+            // Sin acceso al almacenamiento local.
+          }
+          draftStateRef.current?.(channelId, threadId, {
+            channelId,
+            threadId,
+            preview: draftPreview(serverContent),
+            updatedAt: serverDraft?.updatedAt ?? new Date().toISOString(),
+          })
+          return
+        }
+        if (local.trim() && local !== serverContent) {
+          // Lo escrito en este dispositivo es más reciente: se sube al servidor.
+          persistDraft(local, false)
+        } else {
+          lastSavedRef.current = serverContent.trim() ? serverContent : ''
+        }
+      })
+      .catch(() => {
+        // Sin conexión se conserva el borrador local.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [channelId, draftKey, persistDraft, syncEnabled, threadId])
+
+  useEffect(() => {
+    textRef.current = text
     try {
-      if (text.trim()) localStorage.setItem(storageKey, text)
-      else localStorage.removeItem(storageKey)
+      writeLocalDraft(localStorage, draftKey, text)
     } catch {
       // El almacenamiento local puede estar deshabilitado.
     }
-  }, [text, storageKey])
+    if (syncEnabled && dirtyRef.current) scheduleServerSave(text)
+  }, [draftKey, scheduleServerSave, syncEnabled, text])
+
+  // Al salir del compositor se envía lo pendiente para no perder lo escrito.
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+      }
+      if (!syncEnabled) return
+      const current = textRef.current.trim() ? textRef.current : ''
+      if (current !== lastSavedRef.current) persistDraft(current, true)
+    }
+  }, [persistDraft, syncEnabled])
 
   const showError = (message: string) => {
     setError(message)
@@ -191,6 +326,7 @@ export function Composer({
 
   const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
     const value = event.target.value
+    dirtyRef.current = true
     setText(value)
     syncMentionTrigger(value, event.target.selectionStart ?? value.length)
     if (!onTyping && !onStopTyping) return
@@ -300,17 +436,13 @@ export function Composer({
     const ok = await onSchedule(content, iso, embed ? { type: embed.type, id: embed.id } : null)
     setScheduling(false)
     if (ok) {
+      clearDraft()
       setText('')
       setFiles([])
       setEmbed(null)
       setScheduleOpen(false)
       setScheduleAt(defaultScheduleDate())
       onStopTyping?.()
-      try {
-        localStorage.removeItem(storageKey)
-      } catch {
-        // Sin acceso al almacenamiento local.
-      }
     }
   }
 
@@ -324,18 +456,27 @@ export function Composer({
     const ok = await onSend(content, files, embed ? { type: embed.type, id: embed.id } : null)
     setSending(false)
     if (ok) {
+      clearDraft()
       setText('')
       setFiles([])
       setEmbed(null)
       setEmbedOpen(false)
       onStopTyping?.()
-      try {
-        localStorage.removeItem(storageKey)
-      } catch {
-        // Sin acceso al almacenamiento local.
-      }
       requestAnimationFrame(() => textareaRef.current?.focus())
     }
+  }
+
+  const discardDraft = () => {
+    if (sending) return
+    clearDraft()
+    setText('')
+    setFiles([])
+    setEmbed(null)
+    setEmbedOpen(false)
+    setScheduleOpen(false)
+    setError(null)
+    onStopTyping?.()
+    requestAnimationFrame(() => textareaRef.current?.focus())
   }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -757,6 +898,18 @@ export function Composer({
           </div>
 
           <div className="composer-right">
+            {text.trim().length > 0 && !sending && (
+              <button
+                type="button"
+                className="composer-discard"
+                onClick={discardDraft}
+                aria-label="Descartar borrador"
+                title="Descartar borrador"
+              >
+                <X size={12} aria-hidden="true" />
+                <span>Descartar</span>
+              </button>
+            )}
             {text.length > MESSAGE_MAX_LENGTH - 400 && (
               <span className="composer-count">
                 {text.length}/{MESSAGE_MAX_LENGTH}

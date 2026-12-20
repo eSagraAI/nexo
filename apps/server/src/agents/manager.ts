@@ -688,8 +688,9 @@ export class AgentManager {
     for (const row of rows) {
       const agent = repo.getAgentRowById(this.db, row.user_id)
       if (!agent) continue
-      const isDm = input.channel.kind === 'dm'
-      if (!isDm && !messageMentionsUser(input.message.content, agent.name)) continue
+      // En un DM 1:1 el agente responde siempre; en un grupo solo si lo mencionan.
+      const isDirectDm = input.channel.kind === 'dm' && input.channel.dm_group !== 1
+      if (!isDirectDm && !messageMentionsUser(input.message.content, agent.name)) continue
       // En un foro, la mención en el mensaje inicial del tema responde dentro del tema.
       const forumParentId =
         input.channel.channel_type === 'forum' && !input.message.parentId ? input.message.id : null

@@ -6,13 +6,13 @@ import zlib from 'node:zlib'
 
 const assetsDir = path.resolve(process.cwd(), 'apps', 'web', 'dist', 'assets')
 
-// Presupuesto revisado en el hito del instalador de escritorio 0.2.0:
-// los límites de JS y CSS no cambian; el total sube 1 KB para el código nuevo
-// de escritorio y queda con menos margen que antes. Justificación en docs/PLAN.md.
+// Presupuesto revisado en el hito de DMs de grupo y borradores (0.2.2):
+// sube 5 KB JS, 1 KB CSS y 6 KB el total para el selector de grupos, el panel
+// de grupo perezoso, los borradores y sus estilos. Justificación en docs/PLAN.md.
 const BUDGETS = {
-  js: 213 * 1024,
-  css: 44 * 1024,
-  total: 256 * 1024,
+  js: 218 * 1024,
+  css: 45 * 1024,
+  total: 262 * 1024,
 }
 
 function formatSize(bytes) {

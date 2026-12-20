@@ -6,6 +6,7 @@ import type {
   BootstrapResponse,
   CallSnapshot,
   ChannelSummary,
+  DraftSummary,
   InviteInfo,
   MeResponse,
   Message,
@@ -56,6 +57,7 @@ import {
   installDesktopLinks,
   showDesktopNotification,
 } from './lib/desktop'
+import { hasThreadDraft, removeDraftSummary, upsertDraftSummary } from './lib/drafts'
 import { EMPTY_EMOJIS, EmojiProvider } from './lib/emoji-context'
 import { isForumChannel } from './lib/forum'
 import {
@@ -87,12 +89,14 @@ const NotificationInbox = lazy(() => import('./components/NotificationInbox'))
 const NotificationsPanel = lazy(() => import('./components/NotificationsPanel'))
 const ProfileModal = lazy(() => import('./components/ProfileModal'))
 const WorkspaceAdminPanel = lazy(() => import('./components/WorkspaceAdminPanel'))
+const GroupPanel = lazy(() => import('./components/GroupPanel'))
 
 type Theme = 'light' | 'dark'
 type Density = 'comfortable' | 'compact'
 type PanelState =
   | { type: 'thread'; messageId: string }
   | { type: 'members' }
+  | { type: 'group' }
   | { type: 'search' }
   | { type: 'activity' }
   | { type: 'saved' }
@@ -2233,10 +2237,16 @@ export function App() {
   }, [commitThread])
 
   const openMembers = useCallback(() => {
-    if (!activeChannelRef.current) return
+    const channelId = activeChannelRef.current
+    if (!channelId) return
     threadRequestRef.current += 1
     commitThread(null)
-    const next: PanelState = { type: 'members' }
+    const current = bootRef.current
+    const channel = current
+      ? [...current.channels, ...current.dms].find((item) => item.id === channelId)
+      : undefined
+    const next: PanelState =
+      channel?.kind === 'dm' && channel.dmGroup ? { type: 'group' } : { type: 'members' }
     panelRef.current = next
     setPanel(next)
   }, [commitThread])
@@ -2963,6 +2973,40 @@ export function App() {
     [activateChannel, toast],
   )
 
+  const handleCreateGroupDm = useCallback(
+    async (userIds: string[]) => {
+      const workspaceId = activeWorkspaceRef.current
+      if (!workspaceId) return
+      try {
+        const { channelId } = await api.createGroupDm(workspaceId, { userIds })
+        const data = await api.bootstrap(workspaceId)
+        if (activeWorkspaceRef.current !== workspaceId) return
+        bootRef.current = data
+        setBoot(data)
+        await activateChannel(channelId, data)
+        toast('Grupo creado.', 'success')
+      } catch (error) {
+        toast(error instanceof ApiError ? error.message : 'No se pudo crear el grupo.', 'error')
+      }
+    },
+    [activateChannel, toast],
+  )
+
+  const handleDraftStateChange = useCallback(
+    (channelId: string, threadId: string | null, draft: DraftSummary | null) => {
+      const previous = bootRef.current
+      if (!previous) return
+      const drafts = previous.drafts ?? []
+      const nextDrafts = draft
+        ? upsertDraftSummary(drafts, draft)
+        : removeDraftSummary(drafts, channelId, threadId)
+      const next = { ...previous, drafts: nextDrafts }
+      bootRef.current = next
+      setBoot(next)
+    },
+    [],
+  )
+
   const jumpToMessage = useCallback(
     async (channelId: string, messageId: string, parentId: string | null, seq: number) => {
       try {
@@ -3516,6 +3560,9 @@ export function App() {
             onOpenProfile={handlers.onProfile}
             onLogout={handlers.onLogout}
             onOpenDm={handlers.onOpenDm}
+            onCreateGroupDm={(userIds) => {
+              void handleCreateGroupDm(userIds)
+            }}
             onOpenPalette={() => setPaletteOpen(true)}
             onOpenActivity={handlers.onOpenActivity}
             onOpenSaved={handlers.onOpenSaved}
@@ -3649,6 +3696,7 @@ export function App() {
                   onDecideApproval={decideApproval}
                   onCancelTurn={cancelAgentTurn}
                   highlightMessageId={highlightMessageId}
+                  onDraftStateChange={handleDraftStateChange}
                   unreadMarkerSeq={
                     unreadMarker && unreadMarker.channelId === activeChannelId
                       ? unreadMarker.seq
@@ -3723,6 +3771,12 @@ export function App() {
                   me={me}
                   boot={boot}
                   highlightMessageId={highlightMessageId}
+                  hasDraft={Boolean(
+                    activeChannelId &&
+                      panel.messageId &&
+                      hasThreadDraft(boot.drafts, activeChannelId, panel.messageId),
+                  )}
+                  onDraftStateChange={handleDraftStateChange}
                   agentTurns={channelAgentTurns}
                   approvals={pendingApprovals}
                   onDecideApproval={decideApproval}
@@ -3763,6 +3817,32 @@ export function App() {
                   onOpenDm={handlers.onOpenDm}
                 />
               )}
+
+              {panel?.type === 'group' &&
+                activeChannel &&
+                activeChannel.kind === 'dm' &&
+                activeChannel.dmGroup && (
+                  <Suspense fallback={<PanelFallback label="Abriendo grupo" />}>
+                    <GroupPanel
+                      boot={boot}
+                      me={me}
+                      onlineIds={onlineIds}
+                      channel={activeChannel}
+                      inCallIds={inCallIds}
+                      onClose={closePanel}
+                      onAddMembers={() => setModal({ type: 'add-members' })}
+                      onChanged={async () => {
+                        await refreshWorkspace(activeWorkspaceRef.current ?? undefined)
+                      }}
+                      onLeft={async () => {
+                        closePanel()
+                        await refreshWorkspace(activeWorkspaceRef.current ?? undefined)
+                      }}
+                      onConfirm={(request) => setConfirm(request)}
+                      onToast={toast}
+                    />
+                  </Suspense>
+                )}
 
               {panel?.type === 'search' && (
                 <Suspense fallback={<PanelFallback label="Abriendo búsqueda" />}>
@@ -4048,15 +4128,18 @@ export function App() {
             />
           </Suspense>
         )}
-        {modal?.type === 'add-members' && boot && activeChannel && activeChannel.kind !== 'dm' && (
-          <AddMembersModal
-            channel={activeChannel}
-            members={boot.members}
-            onClose={() => setModal(null)}
-            onAdded={handleAddedMembers}
-            onToast={toast}
-          />
-        )}
+        {modal?.type === 'add-members' &&
+          boot &&
+          activeChannel &&
+          (activeChannel.kind !== 'dm' || activeChannel.dmGroup) && (
+            <AddMembersModal
+              channel={activeChannel}
+              members={boot.members}
+              onClose={() => setModal(null)}
+              onAdded={handleAddedMembers}
+              onToast={toast}
+            />
+          )}
 
         {confirm && (
           <ConfirmDialog

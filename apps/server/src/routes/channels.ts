@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { DM_GROUP_MAX_MEMBERS, DM_NAME_MAX_LENGTH } from '@nexo/shared'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { logWorkspaceAudit } from '../audit.js'
@@ -19,7 +20,11 @@ import {
   requireWorkspaceAdmin,
   requireWorkspaceMember,
 } from '../store.js'
-import { createDirectChannelRecords, normalizeChannelName } from '../workspace-service.js'
+import {
+  createDirectChannelRecords,
+  createGroupDmRecords,
+  normalizeChannelName,
+} from '../workspace-service.js'
 
 const createChannelSchema = z.object({
   name: z
@@ -40,6 +45,30 @@ const addMemberSchema = z.object({
 const createDmSchema = z.object({
   userId: z.string().trim().min(1, 'Elige a una persona.'),
 })
+
+const createGroupDmSchema = z.object({
+  userIds: z
+    .array(z.string().trim().min(1).max(80))
+    .min(1, 'Elige al menos a dos personas.')
+    .max(50),
+  name: z
+    .string()
+    .trim()
+    .max(DM_NAME_MAX_LENGTH, `El nombre puede tener hasta ${DM_NAME_MAX_LENGTH} caracteres.`)
+    .optional(),
+  color: z.string().trim().max(20).optional(),
+})
+
+const updateDmSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .max(DM_NAME_MAX_LENGTH, `El nombre puede tener hasta ${DM_NAME_MAX_LENGTH} caracteres.`)
+    .optional(),
+  color: z.string().trim().max(20).optional(),
+})
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
 
 const reorderFavoritesSchema = z.object({
   channelIds: z.array(z.string().trim().min(1).max(80)).max(500),
@@ -167,8 +196,18 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
     const user = requireUser(request, db)
     const channelId = param(request, 'id')
     const channel = requireChannelMember(db, channelId, user.id)
-    if (channel.kind === 'dm')
-      throw new HttpError(400, 'No puedes añadir personas a un mensaje directo.')
+    if (channel.kind === 'dm') {
+      if (channel.dm_group !== 1)
+        throw new HttpError(400, 'No puedes añadir personas a un mensaje directo.')
+      const current = get<{ count: number }>(
+        db,
+        'SELECT COUNT(*) AS count FROM channel_members WHERE channel_id = ?',
+        channelId,
+      )
+      if ((current?.count ?? 0) >= DM_GROUP_MAX_MEMBERS) {
+        throw new HttpError(400, `Un grupo puede tener hasta ${DM_GROUP_MAX_MEMBERS} personas.`)
+      }
+    }
     const input = parseBody(addMemberSchema, request.body)
     const target = getMembership(db, channel.workspace_id, input.userId)
     if (!target) throw new HttpError(404, 'Esa persona no está en este espacio.')
@@ -197,8 +236,65 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
     const channelId = param(request, 'id')
     const targetUserId = param(request, 'userId')
     const channel = requireChannelMember(db, channelId, user.id)
-    if (channel.kind === 'dm')
-      throw new HttpError(400, 'No puedes quitar personas de un mensaje directo.')
+    if (channel.kind === 'dm') {
+      if (channel.dm_group !== 1)
+        throw new HttpError(400, 'No puedes quitar personas de un mensaje directo.')
+      const target = get<{ role: string }>(
+        db,
+        'SELECT role FROM channel_members WHERE channel_id = ? AND user_id = ?',
+        channelId,
+        targetUserId,
+      )
+      if (!target) throw new HttpError(404, 'Esa persona no está en esta conversación.')
+      if (targetUserId !== user.id) {
+        const myChannelRole =
+          get<{ role: string }>(
+            db,
+            'SELECT role FROM channel_members WHERE channel_id = ? AND user_id = ?',
+            channelId,
+            user.id,
+          )?.role ?? 'member'
+        const myWorkspaceRole = getMembership(db, channel.workspace_id, user.id)?.role ?? 'member'
+        const canRemove =
+          myChannelRole === 'owner' || myWorkspaceRole === 'owner' || myWorkspaceRole === 'admin'
+        if (!canRemove) {
+          throw new HttpError(403, 'No tienes permiso para quitar a esa persona del grupo.')
+        }
+      }
+      tx(db, () => {
+        run(
+          db,
+          'DELETE FROM channel_members WHERE channel_id = ? AND user_id = ?',
+          channelId,
+          targetUserId,
+        )
+        const remaining = all<{ user_id: string; role: string }>(
+          db,
+          `SELECT user_id, role FROM channel_members WHERE channel_id = ?
+           ORDER BY joined_at ASC, rowid ASC`,
+          channelId,
+        )
+        if (remaining.length === 0) {
+          run(db, 'DELETE FROM channels WHERE id = ?', channelId)
+        } else if (!remaining.some((member) => member.role === 'owner')) {
+          const nextOwner = remaining[0]
+          if (nextOwner) {
+            run(
+              db,
+              `UPDATE channel_members SET role = 'owner' WHERE channel_id = ? AND user_id = ?`,
+              channelId,
+              nextOwner.user_id,
+            )
+          }
+        }
+      })
+      hub.emitToUsers([targetUserId], { type: 'workspace.refresh' })
+      const remainingIds = getChannelMemberIds(db, channelId)
+      if (remainingIds.length > 0) {
+        hub.emitToUsers(remainingIds, { type: 'workspace.refresh' })
+      }
+      return { ok: true }
+    }
     if (targetUserId !== user.id) {
       const myChannelRole =
         get<{ role: string }>(
@@ -224,6 +320,65 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
     hub.emitToUsers([targetUserId], { type: 'workspace.refresh' })
     hub.emitToChannel(channelId, { type: 'workspace.refresh' })
     return { ok: true }
+  })
+
+  app.post('/api/workspaces/:id/dm-groups', async (request, reply) => {
+    const user = requireUser(request, db)
+    const workspaceId = param(request, 'id')
+    requireWorkspaceMember(db, workspaceId, user.id)
+    const input = parseBody(createGroupDmSchema, request.body)
+    if (input.color && !HEX_COLOR.test(input.color)) {
+      throw new HttpError(400, 'El color del grupo no es válido.')
+    }
+    const unique = [...new Set(input.userIds)].filter((id) => id !== user.id)
+    if (unique.length < 2) {
+      throw new HttpError(400, 'Elige al menos a dos personas para crear un grupo.')
+    }
+    if (unique.length + 1 > DM_GROUP_MAX_MEMBERS) {
+      throw new HttpError(400, `Un grupo puede tener hasta ${DM_GROUP_MAX_MEMBERS} personas.`)
+    }
+    for (const userId of unique) {
+      if (!getMembership(db, workspaceId, userId)) {
+        throw new HttpError(404, 'Esa persona no está en este espacio.')
+      }
+    }
+    const channel = tx(db, () =>
+      createGroupDmRecords(db, workspaceId, user.id, unique, {
+        name: input.name,
+        color: input.color,
+      }),
+    )
+    hub.emitToUsers([user.id, ...unique], { type: 'workspace.refresh' })
+    reply.code(201)
+    return { channelId: channel.id }
+  })
+
+  app.patch('/api/channels/:id/dm', async (request) => {
+    const user = requireUser(request, db)
+    const channelId = param(request, 'id')
+    const channel = requireChannelMember(db, channelId, user.id)
+    if (channel.kind !== 'dm' || channel.dm_group !== 1) {
+      throw new HttpError(400, 'Solo puedes editar los datos de un grupo.')
+    }
+    const input = parseBody(updateDmSchema, request.body ?? {})
+    if (input.color !== undefined && input.color !== '' && !HEX_COLOR.test(input.color)) {
+      throw new HttpError(400, 'El color del grupo no es válido.')
+    }
+    tx(db, () => {
+      if (input.name !== undefined) {
+        run(db, 'UPDATE channels SET dm_name = ? WHERE id = ?', input.name, channelId)
+      }
+      if (input.color !== undefined) {
+        run(
+          db,
+          'UPDATE channels SET dm_color = ? WHERE id = ?',
+          input.color ? input.color.toLowerCase() : '',
+          channelId,
+        )
+      }
+    })
+    hub.emitToUsers(getChannelMemberIds(db, channelId), { type: 'workspace.refresh' })
+    return getChannelSummary(db, channelId, user.id)
   })
 
   app.post('/api/workspaces/:id/dms', async (request, reply) => {

@@ -1,4 +1,11 @@
-import type { AgentApproval, BootstrapResponse, ChannelSummary, Message, User } from '@nexo/shared'
+import type {
+  AgentApproval,
+  BootstrapResponse,
+  ChannelSummary,
+  DraftSummary,
+  Message,
+  User,
+} from '@nexo/shared'
 import { Hash, LoaderCircle, Lock, MessageCircle, X } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import type { AppLinkType } from '../lib/app-links'
@@ -18,6 +25,12 @@ interface ThreadPanelProps {
   me: User
   boot: BootstrapResponse
   highlightMessageId: string | null
+  hasDraft?: boolean
+  onDraftStateChange?: (
+    channelId: string,
+    threadId: string | null,
+    draft: DraftSummary | null,
+  ) => void
   agentTurns: AgentStreamState[]
   approvals: AgentApproval[]
   onDecideApproval: (approvalId: string, optionId: string) => Promise<void>
@@ -52,6 +65,8 @@ export function ThreadPanel({
   me,
   boot,
   highlightMessageId,
+  hasDraft = false,
+  onDraftStateChange,
   agentTurns,
   approvals,
   onDecideApproval,
@@ -142,6 +157,7 @@ export function ThreadPanel({
           <h2>
             Hilo
             {thread && replyCount > 0 && <span className="panel-count">{replyCount}</span>}
+            {hasDraft && <span className="panel-draft-tag">Borrador</span>}
           </h2>
           <p>{channelLabel}</p>
         </div>
@@ -251,6 +267,9 @@ export function ThreadPanel({
             members={boot.members}
             currentUserId={me.id}
             channelId={channel?.id}
+            syncDraft
+            threadId={thread.parent.id}
+            onDraftStateChange={onDraftStateChange}
             onSend={onSend}
             onSchedule={(content, scheduledFor, embed) =>
               onScheduleMessage(content, scheduledFor, embed, thread.parent.id)
