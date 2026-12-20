@@ -10,6 +10,16 @@ A ideia é simples: as conversas e o contexto da sua equipe deveriam viver em um
 
 **Estado:** alpha local `0.3.0`. Licença [AGPL-3.0-only](LICENSE). Instala-se no Windows com um instalador próprio ou roda a partir do código com Node.js 24 e pnpm 11.
 
+## Novidades na 0.3.0
+
+- **Atualizações automáticas assinadas:** o app de desktop verifica ao iniciar e a cada 4 horas, mostra versão, notas, tamanho e progresso, instala em silêncio com a assinatura do updater do Tauri 2 e reinicia sem tocar nos seus dados. Guia em [docs/UPDATES.md](docs/UPDATES.md).
+- **Visualizador de arquivos próprio:** imagens com zoom, PDFs com páginas e teclado, vídeo e áudio com controles e velocidade, e texto, Markdown e CSV pequenos (até 256 KB), sem sair do app. Guia em [docs/FILES.md](docs/FILES.md).
+- **Temas e aparência:** quatro temas (Papel, Noche, Alto contraste e Nexo), quatro acentos, densidade confortável ou compacta, tamanho da letra e seguir o sistema, salvo por pessoa.
+- **Mensagens diretas em grupo:** até 20 membros, com nome e cor próprios, adicionar, remover e sair.
+- **Rascunhos automáticos:** salvos sozinhos por pessoa em cada canal, DM ou thread.
+
+Notas completas da versão: [docs/releases/0.3.0.md](docs/releases/0.3.0.md). Se você vem da 0.2.1, instale a 0.3.0 uma vez manualmente: a 0.2.1 não incluía o updater e, a partir da 0.3.0, as próximas versões chegam sozinhas.
+
 ## Capturas de tela
 
 ![Busca global no Nexo](docs/screenshots/busqueda-escritorio.png)
@@ -27,7 +37,7 @@ Há mais capturas em [docs/screenshots](docs/screenshots), incluindo dos quatro 
 
 ## O que inclui
 
-- **Mensagens:** canais públicos e privados, mensagens diretas 1:1 e em grupo (em **Nova mensagem → Grupo**, com 2 ou mais pessoas, nome gerado ou próprio, cor, adicionar/remover membros e sair do grupo), threads, menções, reações, edição, exclusão, anexos de até 10 MB, mensagens fixadas, salvos privados com etiqueta e nota, rascunhos salvos automaticamente por pessoa e conversa (canal, DM ou thread) com indicador **Rascunho** na lista, e links permanentes para mensagens (`/m/:id`) que saltam para o canal e para a mensagem.
+- **Mensagens:** canais públicos e privados, mensagens diretas 1:1 e em grupo (em **Nova mensagem → Grupo**, com 2 ou mais pessoas e até 20 membros, nome gerado ou próprio, cor, adicionar/remover membros e sair do grupo), threads, menções, reações, edição, exclusão, anexos de até 10 MB, mensagens fixadas, salvos privados com etiqueta e nota, rascunhos salvos automaticamente por pessoa e conversa (canal, DM ou thread) com indicador **Rascunho** na lista, e links permanentes para mensagens (`/m/:id`) que saltam para o canal e para a mensagem.
 - **Modelos de espaço e canal:** ao criar um espaço ou um canal, escolha um modelo pronto (Projeto de software, Equipe pequena, Comunidade open source, Com agentes; ou Anúncios, Projeto, Suporte, Voz e chamada, Agentes) com canais, descrições, cores, permissões, fixados de boas-vindas, guia e notas ou listas iniciais; **Começar em branco** continua disponível. Biblioteca e editor próprios para ver, duplicar, criar, editar e excluir modelos do espaço (apenas administradores) ou pessoais (cada pessoa), com prévia e aviso claro quando um nome já existe e é omitido. Guia em [docs/TEMPLATES.md](docs/TEMPLATES.md).
 - **Prévias de arquivos:** visualizador próprio sem sair do app para imagens (zoom, ajustar e baixar), PDFs (páginas, zoom e navegação por teclado), vídeo e áudio (controles, tempo e velocidade) e texto, Markdown e CSV pequenos (até 256 KB); miniaturas preguiçosas de imagens e PDFs no chat, aviso claro para tipos não suportados ou grandes demais, permissões de canal, intervalos HTTP, download e abrir em nova aba. Guia breve em [docs/FILES.md](docs/FILES.md).
 - **Fóruns:** canais do tipo fórum com tópicos, etiquetas, filtros, respostas, citações, solução aceita, resposta fixada, assinaturas, moderação e auditoria própria.
@@ -55,14 +65,14 @@ O Nexo é, honestamente, um alpha. Não inclui gravação, transcrição nem mod
 
 O app desktop inclui Node.js, o servidor e a web compilada dentro do instalador: não é preciso instalar Node nem pnpm para usá-lo.
 
-1. Baixe `Nexo_0.2.1_x64-setup.exe` da página de **Releases** do repositório (o instalador é anexado como arquivo da release; não é versionado no git). Se compilar a partir do código, `pnpm desktop:build` o deixa em `releases/Nexo_0.2.1_x64-setup.exe`.
+1. Baixe `Nexo_0.3.0_x64-setup.exe` da página de **Releases** do repositório (o instalador é anexado como arquivo da release; não é versionado no git). Se compilar a partir do código, `pnpm desktop:build` o deixa em `releases/Nexo_0.3.0_x64-setup.exe`.
 2. Execute o `.exe` com clique duplo. Se o Windows SmartScreen mostrar «O Windows protegeu o seu PC», clique em **Mais informações** e depois em **Executar mesmo assim**. O instalador não é assinado com um certificado pago; é o aviso esperado se você baixou o arquivo de uma fonte confiável.
 3. Siga o assistente de instalação (em espanhol ou inglês). A instalação é por usuário em `%LOCALAPPDATA%\Nexo`, sem pedir administrador, e cria atalhos na área de trabalho e no menu Iniciar. Também aceita instalação silenciosa com `/S`.
 4. Abra o **Nexo** e crie sua conta e seu espaço. Os dados são guardados em `%LOCALAPPDATA%\NexoData` e são preservados ao atualizar, desinstalar ou reinstalar.
 
 - **Requisitos:** Windows 10 ou 11 de 64 bits. O WebView2 vem com o Windows 11 e o Edge atualizado; se faltar, o instalador baixa o bootstrapper oficial da Microsoft (nesse caso, precisa de conexão).
-- **Arquivo:** `Nexo_0.2.1_x64-setup.exe` · 29 033 802 bytes (27,69 MiB).
-- **SHA-256:** `1df6f27453af2befbaf295bfc4b305779b5b1cd508bb44f56d62b8e25e2712fc`. Você pode conferi-lo com `sha256sum Nexo_0.2.1_x64-setup.exe` ou `Get-FileHash Nexo_0.2.1_x64-setup.exe -Algorithm SHA256`.
+- **Arquivo:** `Nexo_0.3.0_x64-setup.exe`, anexado à release v0.3.0 junto ao pacote assinado do updater e ao `latest.json`. O GitHub mostra o tamanho de cada arquivo anexado.
+- **Verificação:** não há um SHA-256 fixo publicado nas notas da release, porque o instalador é compilado ao publicar; o pacote de atualização é assinado com a chave do updater do Tauri e o app o verifica antes de instalar.
 - **Atualizar e desinstalar:** desde a 0.3.0 o Nexo se atualiza sozinho pelo GitHub Releases (a 0.2.1 não inclui o updater, então na primeira vez é preciso instalar a 0.3.0 manualmente). A atualização manual continua funcionando: feche o Nexo por completo (**Nexo → Sair do Nexo**), execute o instalador novo por cima e os dados são preservados. Para desinstalar, use **Aplicativos instalados** ou `%LOCALAPPDATA%\Nexo\uninstall.exe`; `%LOCALAPPDATA%\NexoData` não é apagado automaticamente.
 
 Guia completo do app desktop, compilação, SmartScreen, atualizações e desinstalação: [docs/DESKTOP.md](docs/DESKTOP.md) e [docs/UPDATES.md](docs/UPDATES.md). Notas desta versão: [docs/releases/0.3.0.md](docs/releases/0.3.0.md).
@@ -95,7 +105,7 @@ pnpm check   # ou seu alias pnpm verify
 
 A verificação sempre roda na sua máquina. Se quiser que ela rode antes de cada commit, ative o hook opcional incluído com `git config core.hooksPath .githooks` (pode ser pulado com `git commit --no-verify`).
 
-Branches e releases: a branch de trabalho é `dev`; as mudanças entram na `main` apenas por um pull request de `dev` para `main`, e a `main` guarda somente versões estáveis. As releases saem de uma tag anotada na `main` (`v0.2.1`, `v0.2.2`…). Consulte [CONTRIBUTING.md](CONTRIBUTING.md) e [AGENTS.md](AGENTS.md).
+Branches e releases: a branch de trabalho é `dev`; as mudanças entram na `main` apenas por um pull request de `dev` para `main`, e a `main` guarda somente versões estáveis. As releases saem de uma tag anotada na `main` (`v0.3.0`, `v0.3.1`…). Consulte [CONTRIBUTING.md](CONTRIBUTING.md) e [AGENTS.md](AGENTS.md).
 
 Para compilar o app desktop e o instalador no Windows, são necessários Rust, Visual Studio Build Tools 2022 com «Desenvolvimento para desktop com C++» e o Windows SDK. Depois: `pnpm desktop:build`. Os detalhes estão em [docs/DESKTOP.md](docs/DESKTOP.md).
 
