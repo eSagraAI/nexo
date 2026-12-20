@@ -1,6 +1,11 @@
 # Cambios de Nexo
 
-## Sin publicar
+## 0.3.0 — 2026-12-20
+
+### Versión 0.3.0
+
+- Versión `0.3.0` en la raíz y en `apps/{web,server,desktop,demo-agent}`, `packages/{shared,acp}`, `Cargo.toml`, `Cargo.lock` (bloque `nexo-desktop`), `tauri.conf.json` (versión y título `Nexo 0.3.0`), `NEXO_VERSION` y `AGENT_VERSION`; `GET /api/health` devuelve `{"name":"Nexo","version":"0.3.0"}`.
+- Notas de la release en [docs/releases/0.3.0.md](docs/releases/0.3.0.md). El instalador `Nexo_0.3.0_x64-setup.exe`, el paquete firmado del updater y `latest.json` se generan y publican con `pnpm release` desde `main` (ver [docs/UPDATES.md](docs/UPDATES.md)). La primera instalación de 0.3.0 desde 0.2.1 es manual porque 0.2.1 no incluye el updater.
 
 ### Añadido — Actualizaciones automáticas
 
@@ -9,7 +14,7 @@
 - **Instalación con progreso y reinicio limpio:** `desktop_update_check` guarda la actualización pendiente y devuelve sus datos; `desktop_update_install` descarga con `download_and_install`, emite `nexo://update-progress` (descarga con porcentaje y fase de instalación), verifica la firma e instala en silencio (`installMode: "quiet"`). En Windows, `on_before_exit` detiene el servidor incluido antes de que el plugin salga, el instalador NSIS se ejecuta con `/UPDATE /R` y vuelve a abrir Nexo; en el resto de plataformas se reinicia con `app.restart()`. No se toca `%LOCALAPPDATA%\NexoData`. Si falla la red, la descarga, la firma o la instalación, el modal muestra un mensaje legible, indica que no se ha cambiado nada y enlaza a la release.
 - **Comprobación manual y versión visible:** **Ajustes** (antes titulado Apariencia) muestra `Nexo <versión>` y **Buscar actualizaciones** en escritorio; también está en la paleta (`Ctrl/Cmd+K` → **Buscar actualizaciones**) y en el menú nativo **Ayuda → Buscar actualizaciones**. En el navegador se indica que las actualizaciones automáticas son de la app de escritorio.
 - **Release:** `scripts/release.mjs` (`pnpm release`, `pnpm release:dry` y `--skip-build`) valida versiones, notas y clave; compila con firma; `copy-installer.mjs` copia instalador y artefactos firmados; genera `releases/latest.json` con firma, URL, tamaño y notas; crea un borrador en GitHub, sube los archivos y lo publica como latest. Guía completa de claves, publicación y reversión en [docs/UPDATES.md](docs/UPDATES.md).
-- **Pruebas:** `apps/web/src/lib/updates.test.ts` (15 pruebas: tamaño, notas, URL, fecha, progreso, versión pospuesta, errores, estados, render del diálogo y de Ajustes). Totales: **122 pruebas de servidor (20 archivos) y 118 de cliente (22 archivos)**, 9 de ACP y 5 del agente demo. `cargo check` de la app Tauri en verde. La compilación del instalador 0.3.0 y la prueba de una actualización real entre dos versiones quedan para después de fusionar la PR.
+- **Pruebas:** `apps/web/src/lib/updates.test.ts` (15 pruebas: tamaño, notas, URL, fecha, progreso, versión pospuesta, errores, estados, render del diálogo y de Ajustes). Totales: **122 pruebas de servidor (20 archivos) y 118 de cliente (22 archivos)**, 9 de ACP y 5 del agente demo. `cargo check` de la app Tauri en verde. La compilación del instalador 0.3.0 y la prueba de una actualización real entre dos versiones quedan para el momento de publicar la release.
 - **Bundle:** 230,85 KB JS (771,86 KB sin comprimir), 51,96 KB CSS (259,48 KB sin comprimir) y 282,81 KB total gzip; presupuesto revisado de 228/52/280 a **234/53/287 KB** con margen de 3,15/1,04/4,19 KB, justificado en `docs/PLAN.md` y `AGENTS.md`. Sin librerías nuevas en la web; el plugin del updater es Rust.
 - **Documentación:** README y traducciones (ES/EN/PT-BR/ZH-CN), [docs/UPDATES.md](docs/UPDATES.md), `docs/DESKTOP.md`, `docs/PARITY.md`, `docs/ARCHITECTURE.md`, `ROADMAP.md`, `docs/PLAN.md`, `AGENTS.md` y este changelog.
 

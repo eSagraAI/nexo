@@ -8,7 +8,7 @@
 
 理念很简单：团队的对话和上下文应该存放在一个你能够理解、运行和掌控的地方。Nexo 将所有内容保存在 SQLite 和一个本地文件文件夹中，由单个进程提供服务，不需要任何强制的外部服务。
 
-**状态：**本地 alpha 版 `0.2.1`。许可证为 [AGPL-3.0-only](LICENSE)。可在 Windows 上通过自有安装程序安装，或使用 Node.js 24 和 pnpm 11 从源代码启动。
+**状态：**本地 alpha 版 `0.3.0`。许可证为 [AGPL-3.0-only](LICENSE)。可在 Windows 上通过自有安装程序安装，或使用 Node.js 24 和 pnpm 11 从源代码启动。
 
 ## 截图
 
@@ -64,7 +64,7 @@
 - **SHA-256：**`1df6f27453af2befbaf295bfc4b305779b5b1cd508bb44f56d62b8e25e2712fc`。你可以用 `sha256sum Nexo_0.2.1_x64-setup.exe` 或 `Get-FileHash Nexo_0.2.1_x64-setup.exe -Algorithm SHA256` 进行校验。
 - **更新和卸载：**从 0.3.0 起 Nexo 会通过 GitHub Releases 自动更新（0.2.1 不含 updater，因此第一次需要手动安装 0.3.0）。手动更新仍然可用：完全关闭 Nexo（**Nexo → 退出 Nexo**），然后在其上运行新安装程序，数据会保留。要卸载，请使用**已安装的应用**或 `%LOCALAPPDATA%\Nexo\uninstall.exe`；`%LOCALAPPDATA%\NexoData` 不会被自动删除。
 
-桌面端、编译、SmartScreen、更新和卸载的完整指南：[docs/DESKTOP.md](docs/DESKTOP.md) 和 [docs/UPDATES.md](docs/UPDATES.md)。此版本的说明：[docs/releases/0.2.1.md](docs/releases/0.2.1.md)。
+桌面端、编译、SmartScreen、更新和卸载的完整指南：[docs/DESKTOP.md](docs/DESKTOP.md) 和 [docs/UPDATES.md](docs/UPDATES.md)。此版本的说明：[docs/releases/0.3.0.md](docs/releases/0.3.0.md)。
 
 ## 从源代码启动
 
@@ -147,7 +147,7 @@ COOKIE_SECURE=auto
 
 ## 文档
 
-- [0.2.1 release 说明](docs/releases/0.2.1.md) 和[变更日志](CHANGELOG.md)
+- [0.3.0 release 说明](docs/releases/0.3.0.md) 和[变更日志](CHANGELOG.md)
 - [Windows 桌面应用](docs/DESKTOP.md)
 - [自动更新：密钥、发布与回滚](docs/UPDATES.md)
 - [通过 Cloudflare Tunnel 和 Tailscale 远程访问](docs/REMOTE.md)

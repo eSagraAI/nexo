@@ -1,5 +1,5 @@
 export const APP_NAME = 'Nexo'
-export const NEXO_VERSION = '0.2.1'
+export const NEXO_VERSION = '0.3.0'
 export const APP_TAGLINE = 'Conversaciones que mueven cosas.'
 export const MESSAGE_MAX_LENGTH = 4000
 export const FILE_MAX_BYTES = 10 * 1024 * 1024

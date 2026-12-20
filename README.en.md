@@ -8,7 +8,7 @@
 
 The idea is simple: your team's conversations and context should live somewhere you can understand, run and control. Nexo stores everything in SQLite and a local folder of files, is served from a single process and needs no mandatory external services.
 
-**Status:** local alpha `0.2.1`. License [AGPL-3.0-only](LICENSE). It installs on Windows with its own installer or runs from source with Node.js 24 and pnpm 11.
+**Status:** local alpha `0.3.0`. License [AGPL-3.0-only](LICENSE). It installs on Windows with its own installer or runs from source with Node.js 24 and pnpm 11.
 
 ## Screenshots
 
@@ -64,7 +64,7 @@ The desktop app includes Node.js, the server and the compiled web app inside the
 - **SHA-256:** `1df6f27453af2befbaf295bfc4b305779b5b1cd508bb44f56d62b8e25e2712fc`. You can check it with `sha256sum Nexo_0.2.1_x64-setup.exe` or `Get-FileHash Nexo_0.2.1_x64-setup.exe -Algorithm SHA256`.
 - **Update and uninstall:** from 0.3.0 Nexo updates itself from GitHub Releases (0.2.1 does not include the updater, so the first time you must install 0.3.0 manually). Manual updates still work: close Nexo completely (**Nexo → Exit Nexo**), run the new installer over it and your data is kept. To uninstall, use **Installed apps** or `%LOCALAPPDATA%\Nexo\uninstall.exe`; `%LOCALAPPDATA%\NexoData` is not deleted automatically.
 
-Full guide to the desktop app, building, SmartScreen, updates and uninstalling: [docs/DESKTOP.md](docs/DESKTOP.md) and [docs/UPDATES.md](docs/UPDATES.md). Notes for this version: [docs/releases/0.2.1.md](docs/releases/0.2.1.md).
+Full guide to the desktop app, building, SmartScreen, updates and uninstalling: [docs/DESKTOP.md](docs/DESKTOP.md) and [docs/UPDATES.md](docs/UPDATES.md). Notes for this version: [docs/releases/0.3.0.md](docs/releases/0.3.0.md).
 
 ## Run from source
 
@@ -147,7 +147,7 @@ There is no Postgres, Valkey, S3, OpenSearch or Docker at this stage. The decisi
 
 ## Documentation
 
-- [Release notes 0.2.1](docs/releases/0.2.1.md) and [changes](CHANGELOG.md)
+- [Release notes 0.3.0](docs/releases/0.3.0.md) and [changes](CHANGELOG.md)
 - [Windows desktop app](docs/DESKTOP.md)
 - [Automatic updates: keys, publishing and rollback](docs/UPDATES.md)
 - [Remote access with Cloudflare Tunnel and Tailscale](docs/REMOTE.md)
