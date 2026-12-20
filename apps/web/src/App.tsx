@@ -13,6 +13,8 @@ import type {
   MeResponse,
   Message,
   NotificationItem,
+  NotificationMode,
+  NotificationOverride,
   NotificationPreferences,
   NotificationsOverviewResponse,
   ReactionGroup,
@@ -64,26 +66,36 @@ import {
 import { findOtherCallForUser } from './lib/calls'
 import {
   checkDesktopUpdate,
+  DESKTOP_NOTIFICATION_ACTION_TYPE,
   type DesktopInfo,
   ensureNotificationPermission,
   getDesktopInfo,
   initDesktopBridge,
   installDesktopLinks,
   showDesktopNotification,
+  updateAppBadge,
 } from './lib/desktop'
 import { hasThreadDraft, removeDraftSummary, upsertDraftSummary } from './lib/drafts'
 import { EMPTY_EMOJIS, EmojiProvider } from './lib/emoji-context'
 import { isForumChannel } from './lib/forum'
 import {
+  applyIncomingUnread,
+  createNotificationBatcher,
+  effectiveNotificationMode,
+  groupSoundKind,
+  messageMentionSignals,
   missedSummaryText,
-  notificationSystemBody,
-  notificationSystemTitle,
+  NOTIFICATION_LEVEL_LABEL,
+  type NotificationBatcher,
+  overrideModeForLevel,
+  systemNotificationForGroup,
   systemNotificationsAllowed,
 } from './lib/notifications'
 import { recordPerf } from './lib/perf'
 import { setPublicOrigin } from './lib/public-url'
 import { emitRealtimeEvent } from './lib/realtime-bus'
 import { formatScheduleDate } from './lib/schedule'
+import { playNotificationSound } from './lib/sounds'
 import {
   type DesktopUpdateInfo,
   dismissUpdateVersion,
@@ -379,6 +391,7 @@ export function App() {
   const [activityVersion, setActivityVersion] = useState(0)
   const [notificationUnread, setNotificationUnread] = useState(0)
   const [notificationPrefs, setNotificationPrefs] = useState<NotificationPreferences | null>(null)
+  const [notificationOverrides, setNotificationOverrides] = useState<NotificationOverride[]>([])
   const [notificationsVersion, setNotificationsVersion] = useState(0)
   const [agentTurns, setAgentTurns] = useState<Record<string, AgentStreamState>>({})
   const [approvals, setApprovals] = useState<Record<string, AgentApproval>>({})
@@ -416,6 +429,11 @@ export function App() {
   const toastIdRef = useRef(0)
   const activityTimerRef = useRef<number | null>(null)
   const notificationPrefsRef = useRef<NotificationPreferences | null>(null)
+  const notificationOverridesRef = useRef<NotificationOverride[]>([])
+  const notificationBatcherRef = useRef<NotificationBatcher | null>(null)
+  const notificationBatchFlushRef = useRef<(items: NotificationItem[]) => void>(() => undefined)
+  const notificationWorkspaceMapRef = useRef(new WeakMap<NotificationItem, string>())
+  const openWorkspaceRef = useRef<(workspaceId: string) => Promise<void>>(async () => undefined)
   const hadHelloRef = useRef(false)
   const summaryBusyRef = useRef(false)
   const openInboxRef = useRef<() => void>(() => undefined)
@@ -438,6 +456,7 @@ export function App() {
   favoritesRef.current = favorites
   notifyEnabledRef.current = notifyEnabled
   notificationPrefsRef.current = notificationPrefs
+  notificationOverridesRef.current = notificationOverrides
   callSessionRef.current = callSession
   callsByChannelRef.current = callsByChannel
   const inCallIds = useMemo(() => {
@@ -1007,25 +1026,43 @@ export function App() {
     [],
   )
 
+  const applyNotificationOverview = useCallback(
+    (overview: NotificationsOverviewResponse, refreshCounters: boolean) => {
+      const previous = notificationPrefsRef.current
+      const previousOverrides = notificationOverridesRef.current
+      const changed =
+        Boolean(previous) &&
+        (previous?.mode !== overview.preferences.mode ||
+          previous?.mutedAgentIds.join(',') !== overview.preferences.mutedAgentIds.join(',') ||
+          JSON.stringify(previousOverrides) !== JSON.stringify(overview.overrides))
+      setNotificationUnread(overview.counts.unread)
+      setNotificationPrefs(overview.preferences)
+      notificationPrefsRef.current = overview.preferences
+      setNotificationOverrides(overview.overrides)
+      notificationOverridesRef.current = overview.overrides
+      if (refreshCounters && changed) void refreshWorkspaceRef.current()
+    },
+    [],
+  )
+
   const refreshNotificationState = useCallback(async () => {
     const workspaceId = activeWorkspaceRef.current
     if (!workspaceId) return
     try {
       const data = await api.notificationsOverview(workspaceId)
       if (activeWorkspaceRef.current !== workspaceId) return
-      setNotificationUnread(data.counts.unread)
-      setNotificationPrefs(data.preferences)
-      notificationPrefsRef.current = data.preferences
+      applyNotificationOverview(data, true)
     } catch {
       // El panel y los eventos en directo vuelven a intentarlo.
     }
-  }, [])
+  }, [applyNotificationOverview])
 
-  const handleNotificationOverview = useCallback((overview: NotificationsOverviewResponse) => {
-    setNotificationUnread(overview.counts.unread)
-    setNotificationPrefs(overview.preferences)
-    notificationPrefsRef.current = overview.preferences
-  }, [])
+  const handleNotificationOverview = useCallback(
+    (overview: NotificationsOverviewResponse) => {
+      applyNotificationOverview(overview, true)
+    },
+    [applyNotificationOverview],
+  )
 
   const handleNotificationUnread = useCallback((unread: number) => {
     setNotificationUnread(unread)
@@ -1048,9 +1085,12 @@ export function App() {
           }
         : previous,
     )
-    setNotificationPrefs((previous) =>
-      previous ? { ...previous, dndUntil, dndActive: Boolean(dndUntil) } : previous,
-    )
+    setNotificationPrefs((previous) => {
+      if (!previous) return previous
+      const next = { ...previous, dndUntil, dndActive: Boolean(dndUntil) }
+      notificationPrefsRef.current = next
+      return next
+    })
   }, [])
 
   const checkMissedSummary = useCallback(
@@ -1198,6 +1238,7 @@ export function App() {
             ? {
                 ...channel,
                 unreadCount: 0,
+                hasUnreadMentions: false,
                 firstUnreadSeq: null,
                 lastReadSeq: Math.max(channel.lastReadSeq, maxSeq),
                 lastSeq: Math.max(channel.lastSeq, maxSeq),
@@ -1256,6 +1297,7 @@ export function App() {
             ? {
                 ...channel,
                 unreadCount: 0,
+                hasUnreadMentions: false,
                 firstUnreadSeq: null,
                 lastReadSeq: Math.max(channel.lastReadSeq, maxSeq),
                 lastSeq: Math.max(channel.lastSeq, maxSeq),
@@ -1526,37 +1568,42 @@ export function App() {
           if (!item.read) setNotificationUnread((count) => count + 1)
           setNotificationsVersion((version) => version + 1)
           markNotificationSeen(activeWorkspaceRef.current, meRef.current?.id ?? null)
-          const focusedActive =
+          const workspaceId = activeWorkspaceRef.current
+          if (workspaceId) notificationWorkspaceMapRef.current.set(item, workspaceId)
+          const activeVisible =
             Boolean(item.channel && activeChannelRef.current === item.channel.id) &&
-            document.visibilityState === 'visible' &&
-            document.hasFocus()
+            document.visibilityState === 'visible'
+          const focusedActive = activeVisible && document.hasFocus()
+          if (!item.read && item.channel && item.kind === 'mention' && !activeVisible) {
+            const channelId = item.channel.id
+            const patchChannel = (channel: ChannelSummary): ChannelSummary =>
+              channel.id === channelId ? { ...channel, hasUnreadMentions: true } : channel
+            setBoot((previous) =>
+              previous
+                ? {
+                    ...previous,
+                    channels: previous.channels.map(patchChannel),
+                    dms: previous.dms.map(patchChannel),
+                  }
+                : previous,
+            )
+          }
           if (
-            notifyEnabledRef.current &&
             event.system &&
             !focusedActive &&
             systemNotificationsAllowed(notificationPrefsRef.current, new Date())
           ) {
-            void showDesktopNotification({
-              title: notificationSystemTitle(item),
-              body: notificationSystemBody(item),
-              tag: `nexo-notification-${item.id}`,
-              onClick: () => {
-                const workspaceId = activeWorkspaceRef.current
-                if (workspaceId) {
-                  void api.markNotificationRead(workspaceId, item.id, true).catch(() => undefined)
-                }
-                if (item.channel && item.messageId && item.seq !== null) {
-                  void jumpToMessageRef.current(
-                    item.channel.id,
-                    item.messageId,
-                    item.parentId,
-                    item.seq,
-                  )
-                } else if (item.channel) {
-                  void activateChannel(item.channel.id, bootRef.current)
-                }
-              },
-            })
+            const wantsDesktop = notifyEnabledRef.current
+            const wantsSound = notificationPrefsRef.current?.soundEnabled !== false
+            if (wantsDesktop || wantsSound) {
+              if (!notificationBatcherRef.current) {
+                notificationBatcherRef.current = createNotificationBatcher({
+                  delayMs: 1500,
+                  onFlush: (items) => notificationBatchFlushRef.current(items),
+                })
+              }
+              notificationBatcherRef.current.push(item)
+            }
           }
           break
         }
@@ -1833,7 +1880,21 @@ export function App() {
           const self = message.author.id === viewerId
           const activeVisible =
             activeChannelRef.current === message.channelId && document.visibilityState === 'visible'
-          const shouldAddUnread = isNew && !self && !activeVisible
+          const authorMuted = Boolean(
+            notificationPrefsRef.current?.mutedAgentIds.includes(message.author.id),
+          )
+          const shouldAddUnread = isNew && !self && !authorMuted && !activeVisible
+          const currentMode = effectiveNotificationMode(
+            notificationPrefsRef.current?.mode ?? 'mentions',
+            notificationOverridesRef.current,
+            message.channelId,
+          )
+          const viewer = meRef.current
+          const saysMention = Boolean(
+            viewer &&
+              currentMode !== 'none' &&
+              messageMentionSignals(message.content, viewer.name).mention,
+          )
           const preview =
             message.content.replace(/\s+/g, ' ').trim().slice(0, 120) || 'Archivo adjunto'
           setBoot((previous) => {
@@ -1841,13 +1902,25 @@ export function App() {
             const patch = (channel: ChannelSummary): ChannelSummary => {
               if (channel.id !== message.channelId) return channel
               const newer = !channel.lastMessageAt || message.createdAt >= channel.lastMessageAt
+              const counters = applyIncomingUnread(
+                { unreadCount: channel.unreadCount, hasUnreadMentions: channel.hasUnreadMentions },
+                {
+                  isNew,
+                  self,
+                  mutedAgent: authorMuted,
+                  activeVisible,
+                  mention: saysMention,
+                  mode: currentMode,
+                },
+              )
               return {
                 ...channel,
                 lastSeq: Math.max(channel.lastSeq, message.seq),
                 lastMessagePreview: newer ? preview : channel.lastMessagePreview,
                 lastMessageAt: newer ? message.createdAt : channel.lastMessageAt,
                 lastMessageAuthorId: newer ? message.author.id : channel.lastMessageAuthorId,
-                unreadCount: activeVisible ? 0 : channel.unreadCount + (shouldAddUnread ? 1 : 0),
+                unreadCount: counters.unreadCount,
+                hasUnreadMentions: counters.hasUnreadMentions,
                 firstUnreadSeq: activeVisible
                   ? null
                   : shouldAddUnread && !message.parentId
@@ -1993,6 +2066,7 @@ export function App() {
       setBootLoading(true)
       const switching = activeWorkspaceRef.current !== workspaceId
       if (switching) {
+        notificationBatcherRef.current?.flushAll()
         threadRequestRef.current += 1
         commitThread(null)
         setPanel(null)
@@ -2068,6 +2142,8 @@ export function App() {
     ],
   )
 
+  openWorkspaceRef.current = openWorkspace
+
   const refreshAll = useCallback(async () => {
     const wsId = activeWorkspaceRef.current
     if (!wsId) return
@@ -2082,6 +2158,13 @@ export function App() {
   }
 
   const meId = me?.id ?? null
+  useEffect(() => {
+    if (!meId) return
+    return () => {
+      notificationBatcherRef.current?.clear()
+      notificationBatcherRef.current = null
+    }
+  }, [meId])
   // biome-ignore lint/correctness/useExhaustiveDependencies: al cambiar de espacio se recargan las llamadas activas.
   useEffect(() => {
     if (!meId) {
@@ -2121,7 +2204,12 @@ export function App() {
       const seq = channel.lastSeq
       const patch = (item: ChannelSummary): ChannelSummary =>
         item.id === channelId
-          ? { ...item, unreadCount: 0, lastReadSeq: Math.max(item.lastReadSeq, seq) }
+          ? {
+              ...item,
+              unreadCount: 0,
+              hasUnreadMentions: false,
+              lastReadSeq: Math.max(item.lastReadSeq, seq),
+            }
           : item
       setBoot((previous) =>
         previous
@@ -2445,6 +2533,49 @@ export function App() {
     void refreshNotificationState()
   }, [commitThread, refreshNotificationState])
 
+  const changeWorkspaceNotificationMode = useCallback(
+    async (mode: NotificationMode) => {
+      const workspaceId = activeWorkspaceRef.current
+      if (!workspaceId) return
+      try {
+        const overview = await api.updateNotificationPreferences(workspaceId, { mode })
+        handleNotificationOverview(overview)
+        setNotificationsVersion((version) => version + 1)
+        toast(`Avisos del espacio: ${NOTIFICATION_LEVEL_LABEL[mode]}.`, 'success')
+      } catch (error) {
+        toast(
+          error instanceof ApiError ? error.message : 'No se pudo guardar el nivel de avisos.',
+          'error',
+        )
+      }
+    },
+    [handleNotificationOverview, toast],
+  )
+
+  const changeChannelNotificationMode = useCallback(
+    async (channel: ChannelSummary, mode: NotificationMode) => {
+      const workspaceMode = notificationPrefsRef.current?.mode ?? 'mentions'
+      const override = mode === workspaceMode ? null : overrideModeForLevel(mode)
+      try {
+        const overview = await api.setNotificationOverride(channel.workspaceId, {
+          scopeType: 'channel',
+          scopeId: channel.id,
+          mode: override,
+        })
+        handleNotificationOverview(overview)
+        setNotificationsVersion((version) => version + 1)
+        const label = channel.kind === 'dm' ? channel.name : `#${channel.name}`
+        toast(`${label}: ${NOTIFICATION_LEVEL_LABEL[mode]}.`, 'success')
+      } catch (error) {
+        toast(
+          error instanceof ApiError ? error.message : 'No se pudo guardar el nivel del canal.',
+          'error',
+        )
+      }
+    },
+    [handleNotificationOverview, toast],
+  )
+
   const openNote = useCallback(
     (options: {
       noteId?: string
@@ -2710,6 +2841,7 @@ export function App() {
                 lastSeq: Math.max(item.lastSeq, normalized.seq),
                 lastReadSeq: Math.max(item.lastReadSeq, normalized.seq),
                 unreadCount: 0,
+                hasUnreadMentions: false,
                 lastMessagePreview: preview,
                 lastMessageAt: normalized.createdAt,
                 lastMessageAuthorId: normalized.author.id,
@@ -3166,6 +3298,57 @@ export function App() {
     [activateChannel, jumpToMessage, toast],
   )
 
+  const handleNotificationBatch = useCallback(
+    (items: NotificationItem[]) => {
+      const payload = systemNotificationForGroup(items)
+      if (!payload) return
+      if (!systemNotificationsAllowed(notificationPrefsRef.current, new Date())) return
+      const latest = payload.latest
+      const workspaceId =
+        notificationWorkspaceMapRef.current.get(latest) ?? activeWorkspaceRef.current
+      const unreadIds = items.filter((item) => !item.read).map((item) => item.id)
+      const markRead = () => {
+        if (!workspaceId) return
+        for (const id of unreadIds) {
+          void api.markNotificationRead(workspaceId, id, true).catch(() => undefined)
+        }
+        void refreshNotificationState()
+      }
+      const openLatest = () => {
+        markRead()
+        void (async () => {
+          if (workspaceId && workspaceId !== activeWorkspaceRef.current) {
+            await openWorkspaceRef.current(workspaceId)
+          }
+          if (latest.channel && latest.messageId && latest.seq !== null) {
+            await jumpToMessageRef.current(
+              latest.channel.id,
+              latest.messageId,
+              latest.parentId,
+              latest.seq,
+            )
+          } else if (latest.channel) {
+            await activateChannel(latest.channel.id, bootRef.current)
+          }
+        })()
+      }
+      playNotificationSound(groupSoundKind(items), {
+        enabled: notificationPrefsRef.current?.soundEnabled !== false,
+      })
+      if (!notifyEnabledRef.current) return
+      void showDesktopNotification({
+        title: payload.title,
+        body: payload.body,
+        tag: payload.tag,
+        actionTypeId: DESKTOP_NOTIFICATION_ACTION_TYPE,
+        onClick: openLatest,
+        onMarkRead: markRead,
+      })
+    },
+    [activateChannel, refreshNotificationState],
+  )
+  notificationBatchFlushRef.current = handleNotificationBatch
+
   const handleChannelCreated = useCallback(
     async (channel: ChannelSummary) => {
       setModal(null)
@@ -3411,14 +3594,33 @@ export function App() {
     return map
   }, [myWorkspaces, boot, activeWorkspaceId])
 
+  const liveMentionByWorkspace = useMemo(() => {
+    const map: Record<string, boolean> = {}
+    for (const workspace of myWorkspaces) map[workspace.id] = workspace.hasUnreadMentions
+    if (boot && activeWorkspaceId) {
+      map[activeWorkspaceId] = [...boot.channels, ...boot.dms].some(
+        (channel) => channel.hasUnreadMentions,
+      )
+    }
+    return map
+  }, [myWorkspaces, boot, activeWorkspaceId])
+
   const totalUnread = boot
     ? [...boot.channels, ...boot.dms].reduce((total, channel) => total + channel.unreadCount, 0)
     : 0
+  const activeWorkspaceHasUnreadMentions = boot
+    ? [...boot.channels, ...boot.dms].some((channel) => channel.hasUnreadMentions)
+    : false
+  const globalUnread = Object.values(liveUnreadByWorkspace).reduce(
+    (total, count) => total + count,
+    0,
+  )
 
   useEffect(() => {
-    const prefix = totalUnread > 0 ? `(${totalUnread}) ` : ''
+    const prefix = globalUnread > 0 ? `(${globalUnread}) ` : ''
     document.title = `${prefix}Nexo${desktopInfo ? ` ${desktopInfo.version}` : ''}`
-  }, [totalUnread, desktopInfo])
+    void updateAppBadge(globalUnread)
+  }, [globalUnread, desktopInfo])
 
   useEffect(() => {
     if (!boot || initialLoadRecordedRef.current) return
@@ -3639,6 +3841,7 @@ export function App() {
           workspaces={myWorkspaces}
           activeWorkspaceId={activeWorkspaceId}
           unreadByWorkspace={liveUnreadByWorkspace}
+          mentionByWorkspace={liveMentionByWorkspace}
           onSelect={(workspaceId) => {
             if (workspaceId !== activeWorkspaceId || !boot) void openWorkspace(workspaceId)
           }}
@@ -3676,6 +3879,12 @@ export function App() {
             onOpenInbox={openInbox}
             onOpenNotificationSettings={openNotificationSettings}
             notificationUnread={notificationUnread}
+            notificationMode={notificationPrefs?.mode ?? 'mentions'}
+            workspaceUnread={totalUnread}
+            workspaceHasUnreadMentions={activeWorkspaceHasUnreadMentions}
+            onSetNotificationMode={(mode) => {
+              void changeWorkspaceNotificationMode(mode)
+            }}
             onCreateAgent={handlers.onCreateAgent}
             canManageAgents={canManageAgents}
             canManageWorkspace={canManageWorkspace}
@@ -3845,6 +4054,14 @@ export function App() {
                   onSearchInChannel={() =>
                     openSearchPanel({ query: '', channelId: activeChannelId })
                   }
+                  notificationMode={effectiveNotificationMode(
+                    notificationPrefs?.mode ?? 'mentions',
+                    notificationOverrides,
+                    activeChannelId,
+                  )}
+                  onSetNotificationMode={(mode) => {
+                    if (activeChannel) void changeChannelNotificationMode(activeChannel, mode)
+                  }}
                   onSend={(content, files, embed) => sendMessage(content, files, undefined, embed)}
                   onScheduleMessage={scheduleMessage}
                   onRemind={setRemindMessage}

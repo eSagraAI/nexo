@@ -50,6 +50,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Mensajes guardados por persona (marcadores) con etiqueta propia, nota corta, búsqueda y privacidad.
 - [x] Bandeja de actividad con menciones, hilos y no leídos.
 - [x] Notificaciones del sistema en la app de escritorio y en el navegador (si se concede permiso), con preferencias por persona, palabras clave, centro de notificaciones, No molestar, horario de silencio y resumen al volver sin conexión (hito de notificaciones).
+- [x] Notificaciones finas y no molestar: nivel por canal y por espacio (todo, solo menciones y palabras clave, o nada) desde el menú del canal, el menú del espacio y Ajustes; No molestar con horas, días, zona horaria y atajos de 30 min, 1 hora y hasta mañana; `@aquí`/`@canal`; notificación agrupada por conversación con clic al mensaje y marcar como leído; contadores por canal y espacio con punto de menciones y badge de la app; sonidos propios con silencio total; agentes silenciados (hito de notificaciones finas y no molestar).
 - [x] Rediseño de la interfaz: barra lateral con secciones y favoritos, cabecera con miembros y búsqueda, mensajes agrupados, separadores de día, compositor con menciones y formato, paneles de hilo y búsqueda, paleta, menús contextuales, esqueletos y modo compacto real.
 - [x] Compositor con formato (negrita, cursiva, tachado, código, bloque de código, citas, títulos, enlaces), autocompletado de menciones y atajos de teclado.
 - [x] Mensajes directos de grupo con 2 o más personas, nombre generado o editable, color, añadir/quitar miembros, salir, permisos y panel propio (hito de DMs de grupo y borradores).
@@ -123,7 +124,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 **Estado: completado en lo esencial.**
 
 - [x] Preferencias por persona: solo menciones y respuestas a mis hilos, todo lo de canales que sigo o nada; ajustes por canal y por tema de foro (`todo`, `solo menciones`, `silenciado`), con prioridad tema > canal > modo general.
-- [x] Palabras clave propias (hasta 30) que avisan aunque el canal esté silenciado, sin distinguir tildes ni mayúsculas y respetando límites de palabra.
+- [x] Palabras clave propias (hasta 30) que avisan en canales en Todo o Solo menciones y palabras clave (no en Nada), sin distinguir tildes ni mayúsculas y respetando límites de palabra.
 - [x] Centro de notificaciones con leído/no leído, filtros de menciones, hilos y lo demás, salto al mensaje, marcar todo como leído y atajos de teclado (`Esc` cierra).
 - [x] No molestar manual con duración opcional o sin límite y estado visible junto al nombre en barra lateral, personas y mensajes; horario de silencio con zona horaria.
 - [x] Notificaciones del sistema (navegador y app Windows) que respetan No molestar y silencio en servidor y cliente; al pulsarlas abren el mensaje concreto (en Windows, mientras el aviso está en pantalla).
@@ -131,6 +132,19 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Panel y bandeja con `React.lazy`, estilos propios, revisión en escritorio y móvil, presupuesto del bundle revisado a 191/39/230 KB gzip con justificación.
 - [x] Pruebas automáticas de reglas, jerarquía, palabras clave, silencio, No molestar, agrupación, filtros y gating del sistema; prueba manual con dos cuentas reales y sondeo WebSocket en vivo.
 - [ ] Push móvil/escritorio, correo y sonido configurable (fuera del alcance de este hito).
+
+## Hito — Notificaciones finas y no molestar (fases 2 y 9)
+
+**Estado: completado en código, documentación y pruebas; verificado con `pnpm check` y prueba manual en navegador con servidor temporal.**
+
+- [x] Nivel por canal y por espacio (**Todo**, **Solo menciones y palabras clave** o **Nada**) desde el menú del canal, el menú del espacio y Ajustes de notificaciones, con el mismo estado y prioridad tema > canal > espacio.
+- [x] No molestar por persona con horas, días ISO 1–7, zona horaria IANA y atajos de 30 minutos, 1 hora y hasta mañana (08:00 locales del día siguiente calculado en servidor), más sin límite; guardado en servidor.
+- [x] `@aquí`/`@canal` como menciones con `broadcast` según el nivel del canal y palabras clave que avisan en Todo y Solo menciones y palabras clave, no en Nada.
+- [x] Entrega agrupada por conversación (batcher de 1,5 s), sin duplicar toasts, título y cuerpo útiles, clic que marca el grupo como leído y abre el mensaje exacto, y acción Marcar como leído en Tauri.
+- [x] Contador sin leer por canal y por espacio con punto de menciones aparte y badge del icono y del título; excluye mensajes propios y de agentes silenciados.
+- [x] Sonidos propios por tipo de aviso con Web Audio API, silencio total, tema activo y movimiento reducido, sin librerías nuevas.
+- [x] Migración v16 (`quiet_days`, `sound_enabled`, `muted_agents`, `notifications.broadcast`), pruebas de servidor (135 en 21 archivos) y cliente (141 en 25 archivos), presupuesto revisado a 258/57/315 KB gzip con justificación en `docs/PLAN.md`, documentación y seis capturas nuevas en `docs/screenshots/`.
+- [ ] Probar en Windows real las acciones nativas de notificación de Tauri y el badge de overlay, y validar la salida de audio en distintos dispositivos.
 
 ## Hito — Administración y personalización del espacio (fases 1 y 2)
 

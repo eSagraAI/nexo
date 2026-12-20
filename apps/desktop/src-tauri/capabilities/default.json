@@ -10,6 +10,8 @@
   "permissions": [
     "core:default",
     "core:event:default",
+    "core:window:allow-set-badge-count",
+    "core:window:allow-set-overlay-icon",
     "notification:default",
     "allow-desktop-info",
     "allow-open-external",

@@ -319,6 +319,8 @@ export interface ChannelSummary {
   lastSeq: number
   lastReadSeq: number
   unreadCount: number
+  /** Hay menciones personales o avisos @aquí/@canal sin leer en un canal que las permite. */
+  hasUnreadMentions: boolean
   firstUnreadSeq: number | null
   dmUserId: string | null
   dmUser: UserSummary | null
@@ -1010,13 +1012,32 @@ export type NotificationKind = 'mention' | 'thread' | 'keyword' | 'channel' | 'd
 export type NotificationMode = 'all' | 'mentions' | 'none'
 export type NotificationOverrideMode = 'all' | 'mentions' | 'muted'
 export type NotificationScopeType = 'channel' | 'topic'
+export type NotificationBroadcast = 'here' | 'channel'
+export type QuietDay = 1 | 2 | 3 | 4 | 5 | 6 | 7
+
+/** Días ISO de la semana (1 = lunes … 7 = domingo). */
+export const QUIET_DAYS: QuietDay[] = [1, 2, 3, 4, 5, 6, 7]
+
+/** Detecta @aquí / @canal (y sus variantes sin tilde o en inglés) en un mensaje. */
+export function detectBroadcastMention(content: string): NotificationBroadcast | null {
+  if (/(?:^|[^\p{L}\p{N}_@])@(?:canal|channel)(?![\p{L}\p{N}_])/iu.test(content)) {
+    return 'channel'
+  }
+  if (/(?:^|[^\p{L}\p{N}_@])@(?:aquí|aqui)(?![\p{L}\p{N}_])/iu.test(content)) {
+    return 'here'
+  }
+  return null
+}
 
 export interface NotificationPreferences {
   mode: NotificationMode
   quietEnabled: boolean
   quietStart: string
   quietEnd: string
+  quietDays: QuietDay[]
   timezone: string
+  soundEnabled: boolean
+  mutedAgentIds: string[]
   dndUntil: string | null
   dndActive: boolean
   quietActive: boolean
@@ -1039,6 +1060,8 @@ export interface NotificationItem {
   authorName: string
   snippet: string
   keyword: string | null
+  /** '@aquí' o '@canal' cuando el aviso es una mención amplia. */
+  broadcast: NotificationBroadcast | null
   createdAt: string
   read: boolean
 }

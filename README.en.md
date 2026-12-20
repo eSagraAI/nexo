@@ -23,7 +23,7 @@ The idea is simple: your team's conversations and context should live somewhere 
   <img src="docs/screenshots/automatizaciones-escritorio.png" alt="Automations panel with rules and history" width="49%">
 </p>
 
-There are more screenshots in [docs/screenshots](docs/screenshots), including the four themes (Papel, Noche, Alto contraste and Nexo), the appearance selector, mobile ones and from the 0.2.1 polish pass.
+There are more screenshots in [docs/screenshots](docs/screenshots), including the four themes (Papel, Noche, Alto contraste and Nexo), the appearance selector, mobile ones, from the 0.2.1 polish pass and from fine notifications and do not disturb.
 
 ## What's included
 
@@ -36,7 +36,7 @@ There are more screenshots in [docs/screenshots](docs/screenshots), including th
 - **Lists:** tables per channel with configurable columns (text, person, date, status, label), templates, filters, sorting, comments and due dates.
 - **Scheduled messages and reminders:** send messages at a specific time and set reminders on messages, with their own panel and cancellation.
 - **Voice and video calls:** audio, camera and screen sharing in channels and DMs for up to 6 people with mesh WebRTC, no paid services. For calls across networks, Tailscale ICE candidates or coturn are used.
-- **Notifications:** per-person preferences, per-channel and per-topic settings, accent-insensitive keywords, Do Not Disturb with expiry, quiet hours with time zone, notification center, summary on reconnect and native browser or Windows notifications.
+- **Notifications:** per-channel and per-workspace level (all, mentions and keywords only, or nothing) from the channel menu, the workspace menu and Settings; accent-insensitive keywords; `@aquí` and `@canal` mentions; per-person Do Not Disturb with 30 min, 1 hour, until tomorrow (08:00 local time) or custom hours, weekdays and time zone; one grouped notification per conversation with click to the exact message and mark as read; per-channel and per-workspace unread counters, separate mention dot and app icon badge; built-in sounds per notification kind with total silence; muted agents; notification center, summary on reconnect and native browser or Windows notifications.
 - **ACP agents as members:** an agent has a user, avatar, agent chip and per-channel permissions; it reads recent history, replies in streaming, requests human approvals and can be stopped. Includes a WebSocket ↔ stdio bridge, a local demo agent and presets for Claude Code and Codex. Turn, token and cost limits, test mode, approval policies, defense against malicious instructions and auditing all live on the server.
 - **Automations:** per-space rules with message, forum, list and schedule triggers; chained actions to send messages, create rows, open topics, notify people and mention agents; preview, history, per-minute limit, anti-loop protection, administrator permissions and auditing.
 - **Space administration:** settings, members, roles, managed invitations with expiry and uses, channels, custom emojis, profile with avatar and status, favorites and audit of administrative actions.

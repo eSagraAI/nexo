@@ -227,6 +227,12 @@ export default function NotificationInbox({
               {item.keyword}
             </span>
           )}
+          {item.kind === 'mention' && item.broadcast && (
+            <span className="notif-keyword">
+              <AtSign size={11} aria-hidden="true" />
+              {item.broadcast === 'channel' ? '@canal' : '@aquí'}
+            </span>
+          )}
         </span>
       </button>
       <button

@@ -61,6 +61,7 @@ import type {
   NotificationSummaryResponse,
   NotificationsOverviewResponse,
   PinnedMessagesResponse,
+  QuietDay,
   Reminder,
   SavedMessagesResponse,
   ScheduledMessage,
@@ -471,7 +472,10 @@ export const api = {
       quietEnabled?: boolean
       quietStart?: string
       quietEnd?: string
+      quietDays?: QuietDay[]
       timezone?: string
+      soundEnabled?: boolean
+      mutedAgentIds?: string[]
     },
   ) =>
     request<NotificationsOverviewResponse>(`/workspaces/${workspaceId}/notifications/preferences`, {
@@ -504,8 +508,12 @@ export const api = {
     request<{ updated: number }>(`/workspaces/${workspaceId}/notifications/read-all`, {
       method: 'POST',
     }),
-  setDnd: (input: { enabled: boolean; minutes?: number | null }) =>
-    request<DndResponse>('/me/dnd', { method: 'PATCH', body: input }),
+  setDnd: (input: {
+    enabled: boolean
+    minutes?: number | null
+    until?: 'tomorrow' | null
+    timezone?: string
+  }) => request<DndResponse>('/me/dnd', { method: 'PATCH', body: input }),
 
   forumTopics: (
     channelId: string,
