@@ -1,8 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
-  type ChannelKind,
   type ChannelRef,
-  type ChannelType,
   MESSAGE_MAX_LENGTH,
   type Reminder,
   type ScheduledMessage,
@@ -15,7 +13,13 @@ import { HttpError } from './errors.js'
 import { createMessage } from './message-service.js'
 import type { NotificationEngine } from './notifications.js'
 import type { RealtimeHub } from './realtime.js'
-import { getUserById, requireChannelMember, type UserRow } from './store.js'
+import {
+  getChannelById,
+  getUserById,
+  requireChannelMember,
+  resolveDmDisplay,
+  type UserRow,
+} from './store.js'
 
 export interface ScheduledRow {
   id: string
@@ -48,40 +52,21 @@ export interface ReminderRow {
   cancelled_at: string | null
 }
 
-interface ChannelRow {
-  id: string
-  workspace_id: string
-  name: string
-  kind: ChannelKind
-  channel_type: ChannelType
-}
-
 export function channelRef(db: Db, channelId: string, viewerId: string): ChannelRef {
-  const channel = get<ChannelRow>(
-    db,
-    'SELECT id, workspace_id, name, kind, channel_type FROM channels WHERE id = ?',
-    channelId,
-  )
+  const channel = getChannelById(db, channelId)
   if (!channel) {
     return { id: channelId, name: 'Canal', kind: 'public', channelType: 'chat', dmUserId: null }
   }
   if (channel.kind === 'dm') {
-    const others = all<{ id: string; name: string }>(
-      db,
-      `SELECT u.id AS id, u.name AS name
-       FROM channel_members cm
-       JOIN users u ON u.id = cm.user_id
-       WHERE cm.channel_id = ? AND cm.user_id != ?`,
-      channelId,
-      viewerId,
-    )
-    const other = others[0]
+    const info = resolveDmDisplay(db, channel, viewerId)
     return {
       id: channel.id,
-      name: other?.name ?? channel.name,
+      name: info.name,
       kind: channel.kind,
       channelType: channel.channel_type,
-      dmUserId: others.length === 1 && other ? other.id : null,
+      dmUserId: info.user?.id ?? null,
+      dmGroup: info.group,
+      dmColor: info.group ? info.color : null,
     }
   }
   return {

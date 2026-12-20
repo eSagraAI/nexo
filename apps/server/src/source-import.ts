@@ -264,6 +264,7 @@ interface ChannelPlan {
   name: string
   kind: 'public' | 'private' | 'dm'
   dmKey: string | null
+  dmGroup: boolean
   description: string
   creatorId: string
   createdAt: string
@@ -839,7 +840,7 @@ export class SourceImportManager {
           .map((key) => userMap.get(key))
           .filter((value): value is string => Boolean(value)),
       )
-      const creatorId = (channel.creatorKey && userMap.get(channel.creatorKey)) || actorId
+      let creatorId = (channel.creatorKey && userMap.get(channel.creatorKey)) || actorId
       const memberIds = [...mappedMembers]
       if (channel.kind === 'dm') {
         if (memberIds.length === 0) memberIds.push(actorId)
@@ -847,9 +848,14 @@ export class SourceImportManager {
         memberIds.push(actorId)
       }
       const uniqueMembers = uniqueStrings(memberIds)
+      const dmGroup =
+        channel.kind === 'dm' && (channel.dmGroup === true || uniqueMembers.length > 2)
+      if (dmGroup && !uniqueMembers.includes(creatorId)) {
+        creatorId = uniqueMembers[0] ?? actorId
+      }
       let name = ''
       let dmKey: string | null = null
-      if (channel.kind === 'dm') {
+      if (channel.kind === 'dm' && !dmGroup) {
         const baseKey = uniqueMembers.slice().sort().join(':')
         let candidate = baseKey
         if (takenDmKeys.has(candidate)) {
@@ -875,6 +881,7 @@ export class SourceImportManager {
         name,
         kind: channel.kind,
         dmKey,
+        dmGroup,
         description: channel.description.slice(0, 160),
         creatorId,
         createdAt,
@@ -900,6 +907,7 @@ export class SourceImportManager {
         name: general.name,
         kind: 'public',
         dmKey: null,
+        dmGroup: false,
         description: 'El punto de encuentro de todo el equipo.',
         creatorId: actorId,
         createdAt: nowIso,
@@ -926,15 +934,16 @@ export class SourceImportManager {
       run(
         db,
         `INSERT INTO channels
-           (id, workspace_id, name, description, kind, dm_key, created_by, last_seq, created_at,
+           (id, workspace_id, name, description, kind, dm_key, dm_group, created_by, last_seq, created_at,
             channel_type, post_permission, archived_at, archived_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'chat', 'everyone', NULL, NULL)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'chat', 'everyone', NULL, NULL)`,
         plan.id,
         workspaceId,
         plan.name,
         plan.description,
         plan.kind,
         plan.dmKey,
+        plan.dmGroup ? 1 : 0,
         plan.creatorId,
         messageCount,
         plan.createdAt,
@@ -943,7 +952,9 @@ export class SourceImportManager {
       for (const memberId of plan.memberIds) {
         const role =
           plan.kind === 'dm'
-            ? 'member'
+            ? plan.dmGroup && memberId === plan.creatorId
+              ? 'owner'
+              : 'member'
             : memberId === plan.creatorId
               ? 'owner'
               : memberId === actorId

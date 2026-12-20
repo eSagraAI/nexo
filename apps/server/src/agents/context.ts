@@ -4,6 +4,7 @@ import {
   type ChannelRow,
   getDmOtherUser,
   type MessageRow,
+  resolveDmDisplay,
   type UserRow,
   type WorkspaceRow,
 } from '../store.js'
@@ -85,6 +86,10 @@ function formatHistoryLine(db: Db, row: MessageRow, findings: FindingCollector):
 
 export function channelPromptLabel(db: Db, channel: ChannelRow, agentId: string): string {
   if (channel.kind === 'dm') {
+    if (channel.dm_group === 1) {
+      const info = resolveDmDisplay(db, channel, agentId)
+      return `Grupo ${info.name} (mensaje directo de grupo)`
+    }
     const other = getDmOtherUser(db, channel.id, agentId)
     return `Mensaje directo con ${other?.name ?? 'una persona'}`
   }
@@ -155,10 +160,12 @@ export function buildAgentPrompt(
 
   const workspaceName = findings.label('workspace', workspace.name)
   const channelName = findings.label('channel', channel.name)
-  const dmOther = channel.kind === 'dm' ? getDmOtherUser(db, channel.id, agentId) : null
+  const dmInfo = channel.kind === 'dm' ? resolveDmDisplay(db, channel, agentId) : null
   const rawLabel =
     channel.kind === 'dm'
-      ? `Mensaje directo con ${dmOther ? findings.label('author', dmOther.name) : 'una persona'}`
+      ? channel.dm_group === 1
+        ? `Grupo ${findings.label('channel', dmInfo?.name ?? '')} (mensaje directo de grupo)`
+        : `Mensaje directo con ${dmInfo?.user ? findings.label('author', dmInfo.user.name) : 'una persona'}`
       : channel.channel_type === 'forum'
         ? `Foro #${channelName} (${channel.kind === 'private' ? 'foro privado' : 'foro público'})`
         : `#${channelName} (${channel.kind === 'private' ? 'canal privado' : 'canal público'})`

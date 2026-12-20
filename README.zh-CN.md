@@ -27,7 +27,7 @@
 
 ## 包含的功能
 
-- **消息：**公开和私有频道、私信、讨论串、提及、表情回应、编辑、删除、最大 10 MB 的附件、置顶消息、带标签和备注的私有收藏，以及可跳转到频道和消息的消息永久链接（`/m/:id`）。
+- **消息：**公开和私有频道、1:1 与群组私信（在 **新消息 → 群组** 中选择 2 人及以上创建，支持自动生成或自定义名称、颜色、添加/移除成员和退出群组）、讨论串、提及、表情回应、编辑、删除、最大 10 MB 的附件、置顶消息、带标签和备注的私有收藏、按人员和会话（频道、私信或讨论串）自动保存的草稿及列表中的 **草稿** 标记，以及可跳转到频道和消息的消息永久链接（`/m/:id`）。
 - **论坛：**论坛型频道，包含主题、标签、筛选、回复、引用、已采纳的解决方案、置顶回复、订阅、审核和自有审计。
 - **全局搜索：**基于 SQLite FTS5 索引，覆盖消息、主题、笔记、列表和人员，支持按类型、频道、人员和日期筛选，结果分组显示并高亮匹配内容。搜索会遵守每个频道的权限。
 - **Canvas 式笔记：**按频道、论坛主题或私信组织的笔记，块式文档（标题、段落、列表、复选框、代码、引用、链接、表格和通过 URL 插入的图片），按块并发编辑、在线状态和版本历史。
@@ -129,16 +129,16 @@ COOKIE_SECURE=auto
 
 ## 技术栈
 
-| 层级        | 技术                                                            |
-| ----------- | --------------------------------------------------------------------- |
-| Monorepo    | pnpm workspaces, TypeScript 7, Biome 2                                |
-| 服务器    | Node.js 24、Fastify 5、Zod 4、`node:sqlite`（带 WAL 和 FTS5 的 SQLite）   |
-| 实时 | 使用 `@fastify/websocket` 的 WebSocket                                    |
-| 语音和视频 | 浏览器中的 WebRTC 网状连接，可选 coturn                      |
-| 智能体     | ACP v1（JSON-RPC），自有 WebSocket ↔ stdio 桥接                    |
-| 客户端     | React 19、Vite 8、自有 CSS、Manrope 和 Newsreader                    |
-| 桌面端  | Tauri 2（Rust 和 WebView2）                                             |
-| 测试     | Vitest 5、Biome 和 `tsc --noEmit`；使用 `pnpm check` 进行本地验证 |
+| 层级       | 技术                                                                    |
+| ---------- | ----------------------------------------------------------------------- |
+| Monorepo   | pnpm workspaces, TypeScript 7, Biome 2                                  |
+| 服务器     | Node.js 24、Fastify 5、Zod 4、`node:sqlite`（带 WAL 和 FTS5 的 SQLite） |
+| 实时       | 使用 `@fastify/websocket` 的 WebSocket                                  |
+| 语音和视频 | 浏览器中的 WebRTC 网状连接，可选 coturn                                 |
+| 智能体     | ACP v1（JSON-RPC），自有 WebSocket ↔ stdio 桥接                         |
+| 客户端     | React 19、Vite 8、自有 CSS、Manrope 和 Newsreader                       |
+| 桌面端     | Tauri 2（Rust 和 WebView2）                                             |
+| 测试       | Vitest 5、Biome 和 `tsc --noEmit`；使用 `pnpm check` 进行本地验证       |
 
 现阶段没有 Postgres、Valkey、S3、OpenSearch 或 Docker。该决策见 [ADR 0001](docs/DECISIONS/0001-local-first-sqlite.md)，完整架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 

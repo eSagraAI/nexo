@@ -27,7 +27,7 @@ Hay más capturas en [docs/screenshots](docs/screenshots), incluidas de móvil y
 
 ## Qué incluye
 
-- **Mensajería:** canales públicos y privados, mensajes directos, hilos, menciones, reacciones, edición, borrado, adjuntos de hasta 10 MB, fijados, guardados privados con etiqueta y nota, y enlaces permanentes a mensajes (`/m/:id`) que saltan al canal y al mensaje.
+- **Mensajería:** canales públicos y privados, mensajes directos 1:1 y de grupo (desde **Nuevo mensaje → Grupo**, con 2 o más personas, nombre generado o propio, color, añadir/quitar miembros y salir del grupo), hilos, menciones, reacciones, edición, borrado, adjuntos de hasta 10 MB, fijados, guardados privados con etiqueta y nota, borradores que se guardan solos por persona y conversación (canal, DM o hilo) con indicador **Borrador** en la lista, y enlaces permanentes a mensajes (`/m/:id`) que saltan al canal y al mensaje.
 - **Foros:** canales de tipo foro con temas, etiquetas, filtros, respuestas, citas, solución aceptada, respuesta fijada, suscripciones, moderación y auditoría propia.
 - **Búsqueda global:** índice FTS5 de SQLite en mensajes, temas, notas, listas y personas, con filtros por tipo, canal, persona y fecha, resultados agrupados y resaltado. Respeta los permisos de cada canal.
 - **Notas tipo Canvas:** notas por canal, tema de foro o DM, documento por bloques (títulos, párrafos, listas, casillas, código, citas, enlaces, tablas e imágenes por URL), edición concurrente por bloque, presencia e historial de versiones.

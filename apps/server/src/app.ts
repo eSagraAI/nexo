@@ -31,6 +31,7 @@ import { registerAutomationRoutes } from './routes/automations.js'
 import { registerBackupRoutes } from './routes/backup.js'
 import { registerCallRoutes } from './routes/calls.js'
 import { registerChannelRoutes } from './routes/channels.js'
+import { registerDraftRoutes } from './routes/drafts.js'
 import { registerFileRoutes } from './routes/files.js'
 import { registerForumRoutes } from './routes/forum.js'
 import { registerListRoutes } from './routes/lists.js'
@@ -206,6 +207,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerBackupRoutes(app, deps)
   registerSourceImportRoutes(app, deps)
   registerChannelRoutes(app, deps)
+  registerDraftRoutes(app, deps)
   registerMessageRoutes(app, deps)
   registerForumRoutes(app, deps)
   registerFileRoutes(app, deps)

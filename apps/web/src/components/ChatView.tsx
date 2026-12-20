@@ -3,6 +3,7 @@ import type {
   BootstrapResponse,
   CallSnapshot,
   ChannelSummary,
+  DraftSummary,
   Message,
   User,
   UserSummary,
@@ -98,6 +99,11 @@ interface ChatViewProps {
   onDecideApproval: (approvalId: string, optionId: string) => Promise<void>
   onCancelTurn: (turnId: string) => Promise<void>
   highlightMessageId: string | null
+  onDraftStateChange?: (
+    channelId: string,
+    threadId: string | null,
+    draft: DraftSummary | null,
+  ) => void
   unreadMarkerSeq: number | null
   unreadCount: number
   onLoadUnread?: (seq: number) => Promise<void>
@@ -156,6 +162,7 @@ export function ChatView({
   onDecideApproval,
   onCancelTurn,
   highlightMessageId,
+  onDraftStateChange,
   unreadMarkerSeq,
   unreadCount,
   onLoadUnread,
@@ -493,14 +500,25 @@ export function ChatView({
   }
 
   const isDm = channel.kind === 'dm'
+  const isGroup = isDm && Boolean(channel.dmGroup)
   const archived = Boolean(channel.archived)
-  const dmOnline = channel.dmUserId ? onlineIds.has(channel.dmUserId) : false
-  const dmStatus = channel.dmUser ? activeStatus(channel.dmUser, statusNow) : null
+  const dmOnline = !isGroup && channel.dmUserId ? onlineIds.has(channel.dmUserId) : false
+  const dmStatus = !isGroup && channel.dmUser ? activeStatus(channel.dmUser, statusNow) : null
   const createdLabel = formatDayLabel(channel.createdAt)
   const placeholder = isDm ? `Mensaje para ${channel.name}` : `Mensaje en #${channel.name}`
-  const channelMembers = isDm
-    ? []
-    : boot.members.filter((member) => channel.memberIds.includes(member.id))
+  const channelMembers =
+    isDm && !isGroup ? [] : boot.members.filter((member) => channel.memberIds.includes(member.id))
+  const groupOnlineCount = isGroup
+    ? channelMembers.filter((member) => onlineIds.has(member.id)).length
+    : 0
+  const groupSubtitle = isGroup
+    ? `${channel.memberCount} ${channel.memberCount === 1 ? 'persona' : 'personas'}${
+        groupOnlineCount > 0 ? ` · ${groupOnlineCount} en línea` : ''
+      }`
+    : ''
+  const groupNames = channelMembers
+    .map((member) => (member.id === me.id ? 'tú' : member.name))
+    .join(', ')
   const previewMembers = [...channelMembers]
     .sort((left, right) => {
       const leftOnline = onlineIds.has(left.id) ? 0 : 1
@@ -520,10 +538,11 @@ export function ChatView({
             {isDm ? (
               <Avatar
                 name={channel.dmUser?.name ?? channel.name}
-                color={channel.dmUser?.avatarColor}
-                src={channel.dmUser?.avatarUrl}
+                color={channel.dmColor ?? channel.dmUser?.avatarColor}
+                src={isGroup ? null : channel.dmUser?.avatarUrl}
                 size={44}
-                agent={channel.dmUser?.isAgent}
+                presence={isGroup ? null : dmOnline ? 'online' : 'offline'}
+                agent={isGroup ? false : channel.dmUser?.isAgent}
               />
             ) : channel.kind === 'private' ? (
               <Lock size={22} aria-hidden="true" />
@@ -535,22 +554,28 @@ export function ChatView({
             <h2>{isDm ? channel.name : `#${channel.name}`}</h2>
             <p>
               {isDm
-                ? `Este es el inicio de tu conversación con ${channel.name}. Lo que compartáis aquí solo lo veis vosotros.`
+                ? isGroup
+                  ? `Este es el inicio del grupo. Solo lo veis las ${channel.memberCount} personas que estáis aquí.`
+                  : `Este es el inicio de tu conversación con ${channel.name}. Lo que compartáis aquí solo lo veis vosotros.`
                 : channel.description || 'Un canal para conversar, compartir y avanzar.'}
             </p>
             <span className="channel-intro-meta">
               {isDm
-                ? (channel.dmUser?.title ?? (dmOnline ? 'En línea' : 'Sin conexión'))
+                ? isGroup
+                  ? `Grupo privado · ${groupSubtitle}`
+                  : (channel.dmUser?.title ?? (dmOnline ? 'En línea' : 'Sin conexión'))
                 : `${channel.kind === 'private' ? 'Canal privado' : 'Canal público'} · Creado ${createdLabel.toLowerCase()} · ${channel.memberCount} ${channel.memberCount === 1 ? 'miembro' : 'miembros'}`}
             </span>
             <div className="channel-intro-actions">
               <button type="button" className="intro-chip" onClick={onOpenMembers}>
                 <Users size={14} aria-hidden="true" />
-                {isDm
-                  ? 'Ver conversación'
-                  : `${channel.memberCount} ${channel.memberCount === 1 ? 'miembro' : 'miembros'}`}
+                {isGroup
+                  ? `${channel.memberCount} ${channel.memberCount === 1 ? 'miembro' : 'miembros'}`
+                  : isDm
+                    ? 'Ver conversación'
+                    : `${channel.memberCount} ${channel.memberCount === 1 ? 'miembro' : 'miembros'}`}
               </button>
-              {!isDm && channel.pinnedCount > 0 && (
+              {(!isDm || isGroup) && channel.pinnedCount > 0 && (
                 <button type="button" className="intro-chip" onClick={onOpenPinned}>
                   <Pin size={14} aria-hidden="true" />
                   {channel.pinnedCount} {channel.pinnedCount === 1 ? 'fijado' : 'fijados'}
@@ -661,7 +686,9 @@ export function ChatView({
         ? `Llamada completa (${activeCall.maxParticipants} de ${activeCall.maxParticipants})`
         : 'Unirse a la llamada'
     : isDm
-      ? `Iniciar llamada con ${channel.name}`
+      ? isGroup
+        ? 'Iniciar llamada en el grupo'
+        : `Iniciar llamada con ${channel.name}`
       : 'Iniciar llamada en este canal'
   const callButtonDisabled = Boolean(activeCall && !inCall && callFull)
 
@@ -680,11 +707,13 @@ export function ChatView({
           {isDm ? (
             <Avatar
               name={channel.dmUser?.name ?? channel.name}
-              color={channel.dmUser?.avatarColor}
-              src={channel.dmUser?.avatarUrl}
+              color={channel.dmColor ?? channel.dmUser?.avatarColor}
+              src={isGroup ? null : channel.dmUser?.avatarUrl}
               size={32}
-              presence={channel.dmUserId ? (dmOnline ? 'online' : 'offline') : null}
-              agent={channel.dmUser?.isAgent}
+              presence={
+                isGroup ? null : channel.dmUserId ? (dmOnline ? 'online' : 'offline') : null
+              }
+              agent={isGroup ? false : channel.dmUser?.isAgent}
             />
           ) : (
             <span className="chat-head-hash" aria-hidden="true">
@@ -711,18 +740,22 @@ export function ChatView({
             <p
               title={
                 isDm
-                  ? undefined
+                  ? isGroup
+                    ? groupNames
+                    : undefined
                   : channel.description ||
                     (channel.kind === 'private' ? 'Canal privado' : 'Canal público')
               }
             >
               {isDm
-                ? [
-                    channel.dmUserId ? (dmOnline ? 'En línea' : 'Sin conexión') : '',
-                    dmStatus?.active ? dmStatus.label : channel.dmUser?.title,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')
+                ? isGroup
+                  ? groupSubtitle
+                  : [
+                      channel.dmUserId ? (dmOnline ? 'En línea' : 'Sin conexión') : '',
+                      dmStatus?.active ? dmStatus.label : channel.dmUser?.title,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
                 : channel.description ||
                   (channel.kind === 'private' ? 'Canal privado' : 'Canal público')}
             </p>
@@ -800,8 +833,12 @@ export function ChatView({
             type="button"
             className="head-members"
             onClick={onOpenMembers}
-            aria-label={`Ver personas (${channel.memberCount})`}
-            title="Ver personas del canal"
+            aria-label={
+              isGroup
+                ? `Ver miembros del grupo (${channel.memberCount})`
+                : `Ver personas (${channel.memberCount})`
+            }
+            title={isGroup ? 'Ver miembros del grupo' : 'Ver personas del canal'}
           >
             {previewMembers.length > 0 ? (
               <span className="head-avatar-stack" aria-hidden="true">
@@ -969,9 +1006,9 @@ export function ChatView({
                 {isDm ? (
                   <Avatar
                     name={channel.dmUser?.name ?? channel.name}
-                    color={channel.dmUser?.avatarColor}
+                    color={channel.dmColor ?? channel.dmUser?.avatarColor}
                     size={48}
-                    agent={channel.dmUser?.isAgent}
+                    agent={isGroup ? false : channel.dmUser?.isAgent}
                   />
                 ) : channel.kind === 'private' ? (
                   <Lock size={26} aria-hidden="true" />
@@ -982,7 +1019,9 @@ export function ChatView({
               <h2>{isDm ? channel.name : `Bienvenido a #${channel.name}`}</h2>
               <p>
                 {isDm
-                  ? `Este es el inicio de tu conversación con ${channel.name}. Di hola para romper el hielo.`
+                  ? isGroup
+                    ? `Este es el inicio del grupo con ${channel.name}. Escribe el primer mensaje para empezar.`
+                    : `Este es el inicio de tu conversación con ${channel.name}. Di hola para romper el hielo.`
                   : channel.description ||
                     'Este canal está listo. Escribe el primer mensaje y empieza la conversación.'}
               </p>
@@ -1028,6 +1067,8 @@ export function ChatView({
             members={boot.members}
             currentUserId={me.id}
             channelId={channel.id}
+            syncDraft
+            onDraftStateChange={onDraftStateChange}
             onSend={onSend}
             onSchedule={(content, scheduledFor, embed) =>
               onScheduleMessage(content, scheduledFor, embed)

@@ -30,6 +30,8 @@ import type {
   ClientConfigResponse,
   CustomEmoji,
   DndResponse,
+  Draft,
+  DraftSummary,
   ForumAuditEntry,
   ForumPostPermission,
   ForumSort,
@@ -103,6 +105,7 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   signal?: AbortSignal
+  keepalive?: boolean
 }
 
 async function parseError(response: Response): Promise<ApiError> {
@@ -144,6 +147,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: options.signal,
+      keepalive: options.keepalive,
     })
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
@@ -340,6 +344,28 @@ export const api = {
     request<{ channelId: string }>(`/workspaces/${workspaceId}/dms`, {
       method: 'POST',
       body: { userId },
+    }),
+  createGroupDm: (
+    workspaceId: string,
+    input: { userIds: string[]; name?: string; color?: string },
+  ) =>
+    request<{ channelId: string }>(`/workspaces/${workspaceId}/dm-groups`, {
+      method: 'POST',
+      body: input,
+    }),
+  updateGroupDm: (channelId: string, input: { name?: string; color?: string }) =>
+    request<ChannelSummary>(`/channels/${channelId}/dm`, { method: 'PATCH', body: input }),
+  channelDrafts: (channelId: string) =>
+    request<{ drafts: Draft[] }>(`/channels/${channelId}/drafts`),
+  saveDraft: (
+    channelId: string,
+    input: { threadId?: string | null; content: string },
+    keepalive = false,
+  ) =>
+    request<{ draft: DraftSummary | null }>(`/channels/${channelId}/drafts`, {
+      method: 'PUT',
+      body: input,
+      keepalive,
     }),
 
   messages: (

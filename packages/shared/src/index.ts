@@ -8,6 +8,18 @@ export const MAX_FILES_PER_MESSAGE = 5
 export const CALL_MAX_PARTICIPANTS = 6
 export const SAVED_TAG_MAX_LENGTH = 40
 export const SAVED_NOTE_MAX_LENGTH = 200
+export const DM_GROUP_MAX_MEMBERS = 20
+export const DM_NAME_MAX_LENGTH = 60
+export const DM_GROUP_COLORS = [
+  '#2f8f7a',
+  '#3b6fb6',
+  '#7a5ab5',
+  '#b65a7a',
+  '#c07a2c',
+  '#4a8a3c',
+  '#2f7f9e',
+  '#8a5a3a',
+] as const
 export const SEARCH_MAX_RESULTS_PER_TYPE = 10
 export const AUTOMATION_MAX_RUNS_PER_MINUTE = 10
 export const AUTOMATION_MAX_CHAIN_DEPTH = 5
@@ -151,9 +163,31 @@ export interface ChannelSummary {
   firstUnreadSeq: number | null
   dmUserId: string | null
   dmUser: UserSummary | null
+  /** Verdadero en mensajes directos de grupo (3 o más personas). */
+  dmGroup?: boolean
+  /** Color propio del grupo; null en canales y DM 1:1. */
+  dmColor?: string | null
+  /** Nombre personalizado del grupo; null si se genera a partir de los miembros. */
+  dmName?: string | null
+  /** Persona que administra el grupo (puede quitar miembros). */
+  dmOwnerId?: string | null
   lastMessagePreview: string | null
   lastMessageAt: string | null
   lastMessageAuthorId: string | null
+}
+
+export interface DraftSummary {
+  channelId: string
+  threadId: string | null
+  preview: string
+  updatedAt: string
+}
+
+export interface Draft {
+  channelId: string
+  threadId: string | null
+  content: string
+  updatedAt: string
 }
 
 export interface Attachment {
@@ -469,6 +503,8 @@ export interface ChannelRef {
   kind: ChannelKind
   channelType: ChannelType
   dmUserId: string | null
+  dmGroup?: boolean
+  dmColor?: string | null
 }
 
 export interface LinkPreview {
@@ -524,6 +560,7 @@ export interface BootstrapResponse {
   onlineUserIds: string[]
   favorites: string[]
   emojis: CustomEmoji[]
+  drafts: DraftSummary[]
 }
 
 export interface MeResponse {
@@ -788,6 +825,8 @@ export interface ActivityChannel {
   kind: ChannelKind
   channelType: ChannelType
   dmUserId: string | null
+  dmGroup?: boolean
+  dmColor?: string | null
 }
 
 export interface ActivityItem {

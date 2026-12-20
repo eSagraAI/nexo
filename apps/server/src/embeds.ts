@@ -7,6 +7,7 @@ import type {
 } from '@nexo/shared'
 import { all, type Db, get } from './db.js'
 import { HttpError } from './errors.js'
+import { getChannelById, resolveDmDisplay } from './store.js'
 
 interface StoredBlock {
   type?: string
@@ -58,24 +59,9 @@ function isMember(db: Db, channelId: string, userId: string): boolean {
 }
 
 function channelLabel(db: Db, channelId: string, viewerId: string): string {
-  const channel = get<ChannelInfoRow>(
-    db,
-    'SELECT id, name, kind, channel_type, created_by FROM channels WHERE id = ?',
-    channelId,
-  )
+  const channel = getChannelById(db, channelId)
   if (!channel) return 'Nexo'
-  if (channel.kind === 'dm') {
-    const other = get<{ name: string }>(
-      db,
-      `SELECT u.name FROM channel_members cm
-       JOIN users u ON u.id = cm.user_id
-       WHERE cm.channel_id = ? AND cm.user_id != ?
-       LIMIT 1`,
-      channelId,
-      viewerId,
-    )
-    return other?.name ?? channel.name
-  }
+  if (channel.kind === 'dm') return resolveDmDisplay(db, channel, viewerId).name
   return channel.channel_type === 'forum' ? channel.name : `#${channel.name}`
 }
 

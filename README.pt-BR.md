@@ -27,7 +27,7 @@ Há mais capturas em [docs/screenshots](docs/screenshots), incluindo de celular 
 
 ## O que inclui
 
-- **Mensagens:** canais públicos e privados, mensagens diretas, threads, menções, reações, edição, exclusão, anexos de até 10 MB, mensagens fixadas, salvos privados com etiqueta e nota, e links permanentes para mensagens (`/m/:id`) que saltam para o canal e para a mensagem.
+- **Mensagens:** canais públicos e privados, mensagens diretas 1:1 e em grupo (em **Nova mensagem → Grupo**, com 2 ou mais pessoas, nome gerado ou próprio, cor, adicionar/remover membros e sair do grupo), threads, menções, reações, edição, exclusão, anexos de até 10 MB, mensagens fixadas, salvos privados com etiqueta e nota, rascunhos salvos automaticamente por pessoa e conversa (canal, DM ou thread) com indicador **Rascunho** na lista, e links permanentes para mensagens (`/m/:id`) que saltam para o canal e para a mensagem.
 - **Fóruns:** canais do tipo fórum com tópicos, etiquetas, filtros, respostas, citações, solução aceita, resposta fixada, assinaturas, moderação e auditoria própria.
 - **Busca global:** índice FTS5 do SQLite em mensagens, tópicos, notas, listas e pessoas, com filtros por tipo, canal, pessoa e data, resultados agrupados e destaque. Respeita as permissões de cada canal.
 - **Notas tipo Canvas:** notas por canal, tópico de fórum ou DM, documento por blocos (títulos, parágrafos, listas, caixas de seleção, código, citações, links, tabelas e imagens por URL), edição concorrente por bloco, presença e histórico de versões.
@@ -129,16 +129,16 @@ Antes de expor o Nexo à Internet, leia [SECURITY.md](SECURITY.md): esta versão
 
 ## Stack
 
-| Camada      | Tecnologia                                                            |
-| ----------- | --------------------------------------------------------------------- |
-| Monorepo    | pnpm workspaces, TypeScript 7, Biome 2                                |
-| Servidor    | Node.js 24, Fastify 5, Zod 4, `node:sqlite` (SQLite com WAL e FTS5)   |
-| Tempo real  | WebSocket com `@fastify/websocket`                                    |
-| Voz e vídeo | WebRTC em malha no navegador, coturn opcional                         |
-| Agentes     | ACP v1 (JSON-RPC), ponte WebSocket ↔ stdio própria                    |
-| Cliente     | React 19, Vite 8, CSS próprio, Manrope e Newsreader                   |
-| Desktop     | Tauri 2 (Rust e WebView2)                                             |
-| Testes      | Vitest 5, Biome e `tsc --noEmit`; verificação local com `pnpm check`  |
+| Camada      | Tecnologia                                                           |
+| ----------- | -------------------------------------------------------------------- |
+| Monorepo    | pnpm workspaces, TypeScript 7, Biome 2                               |
+| Servidor    | Node.js 24, Fastify 5, Zod 4, `node:sqlite` (SQLite com WAL e FTS5)  |
+| Tempo real  | WebSocket com `@fastify/websocket`                                   |
+| Voz e vídeo | WebRTC em malha no navegador, coturn opcional                        |
+| Agentes     | ACP v1 (JSON-RPC), ponte WebSocket ↔ stdio própria                   |
+| Cliente     | React 19, Vite 8, CSS próprio, Manrope e Newsreader                  |
+| Desktop     | Tauri 2 (Rust e WebView2)                                            |
+| Testes      | Vitest 5, Biome e `tsc --noEmit`; verificação local com `pnpm check` |
 
 Não há Postgres, Valkey, S3, OpenSearch nem Docker nesta etapa. A decisão está no [ADR 0001](docs/DECISIONS/0001-local-first-sqlite.md) e a arquitetura completa em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

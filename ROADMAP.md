@@ -51,11 +51,11 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Notificaciones del sistema en la app de escritorio y en el navegador (si se concede permiso), con preferencias por persona, palabras clave, centro de notificaciones, No molestar, horario de silencio y resumen al volver sin conexión (hito de notificaciones).
 - [x] Rediseño de la interfaz: barra lateral con secciones y favoritos, cabecera con miembros y búsqueda, mensajes agrupados, separadores de día, compositor con menciones y formato, paneles de hilo y búsqueda, paleta, menús contextuales, esqueletos y modo compacto real.
 - [x] Compositor con formato (negrita, cursiva, tachado, código, bloque de código, citas, títulos, enlaces), autocompletado de menciones y atajos de teclado.
-- [ ] Mensajes directos de grupo.
+- [x] Mensajes directos de grupo con 2 o más personas, nombre generado o editable, color, añadir/quitar miembros, salir, permisos y panel propio (hito de DMs de grupo y borradores).
 - [x] Enlaces permanentes a notas, listas y temas de foro con tarjeta de vista previa en el chat.
 - [x] Enlaces permanentes a mensajes concretos (`/m/:id`) con salto al canal y al día, resaltado, apertura de hilo y tarjeta con autor, canal y texto.
 - [x] Envío programado y recordatorios con panel propio y cancelación.
-- [ ] Borradores.
+- [x] Borradores por persona y conversación (canal, DM, grupo o hilo) con autoguardado local y en servidor, restauración, indicador en la lista y borrado al enviar o descartar (hito de DMs de grupo y borradores).
 - [x] Emojis personalizados del espacio (hito de administración y personalización).
 - [ ] Comandos de barra y grupos de usuarios.
 - [ ] Editor enriquecido con barra completa y vista previa.
@@ -206,6 +206,19 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Versión `0.2.1` en paquetes, Tauri, título de ventana, `NEXO_VERSION`, `AGENT_VERSION` y `/api/health`; instalador `releases/Nexo_0.2.1_x64-setup.exe` (29 033 802 bytes / 27,69 MiB, SHA-256 `1df6f27453af2befbaf295bfc4b305779b5b1cd508bb44f56d62b8e25e2712fc`) con recursos actualizados.
 - [x] Pruebas nuevas de foco, Listas y auditoría de copias; `pnpm check` en verde.
 - [ ] **Prueba manual recomendada:** instalar `Nexo_0.2.1_x64-setup.exe` en limpio o sobre 0.2.0, recorrer escritorio/móvil y desinstalar (la verificación funcional completa del instalador se hizo sobre 0.2.0).
+
+## Hito — DMs de grupo y borradores (fase 2)
+
+**Estado: completado; verificado con pruebas automáticas y `pnpm check` en verde.**
+
+- [x] DMs de grupo con 2 o más personas además del 1:1: nombre generado con los nombres de pila o editable (máx. 60), color de paleta compartida o determinista, avatar con iniciales, hasta 20 miembros y sin deduplicación por `dm_key`.
+- [x] Permisos de grupo: cualquier miembro añade personas del espacio; quien creó el grupo o `owner`/`admin` del espacio puede quitar a otras personas; cualquiera puede salir; al salir el creador la propiedad pasa al miembro más antiguo y al salir la última persona se borra el canal. Aislamiento del espacio y del grupo con 404/403. El 1:1 sigue intacto. Sin conversión a canal privado (decisión del hito).
+- [x] Los grupos aparecen en la barra lateral, el selector de nuevo mensaje y la paleta, y funcionan como cualquier conversación en no leídos, menciones, notificaciones, actividad, búsqueda, notas, listas, llamadas, programados, exportación e importación. Los agentes solo responden en grupos si se les menciona; Slack `mpims.json` se importa como grupo.
+- [x] Interfaz de creación: pestañas **Directo** y **Grupo** en **Nuevo mensaje**, búsqueda de personas sin distinguir tildes, selección múltiple con chips, recuento, botón **Crear grupo** (mínimo 2) y estados vacíos; cabecera de grupo con avatar, color, contador y subtítulo; `GroupPanel` perezoso con edición de nombre y color, miembros con estados y chips, añadir, quitar con confirmación y salir del grupo.
+- [x] Borradores por persona y conversación (canal, DM, grupo o hilo): tabla `drafts`, `GET/PUT /api/channels/:id/drafts`, resumen en bootstrap y limpieza al enviar; autoguardado local inmediato y en servidor con 600 ms de espera, restauración al abrir, volcado con `keepalive` al desmontar, indicador **Borrador** con extracto en la lista de conversaciones y en el panel de hilo, y botón **Descartar**.
+- [x] Pruebas nuevas: 5 de servidor (creación, edición, permisos, conversación y borradores) y 9 de cliente (utilidades de grupo y caché/restauración de borradores). Totales: **115 de servidor y 80 de cliente**; `pnpm check` en verde.
+- [x] Presupuesto del bundle revisado a **218/45/262 KB** gzip (medido 217,69/44,15/261,84 KB; margen 0,31/0,85/0,16 KB) con justificación en `docs/PLAN.md` y `AGENTS.md`; sin librerías nuevas. Documentación actualizada (README y traducciones, paridad, arquitectura, roadmap, plan y changelog).
+- [ ] **Para los siguientes hitos:** conversión de grupo a canal privado, grupos de usuarios y comandos de barra.
 
 ## Fase 3 — Búsqueda, archivos y retención
 

@@ -17,9 +17,9 @@ import { all, type Db, get, run } from './db.js'
 import { HttpError } from './errors.js'
 import {
   type ChannelRow,
-  getDmOtherUser,
   getUserById,
   requireChannelMember,
+  resolveDmDisplay,
   toUserSummary,
 } from './store.js'
 
@@ -283,8 +283,8 @@ function defaultNoteTitle(
     return `Nota de «${(topic?.title ?? 'tema').slice(0, 90)}»`.slice(0, NOTE_TITLE_MAX)
   }
   if (channel.kind === 'dm') {
-    const other = getDmOtherUser(db, channel.id, channel.created_by)
-    return `Notas con ${other?.name ?? channel.name}`.slice(0, NOTE_TITLE_MAX)
+    const info = resolveDmDisplay(db, channel, channel.created_by)
+    return `Notas con ${info.name}`.slice(0, NOTE_TITLE_MAX)
   }
   return `Notas de #${channel.name}`.slice(0, NOTE_TITLE_MAX)
 }

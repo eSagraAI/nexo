@@ -77,6 +77,8 @@ export interface ParsedSourceChannel {
   sourceKey: string
   name: string
   kind: 'public' | 'private' | 'dm'
+  /** Verdadero cuando el origen ya distingue un grupo (por ejemplo, mpims de Slack). */
+  dmGroup?: boolean
   description: string
   createdAt: string
   creatorKey: string | null

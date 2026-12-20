@@ -1,7 +1,13 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { InviteInfo, InviteStatus, WorkspaceInvite } from '@nexo/shared'
 import { all, type Db, get, run } from './db.js'
-import { type ChannelRow, getChannelById, type UserRow, type WorkspaceRow } from './store.js'
+import {
+  type ChannelRow,
+  dmGroupColor,
+  getChannelById,
+  type UserRow,
+  type WorkspaceRow,
+} from './store.js'
 
 export interface InviteRow {
   id: string
@@ -189,6 +195,49 @@ export function createDirectChannelRecords(
   )
   const created = getChannelById(db, id)
   if (!created) throw new Error('No se pudo crear el mensaje directo.')
+  return created
+}
+
+export function createGroupDmRecords(
+  db: Db,
+  workspaceId: string,
+  creatorId: string,
+  otherUserIds: string[],
+  options: { name?: string; color?: string } = {},
+): ChannelRow {
+  const now = new Date().toISOString()
+  const id = randomUUID()
+  const color = options.color?.trim().toLowerCase() || dmGroupColor(id)
+  run(
+    db,
+    `INSERT INTO channels
+       (id, workspace_id, name, description, kind, dm_key, dm_group, dm_name, dm_color, created_by, created_at)
+     VALUES (?, ?, '', '', 'dm', NULL, 1, ?, ?, ?, ?)`,
+    id,
+    workspaceId,
+    (options.name ?? '').trim().slice(0, 60),
+    color,
+    creatorId,
+    now,
+  )
+  run(
+    db,
+    `INSERT INTO channel_members (channel_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)`,
+    id,
+    creatorId,
+    now,
+  )
+  for (const userId of otherUserIds) {
+    run(
+      db,
+      `INSERT INTO channel_members (channel_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`,
+      id,
+      userId,
+      now,
+    )
+  }
+  const created = getChannelById(db, id)
+  if (!created) throw new Error('No se pudo crear el grupo.')
   return created
 }
 

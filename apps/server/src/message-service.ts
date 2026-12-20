@@ -201,6 +201,14 @@ export function createMessage(
       user.id,
       seq,
     )
+    // El borrador de quien escribe se limpia en cuanto el mensaje sale.
+    run(
+      db,
+      'DELETE FROM drafts WHERE user_id = ? AND channel_id = ? AND thread_id = ?',
+      user.id,
+      channelId,
+      parentId ?? '',
+    )
   })
 
   const row = get<MessageRow>(db, 'SELECT * FROM messages WHERE id = ?', messageId)
