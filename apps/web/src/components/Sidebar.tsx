@@ -2,6 +2,7 @@ import type {
   BootstrapResponse,
   ChannelSummary,
   DensityPreference,
+  NotificationMode,
   ResolvedTheme,
   User,
   WorkspaceRole,
@@ -26,6 +27,7 @@ import {
   LogOut,
   MessagesSquare,
   Moon,
+  MoreHorizontal,
   Palette,
   PhoneCall,
   Plus,
@@ -47,7 +49,7 @@ import { filterDmCandidates, groupColorFor, toggleGroupMember } from '../lib/dm'
 import { conversationDraft, draftChannelIds } from '../lib/drafts'
 import { moveFavorite, orderFavoriteChannels } from '../lib/favorites'
 import { cn } from '../lib/format'
-import { isDndActive } from '../lib/notifications'
+import { isDndActive, NOTIFICATION_LEVEL_LABEL } from '../lib/notifications'
 import { Avatar } from './Avatar'
 import { StatusChip } from './StatusChip'
 import { WorkspaceMark } from './WorkspaceMark'
@@ -138,6 +140,10 @@ interface SidebarProps {
   onOpenInbox: () => void
   onOpenNotificationSettings: () => void
   notificationUnread: number
+  notificationMode: NotificationMode
+  workspaceUnread: number
+  workspaceHasUnreadMentions: boolean
+  onSetNotificationMode: (mode: NotificationMode) => void
   onCreateAgent: () => void
   canManageAgents: boolean
   canManageWorkspace: boolean
@@ -186,6 +192,10 @@ export function Sidebar({
   onOpenInbox,
   onOpenNotificationSettings,
   notificationUnread,
+  notificationMode,
+  workspaceUnread,
+  workspaceHasUnreadMentions,
+  onSetNotificationMode,
   onCreateAgent,
   canManageAgents,
   canManageWorkspace,
@@ -208,6 +218,7 @@ export function Sidebar({
 }: SidebarProps) {
   const [sections, setSections] = useState<Record<SectionKey, boolean>>(readSections)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false)
   const [dmPickerOpen, setDmPickerOpen] = useState(false)
   const [dmMode, setDmMode] = useState<'direct' | 'group'>('direct')
   const [dmQuery, setDmQuery] = useState('')
@@ -353,6 +364,14 @@ export function Sidebar({
               Borrador
             </span>
           )}
+          {channel.hasUnreadMentions && (
+            <span
+              className="mention-dot side-mention-dot"
+              role="img"
+              aria-label="Menciones sin leer"
+              title="Menciones sin leer"
+            />
+          )}
           {channel.unreadCount > 0 && (
             <span className="side-badge">
               {channel.unreadCount > 99 ? '99+' : channel.unreadCount}
@@ -471,6 +490,14 @@ export function Sidebar({
               )
             )}
           </span>
+          {dm.hasUnreadMentions && (
+            <span
+              className="mention-dot side-mention-dot"
+              role="img"
+              aria-label="Menciones sin leer"
+              title="Menciones sin leer"
+            />
+          )}
           {dm.unreadCount > 0 && (
             <span className="side-badge">{dm.unreadCount > 99 ? '99+' : dm.unreadCount}</span>
           )}
@@ -496,17 +523,99 @@ export function Sidebar({
                 {ROLE_LABELS[myRole]}
                 <i aria-hidden="true">·</i>
                 {boot.members.length} {boot.members.length === 1 ? 'persona' : 'personas'}
+                {workspaceUnread > 0 && (
+                  <>
+                    <i aria-hidden="true">·</i>
+                    <span className="sidebar-ws-unread">
+                      {workspaceUnread > 99 ? '99+' : workspaceUnread} sin leer
+                    </span>
+                    {workspaceHasUnreadMentions && (
+                      <span
+                        className="mention-dot"
+                        role="img"
+                        aria-label="Menciones sin leer en el espacio"
+                        title="Menciones sin leer"
+                      />
+                    )}
+                  </>
+                )}
               </span>
             </div>
           </div>
-          <button
-            type="button"
-            className="icon-btn sidebar-close"
-            onClick={onCloseMobile}
-            aria-label="Cerrar menú"
-          >
-            <X size={18} />
-          </button>
+          <div className="ws-head-actions">
+            <button
+              type="button"
+              className="icon-btn ws-menu-btn"
+              onClick={() => setWorkspaceMenuOpen((current) => !current)}
+              aria-label="Notificaciones del espacio"
+              aria-haspopup="menu"
+              aria-expanded={workspaceMenuOpen}
+              title="Notificaciones del espacio"
+            >
+              <MoreHorizontal size={18} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="icon-btn sidebar-close"
+              onClick={onCloseMobile}
+              aria-label="Cerrar menú"
+            >
+              <X size={18} />
+            </button>
+          </div>
+          {workspaceMenuOpen && (
+            <>
+              <button
+                type="button"
+                className="popover-backdrop"
+                aria-label="Cerrar menú del espacio"
+                onClick={() => setWorkspaceMenuOpen(false)}
+              />
+              <div
+                className="user-menu workspace-menu"
+                role="menu"
+                aria-label={`Notificaciones de ${boot.workspace.name}`}
+              >
+                <div className="user-menu-head">
+                  <strong>Notificaciones del espacio</strong>
+                  <span>Elige qué te avisa en {boot.workspace.name}</span>
+                </div>
+                {(['all', 'mentions', 'none'] as const).map((mode) => {
+                  const selected = notificationMode === mode
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      className={selected ? 'is-checked' : undefined}
+                      onClick={() => {
+                        setWorkspaceMenuOpen(false)
+                        onSetNotificationMode(mode)
+                      }}
+                    >
+                      <span className="menu-check" aria-hidden="true">
+                        {selected ? '✓' : ''}
+                      </span>
+                      {NOTIFICATION_LEVEL_LABEL[mode]}
+                    </button>
+                  )
+                })}
+                <div className="user-menu-sep" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setWorkspaceMenuOpen(false)
+                    onOpenNotificationSettings()
+                  }}
+                >
+                  <BellRing size={16} aria-hidden="true" />
+                  Más ajustes de notificaciones
+                </button>
+              </div>
+            </>
+          )}
         </header>
 
         <button type="button" className="sidebar-search" onClick={onOpenPalette}>

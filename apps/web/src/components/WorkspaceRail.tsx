@@ -9,6 +9,7 @@ interface WorkspaceRailProps {
   workspaces: WorkspaceSummary[]
   activeWorkspaceId: string | null
   unreadByWorkspace: Record<string, number>
+  mentionByWorkspace: Record<string, boolean>
   onSelect: (workspaceId: string) => void
   onCreate: () => void
   theme: ResolvedTheme
@@ -19,6 +20,7 @@ export function WorkspaceRail({
   workspaces,
   activeWorkspaceId,
   unreadByWorkspace,
+  mentionByWorkspace,
   onSelect,
   onCreate,
   theme,
@@ -35,17 +37,19 @@ export function WorkspaceRail({
         {workspaces.map((workspace) => {
           const active = workspace.id === activeWorkspaceId
           const unread = unreadByWorkspace[workspace.id] ?? 0
+          const mentions = mentionByWorkspace[workspace.id] ?? false
           return (
             <button
               key={workspace.id}
               type="button"
               className={cn('rail-ws', active && 'is-active')}
               onClick={() => onSelect(workspace.id)}
-              aria-label={`${workspace.name}${unread > 0 ? `, ${unread} sin leer` : ''}`}
+              aria-label={`${workspace.name}${unread > 0 ? `, ${unread} sin leer` : ''}${mentions ? ', con menciones sin leer' : ''}`}
               aria-current={active ? 'page' : undefined}
               title={workspace.name}
             >
               <WorkspaceMark workspace={workspace} size={38} className="rail-ws-tile" />
+              {mentions && <span className="rail-mention-dot" aria-hidden="true" />}
               {unread > 0 && (
                 <span className="rail-badge" aria-hidden="true">
                   {unread > 99 ? '99+' : unread}

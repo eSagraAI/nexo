@@ -6,14 +6,15 @@ import zlib from 'node:zlib'
 
 const assetsDir = path.resolve(process.cwd(), 'apps', 'web', 'dist', 'assets')
 
-// Presupuesto revisado en el hito «Plantillas de espacio y canal»:
-// sube 14 KB JS, 3 KB CSS y 17 KB el total para el catálogo de plantillas
-// incluidas, la vista previa, los modales de creación y el editor perezoso
-// de plantillas. Justificación en docs/PLAN.md.
+// Presupuesto revisado en el hito «Notificaciones finas y no molestar»:
+// sube 10 KB JS, 1 KB CSS y 11 KB el total para los niveles por canal y
+// espacio, No molestar con días, sonidos propios, avisos agrupados, badge,
+// agentes silenciados y contadores con punto de menciones. Justificación en
+// docs/PLAN.md.
 const BUDGETS = {
-  js: 248 * 1024,
-  css: 56 * 1024,
-  total: 304 * 1024,
+  js: 258 * 1024,
+  css: 57 * 1024,
+  total: 315 * 1024,
 }
 
 function formatSize(bytes) {

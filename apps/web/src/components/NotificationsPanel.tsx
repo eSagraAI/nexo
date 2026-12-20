@@ -1,17 +1,40 @@
-import type {
-  BootstrapResponse,
-  ChannelSummary,
-  NotificationMode,
-  NotificationOverrideMode,
-  NotificationScopeType,
-  NotificationsOverviewResponse,
-  User,
+import {
+  type BootstrapResponse,
+  type ChannelSummary,
+  NOTIFICATION_KEYWORDS_MAX,
+  type NotificationKind,
+  type NotificationMode,
+  type NotificationOverrideMode,
+  type NotificationScopeType,
+  type NotificationsOverviewResponse,
+  type QuietDay,
+  type User,
 } from '@nexo/shared'
-import { Bell, Clock, Hash, Inbox, LoaderCircle, Moon, Plus, RefreshCw, Tag, X } from 'lucide-react'
+import {
+  Bell,
+  Bot,
+  Clock,
+  Hash,
+  Inbox,
+  LoaderCircle,
+  Moon,
+  Play,
+  Plus,
+  RefreshCw,
+  Tag,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react'
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, api } from '../api'
 import { cn } from '../lib/format'
-import { formatDndUntil } from '../lib/notifications'
+import {
+  formatDndUntil,
+  NOTIFICATION_LEVEL_HINTS,
+  NOTIFICATION_LEVEL_LABEL,
+} from '../lib/notifications'
+import { playNotificationSound } from '../lib/sounds'
 import '../styles/notifications.css'
 
 interface NotificationsPanelProps {
@@ -29,37 +52,46 @@ const MODE_OPTIONS: Array<{
   id: NotificationMode
   label: string
   hint: string
-}> = [
-  {
-    id: 'all',
-    label: 'Todo lo de los canales que sigo',
-    hint: 'Cada mensaje de tus canales y mensajes directos, salvo los silenciados.',
-  },
-  {
-    id: 'mentions',
-    label: 'Solo menciones y respuestas a mis hilos',
-    hint: 'Menciones, respuestas en tus hilos y mensajes directos. El resto queda en la bandeja.',
-  },
-  {
-    id: 'none',
-    label: 'Nada',
-    hint: 'Silencia los avisos generales. Los ajustes por canal y las palabras clave siguen mandando.',
-  },
-]
+}> = (['all', 'mentions', 'none'] as const).map((id) => ({
+  id,
+  label: NOTIFICATION_LEVEL_LABEL[id],
+  hint: NOTIFICATION_LEVEL_HINTS[id],
+}))
 
-const DND_PRESETS: Array<{ label: string; minutes: number | null }> = [
+const DND_PRESETS: Array<{
+  label: string
+  minutes?: number | null
+  until?: 'tomorrow'
+}> = [
   { label: '30 min', minutes: 30 },
   { label: '1 hora', minutes: 60 },
-  { label: '4 horas', minutes: 240 },
-  { label: '8 horas', minutes: 480 },
+  { label: 'Hasta mañana', until: 'tomorrow' },
   { label: 'Sin límite', minutes: null },
 ]
 
 const OVERRIDE_OPTIONS: Array<{ value: '' | NotificationOverrideMode; label: string }> = [
-  { value: '', label: 'Según ajuste general' },
+  { value: '', label: 'Según ajuste del espacio' },
   { value: 'all', label: 'Todo' },
-  { value: 'mentions', label: 'Solo menciones' },
-  { value: 'muted', label: 'Silenciado' },
+  { value: 'mentions', label: 'Solo menciones y palabras clave' },
+  { value: 'muted', label: 'Nada' },
+]
+
+const WEEK_DAYS: Array<{ day: QuietDay; short: string; label: string }> = [
+  { day: 1, short: 'L', label: 'Lunes' },
+  { day: 2, short: 'M', label: 'Martes' },
+  { day: 3, short: 'X', label: 'Miércoles' },
+  { day: 4, short: 'J', label: 'Jueves' },
+  { day: 5, short: 'V', label: 'Viernes' },
+  { day: 6, short: 'S', label: 'Sábado' },
+  { day: 7, short: 'D', label: 'Domingo' },
+]
+
+const SOUND_PREVIEWS: Array<{ kind: NotificationKind; label: string }> = [
+  { kind: 'mention', label: 'Mención' },
+  { kind: 'dm', label: 'Mensaje directo' },
+  { kind: 'keyword', label: 'Palabra clave' },
+  { kind: 'thread', label: 'Hilo' },
+  { kind: 'channel', label: 'Canal' },
 ]
 
 function browserTimezone(): string {
@@ -116,7 +148,11 @@ export default function NotificationsPanel({
   const [quietEnabled, setQuietEnabled] = useState(false)
   const [quietStart, setQuietStart] = useState('22:00')
   const [quietEnd, setQuietEnd] = useState('08:00')
+  const [quietDays, setQuietDays] = useState<QuietDay[]>([1, 2, 3, 4, 5, 6, 7])
   const [timezone, setTimezone] = useState(browserTimezone())
+  const [soundEnabled, setSoundEnabled] = useState(true)
+  const [mutedAgentIds, setMutedAgentIds] = useState<string[]>([])
+  const [agentBusy, setAgentBusy] = useState<string | null>(null)
   const [savingPrefs, setSavingPrefs] = useState(false)
   const [keywordInput, setKeywordInput] = useState('')
   const [keywordBusy, setKeywordBusy] = useState(false)
@@ -128,34 +164,46 @@ export default function NotificationsPanel({
   >({})
   const [topicsLoading, setTopicsLoading] = useState<string | null>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+  const loadedRef = useRef(false)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
   const applyOverview = useCallback(
-    (next: NotificationsOverviewResponse) => {
+    (next: NotificationsOverviewResponse, syncForm = true) => {
       setData(next)
-      setMode(next.preferences.mode)
-      setQuietEnabled(next.preferences.quietEnabled)
-      setQuietStart(next.preferences.quietStart)
-      setQuietEnd(next.preferences.quietEnd)
-      setTimezone(next.preferences.timezone)
+      // Las acciones inmediatas (sonido de prueba, agentes, palabras clave, DND) no deben
+      // descartar cambios del formulario que aún no se han guardado.
+      if (syncForm) {
+        setMode(next.preferences.mode)
+        setQuietEnabled(next.preferences.quietEnabled)
+        setQuietStart(next.preferences.quietStart)
+        setQuietEnd(next.preferences.quietEnd)
+        setQuietDays(next.preferences.quietDays)
+        setTimezone(next.preferences.timezone)
+        setSoundEnabled(next.preferences.soundEnabled)
+      }
+      setMutedAgentIds(next.preferences.mutedAgentIds)
       onChanged?.(next)
     },
     [onChanged],
   )
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const next = await api.notificationsOverview(boot.workspace.id)
-      applyOverview(next)
-    } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : 'No se pudieron cargar los ajustes.')
-    } finally {
-      setLoading(false)
-    }
-  }, [applyOverview, boot.workspace.id])
+  const load = useCallback(
+    async (syncForm = false) => {
+      setLoading(true)
+      setError(null)
+      try {
+        const next = await api.notificationsOverview(boot.workspace.id)
+        applyOverview(next, syncForm || !loadedRef.current)
+        loadedRef.current = true
+      } catch (caught) {
+        setError(caught instanceof ApiError ? caught.message : 'No se pudieron cargar los ajustes.')
+      } finally {
+        setLoading(false)
+      }
+    },
+    [applyOverview, boot.workspace.id],
+  )
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey recarga los ajustes.
   useEffect(() => {
@@ -189,6 +237,7 @@ export default function NotificationsPanel({
 
   const preferences = data?.preferences
   const dndActive = Boolean(preferences?.dndActive)
+  const agents = useMemo(() => boot.members.filter((member) => member.isAgent), [boot.members])
   const overrideOf = (
     scopeType: NotificationScopeType,
     scopeId: string,
@@ -202,6 +251,10 @@ export default function NotificationsPanel({
   const savePreferences = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (savingPrefs) return
+    if (quietEnabled && quietDays.length === 0) {
+      onToast('Elige al menos un día para el horario de silencio.', 'error')
+      return
+    }
     setSavingPrefs(true)
     try {
       const next = await api.updateNotificationPreferences(boot.workspace.id, {
@@ -209,7 +262,9 @@ export default function NotificationsPanel({
         quietEnabled,
         quietStart,
         quietEnd,
+        quietDays,
         timezone,
+        soundEnabled,
       })
       applyOverview(next)
       onToast('Preferencias de notificaciones guardadas.', 'success')
@@ -223,16 +278,23 @@ export default function NotificationsPanel({
     }
   }
 
-  const setDnd = async (enabled: boolean, minutes?: number | null) => {
+  const setDnd = async (
+    enabled: boolean,
+    options: { minutes?: number | null; until?: 'tomorrow' } = {},
+  ) => {
     if (dndBusy) return
     setDndBusy(true)
     try {
       const result = await api.setDnd(
-        enabled ? { enabled: true, minutes: minutes ?? null } : { enabled: false },
+        enabled
+          ? options.until === 'tomorrow'
+            ? { enabled: true, until: 'tomorrow', timezone }
+            : { enabled: true, minutes: options.minutes ?? null }
+          : { enabled: false },
       )
       onDndChanged?.(result.user, result.dndUntil)
       const next = await api.notificationsOverview(boot.workspace.id)
-      applyOverview(next)
+      applyOverview(next, false)
       if (enabled) {
         onToast(
           result.dndUntil === '9999-12-31T23:59:59.999Z'
@@ -260,7 +322,7 @@ export default function NotificationsPanel({
     setKeywordBusy(true)
     try {
       const next = await api.setNotificationKeywords(boot.workspace.id, [...data.keywords, keyword])
-      applyOverview(next)
+      applyOverview(next, false)
       setKeywordInput('')
     } catch (caught) {
       onToast(
@@ -280,7 +342,7 @@ export default function NotificationsPanel({
         boot.workspace.id,
         data.keywords.filter((entry) => entry !== keyword),
       )
-      applyOverview(next)
+      applyOverview(next, false)
     } catch (caught) {
       onToast(
         caught instanceof ApiError ? caught.message : 'No se pudo quitar la palabra clave.',
@@ -301,7 +363,7 @@ export default function NotificationsPanel({
         scopeId,
         mode: raw === '' ? null : (raw as NotificationOverrideMode),
       })
-      applyOverview(next)
+      applyOverview(next, false)
     } catch (caught) {
       onToast(
         caught instanceof ApiError ? caught.message : 'No se pudo guardar el ajuste.',
@@ -309,6 +371,41 @@ export default function NotificationsPanel({
       )
     } finally {
       setOverrideBusy(null)
+    }
+  }
+
+  const toggleQuietDay = (day: QuietDay) => {
+    setQuietDays((current) =>
+      current.includes(day)
+        ? current.filter((entry) => entry !== day)
+        : [...current, day].sort((left, right) => left - right),
+    )
+  }
+
+  const toggleMutedAgent = async (agentId: string) => {
+    if (!data || agentBusy) return
+    const nextIds = mutedAgentIds.includes(agentId)
+      ? mutedAgentIds.filter((id) => id !== agentId)
+      : [...mutedAgentIds, agentId]
+    setAgentBusy(agentId)
+    try {
+      const next = await api.updateNotificationPreferences(boot.workspace.id, {
+        mutedAgentIds: nextIds,
+      })
+      applyOverview(next, false)
+      onToast(
+        nextIds.includes(agentId)
+          ? 'Agente silenciado: no suma avisos ni contadores.'
+          : 'Agente reactivado.',
+        'success',
+      )
+    } catch (caught) {
+      onToast(
+        caught instanceof ApiError ? caught.message : 'No se pudo cambiar el silencio del agente.',
+        'error',
+      )
+    } finally {
+      setAgentBusy(null)
     }
   }
 
@@ -360,7 +457,7 @@ export default function NotificationsPanel({
           <button
             type="button"
             className="icon-btn"
-            onClick={() => void load()}
+            onClick={() => void load(true)}
             aria-label="Actualizar preferencias"
             title="Actualizar"
           >
@@ -391,7 +488,7 @@ export default function NotificationsPanel({
             </span>
             <h3>No se pudo cargar</h3>
             <p>{error}</p>
-            <button type="button" className="btn-ghost btn-sm" onClick={() => void load()}>
+            <button type="button" className="btn-ghost btn-sm" onClick={() => void load(true)}>
               Reintentar
             </button>
           </div>
@@ -419,7 +516,14 @@ export default function NotificationsPanel({
                     type="button"
                     className="btn-ghost btn-sm"
                     disabled={dndBusy}
-                    onClick={() => void setDnd(true, preset.minutes)}
+                    onClick={() =>
+                      void setDnd(
+                        true,
+                        preset.until === 'tomorrow'
+                          ? { until: 'tomorrow' }
+                          : { minutes: preset.minutes ?? null },
+                      )
+                    }
                   >
                     {preset.label}
                   </button>
@@ -463,7 +567,7 @@ export default function NotificationsPanel({
               </fieldset>
 
               <fieldset className="notif-fieldset">
-                <legend>Horario de silencio</legend>
+                <legend>Horario de silencio por persona</legend>
                 <label className="notif-check">
                   <input
                     type="checkbox"
@@ -494,13 +598,31 @@ export default function NotificationsPanel({
                     />
                   </label>
                 </div>
+                <div className="notif-days">
+                  <span>Días del horario de silencio</span>
+                  <div className="notif-days-buttons">
+                    {WEEK_DAYS.map((entry) => {
+                      const selected = quietDays.includes(entry.day)
+                      return (
+                        <button
+                          key={entry.day}
+                          type="button"
+                          className={cn('notif-day-btn', selected && 'is-selected')}
+                          aria-pressed={selected}
+                          aria-label={entry.label}
+                          title={entry.label}
+                          disabled={!quietEnabled}
+                          onClick={() => toggleQuietDay(entry.day)}
+                        >
+                          {entry.short}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
                 <label className="notif-timezone">
                   Zona horaria
-                  <select
-                    value={timezone}
-                    onChange={(event) => setTimezone(event.target.value)}
-                    disabled={!quietEnabled}
-                  >
+                  <select value={timezone} onChange={(event) => setTimezone(event.target.value)}>
                     {timezones.map((zone) => (
                       <option key={zone} value={zone}>
                         {zone}
@@ -524,8 +646,47 @@ export default function NotificationsPanel({
                       ? 'Ahora mismo el horario de silencio está activo.'
                       : 'Ahora mismo estás fuera del horario de silencio.'
                     : 'El horario de silencio está desactivado.'}{' '}
-                  La bandeja sigue guardando lo que llegue.
+                  La zona horaria también se usa para «hasta mañana». La bandeja sigue guardando lo
+                  que llegue.
                 </p>
+              </fieldset>
+
+              <fieldset className="notif-fieldset">
+                <legend>
+                  {soundEnabled ? (
+                    <Volume2 size={14} aria-hidden="true" />
+                  ) : (
+                    <VolumeX size={14} aria-hidden="true" />
+                  )}
+                  Sonidos de Nexo
+                </legend>
+                <label className="notif-check">
+                  <input
+                    type="checkbox"
+                    checked={soundEnabled}
+                    onChange={(event) => setSoundEnabled(event.target.checked)}
+                  />
+                  <span>Activar sonidos propios por tipo de aviso</span>
+                </label>
+                <p className="notif-hint">
+                  {soundEnabled
+                    ? 'Cada tipo de aviso tiene su propio sonido. Desactívalo para silencio total.'
+                    : 'Silencio total activado: no sonará ningún aviso de Nexo.'}
+                </p>
+                <div className="notif-sound-list">
+                  {SOUND_PREVIEWS.map((entry) => (
+                    <button
+                      key={entry.kind}
+                      type="button"
+                      className="btn-ghost btn-sm"
+                      disabled={!soundEnabled}
+                      onClick={() => playNotificationSound(entry.kind, { enabled: soundEnabled })}
+                    >
+                      <Play size={12} aria-hidden="true" />
+                      {entry.label}
+                    </button>
+                  ))}
+                </div>
               </fieldset>
 
               <div className="notif-form-actions">
@@ -543,11 +704,13 @@ export default function NotificationsPanel({
                     Palabras clave
                   </h3>
                   <p>
-                    Siempre te avisan aunque el canal esté silenciado. No distinguen tildes ni
-                    mayúsculas.
+                    Te avisan en canales en «Todo» o «Solo menciones y palabras clave»; no en
+                    canales en «Nada». No distinguen tildes ni mayúsculas.
                   </p>
                 </div>
-                <span className="notif-count">{data.keywords.length}/30</span>
+                <span className="notif-count">
+                  {data.keywords.length}/{NOTIFICATION_KEYWORDS_MAX}
+                </span>
               </div>
               {data.keywords.length > 0 && (
                 <ul className="notif-keyword-list">
@@ -574,17 +737,59 @@ export default function NotificationsPanel({
                   placeholder="Añade una palabra o frase…"
                   aria-label="Añadir palabra clave"
                   maxLength={60}
-                  disabled={keywordBusy || data.keywords.length >= 30}
+                  disabled={keywordBusy || data.keywords.length >= NOTIFICATION_KEYWORDS_MAX}
                 />
                 <button
                   type="submit"
                   className="btn-ghost btn-sm"
-                  disabled={keywordBusy || !keywordInput.trim() || data.keywords.length >= 30}
+                  disabled={
+                    keywordBusy ||
+                    !keywordInput.trim() ||
+                    data.keywords.length >= NOTIFICATION_KEYWORDS_MAX
+                  }
                 >
                   <Plus size={14} aria-hidden="true" />
                   Añadir
                 </button>
               </form>
+            </section>
+
+            <section className="notif-card" aria-labelledby="notif-agents-title">
+              <div className="notif-card-head">
+                <div>
+                  <h3 id="notif-agents-title">
+                    <Bot size={15} aria-hidden="true" />
+                    Agentes silenciados
+                  </h3>
+                  <p>
+                    Sus mensajes no generan avisos, menciones ni contadores para ti. Se guarda al
+                    momento en este espacio.
+                  </p>
+                </div>
+              </div>
+              {agents.length > 0 ? (
+                <div className="notif-agent-list">
+                  {agents.map((agent) => {
+                    const muted = mutedAgentIds.includes(agent.id)
+                    return (
+                      <label key={agent.id} className="notif-check notif-agent-row">
+                        <input
+                          type="checkbox"
+                          checked={muted}
+                          disabled={agentBusy === agent.id}
+                          onChange={() => void toggleMutedAgent(agent.id)}
+                        />
+                        <span>
+                          <strong>{agent.name}</strong>
+                          <small>{agent.agent?.description || 'Agente de Nexo'}</small>
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              ) : (
+                <p className="notif-hint">Todavía no hay agentes en este espacio.</p>
+              )}
             </section>
 
             <section className="notif-card" aria-labelledby="notif-channels-title">

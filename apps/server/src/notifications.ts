@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto'
 import {
   type ActivityChannel,
   type DndResponse,
+  detectBroadcastMention,
   NOTIFICATION_KEYWORD_MAX_LENGTH,
   NOTIFICATION_KEYWORDS_MAX,
+  type NotificationBroadcast,
   type NotificationCounts,
   type NotificationItem,
   type NotificationKind,
@@ -14,6 +16,7 @@ import {
   type NotificationSummaryChannel,
   type NotificationSummaryResponse,
   type NotificationsOverviewResponse,
+  type QuietDay,
   type UserSummary,
 } from '@nexo/shared'
 import { all, type Db, get, run, tx } from './db.js'
@@ -36,6 +39,18 @@ import {
 
 export const DND_INDEFINITE = '9999-12-31T23:59:59.999Z'
 const SUMMARY_LIMIT = 200
+const ALL_QUIET_DAYS: QuietDay[] = [1, 2, 3, 4, 5, 6, 7]
+/** Hora local a la que termina el silencio «hasta mañana». */
+export const DND_TOMORROW_HOUR = 8
+const WEEKDAY_BY_NAME: Record<string, number> = {
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+  Sun: 7,
+}
 
 interface PreferenceRow {
   workspace_id: string
@@ -44,7 +59,10 @@ interface PreferenceRow {
   quiet_enabled: number
   quiet_start: string
   quiet_end: string
+  quiet_days: string
   timezone: string
+  sound_enabled: number
+  muted_agents: string
   updated_at: string
 }
 
@@ -62,6 +80,7 @@ interface NotificationRow {
   channel_name: string
   snippet: string
   keyword: string | null
+  broadcast: NotificationBroadcast | null
   seq: number
   created_at: string
   read_at: string | null
@@ -109,8 +128,7 @@ export function decideNotificationKind(
     directMessage: boolean
   },
 ): NotificationKind | null {
-  if (mode === 'none') return null
-  if (mode === 'muted') return signals.keyword ? 'keyword' : null
+  if (mode === 'none' || mode === 'muted') return null
   if (signals.mention) return 'mention'
   if (signals.threadReply) return 'thread'
   if (signals.keyword) return 'keyword'
@@ -125,14 +143,22 @@ function parseClock(value: string): number | null {
   return Number(match[1]) * 60 + Number(match[2])
 }
 
-export function isQuietTimeAt(start: string, end: string, timezone: string, now: Date): boolean {
+export function isQuietTimeAt(
+  start: string,
+  end: string,
+  timezone: string,
+  now: Date,
+  days: readonly number[] = ALL_QUIET_DAYS,
+): boolean {
   const startMinutes = parseClock(start)
   const endMinutes = parseClock(end)
   if (startMinutes === null || endMinutes === null || startMinutes === endMinutes) return false
+  if (days.length === 0) return false
   let parts: Intl.DateTimeFormatPart[]
   try {
     parts = new Intl.DateTimeFormat('en-GB', {
       timeZone: timezone,
+      weekday: 'short',
       hour: '2-digit',
       minute: '2-digit',
       hourCycle: 'h23',
@@ -142,9 +168,15 @@ export function isQuietTimeAt(start: string, end: string, timezone: string, now:
   }
   const hour = Number(parts.find((part) => part.type === 'hour')?.value ?? '0')
   const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? '0')
+  const weekday = WEEKDAY_BY_NAME[parts.find((part) => part.type === 'weekday')?.value ?? '']
+  if (!weekday) return false
   const current = hour * 60 + minute
-  if (startMinutes < endMinutes) return current >= startMinutes && current < endMinutes
-  return current >= startMinutes || current < endMinutes
+  if (startMinutes < endMinutes) {
+    return days.includes(weekday) && current >= startMinutes && current < endMinutes
+  }
+  // Una ventana que cruza medianoche pertenece al día en que empezó.
+  const startDay = current < endMinutes ? (weekday === 1 ? 7 : weekday - 1) : weekday
+  return days.includes(startDay) && (current >= startMinutes || current < endMinutes)
 }
 
 export function isDndActive(until: string | null | undefined, now: Date): boolean {
@@ -163,6 +195,99 @@ function validTimezone(raw: string): boolean {
   }
 }
 
+export function normalizeQuietDays(raw: unknown): QuietDay[] {
+  let values: unknown[]
+  if (Array.isArray(raw)) values = raw
+  else if (typeof raw === 'string') values = raw.split(',')
+  else return [...ALL_QUIET_DAYS]
+  const cleaned = new Set<QuietDay>()
+  for (const value of values) {
+    const day = typeof value === 'string' && value.trim() === '' ? Number.NaN : Number(value)
+    if (Number.isInteger(day) && day >= 1 && day <= 7) cleaned.add(day as QuietDay)
+  }
+  return [...cleaned].sort((left, right) => left - right)
+}
+
+export function serializeQuietDays(days: readonly QuietDay[]): string {
+  return normalizeQuietDays(days).join(',')
+}
+
+function parseMutedAgents(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return [...new Set(raw.filter((value): value is string => typeof value === 'string'))]
+  }
+  if (typeof raw !== 'string' || !raw.trim()) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return [...new Set(parsed.filter((value): value is string => typeof value === 'string'))]
+  } catch {
+    return []
+  }
+}
+
+function zonedParts(date: Date, timezone: string) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date)
+  const pick = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value ?? '0')
+  return {
+    year: pick('year'),
+    month: pick('month'),
+    day: pick('day'),
+    hour: pick('hour'),
+    minute: pick('minute'),
+    second: pick('second'),
+  }
+}
+
+function zonedDateTimeToUtc(
+  timezone: string,
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+): Date {
+  const target = Date.UTC(year, month - 1, day, hour, minute)
+  let timestamp = target
+  for (let index = 0; index < 3; index += 1) {
+    const parts = zonedParts(new Date(timestamp), timezone)
+    const asIfUtc = Date.UTC(
+      parts.year,
+      parts.month - 1,
+      parts.day,
+      parts.hour,
+      parts.minute,
+      parts.second,
+    )
+    timestamp += target - asIfUtc
+  }
+  return new Date(timestamp)
+}
+
+/** Calcula las 08:00 locales del día siguiente en la zona horaria indicada. */
+export function tomorrowMorning(now: Date, timezone: string): Date {
+  const local = zonedParts(now, timezone)
+  const next = new Date(Date.UTC(local.year, local.month - 1, local.day + 1))
+  return zonedDateTimeToUtc(
+    timezone,
+    next.getUTCFullYear(),
+    next.getUTCMonth() + 1,
+    next.getUTCDate(),
+    DND_TOMORROW_HOUR,
+    0,
+  )
+}
+
 function defaultPreferenceRow(workspaceId: string, userId: string): PreferenceRow {
   return {
     workspace_id: workspaceId,
@@ -171,7 +296,10 @@ function defaultPreferenceRow(workspaceId: string, userId: string): PreferenceRo
     quiet_enabled: 0,
     quiet_start: '22:00',
     quiet_end: '08:00',
+    quiet_days: serializeQuietDays(ALL_QUIET_DAYS),
     timezone: 'UTC',
+    sound_enabled: 1,
+    muted_agents: '[]',
     updated_at: new Date(0).toISOString(),
   }
 }
@@ -195,14 +323,19 @@ function preferencesFor(
 ): NotificationPreferences {
   const row = preferenceRow(db, workspaceId, user.id)
   const dndUntil = isDndActive(user.dnd_until, now) ? user.dnd_until : null
+  const quietDays = normalizeQuietDays(row.quiet_days)
   const quietActive =
-    row.quiet_enabled === 1 && isQuietTimeAt(row.quiet_start, row.quiet_end, row.timezone, now)
+    row.quiet_enabled === 1 &&
+    isQuietTimeAt(row.quiet_start, row.quiet_end, row.timezone, now, quietDays)
   return {
     mode: row.mode,
     quietEnabled: row.quiet_enabled === 1,
     quietStart: row.quiet_start,
     quietEnd: row.quiet_end,
+    quietDays,
     timezone: row.timezone,
+    soundEnabled: row.sound_enabled !== 0,
+    mutedAgentIds: parseMutedAgents(row.muted_agents),
     dndUntil,
     dndActive: dndUntil !== null,
     quietActive,
@@ -240,6 +373,7 @@ function serializeNotification(db: Db, row: NotificationRow): NotificationItem {
     authorName: row.author_name,
     snippet: row.snippet,
     keyword: row.keyword,
+    broadcast: row.broadcast ?? null,
     createdAt: row.created_at,
     read: row.read_at !== null,
   }
@@ -378,14 +512,16 @@ export class NotificationEngine {
       channel.id,
       authorId,
     )
+    const broadcast = detectBroadcastMention(message.content)
     for (const recipient of recipients) {
       const prefs = preferencesFor(this.db, channel.workspace_id, recipient, now)
+      if (prefs.mutedAgentIds.includes(authorId)) continue
       const override = overrideFor(this.db, channel.workspace_id, recipient.id, channel.id, topicId)
       const mode = override?.mode ?? prefs.mode
       const keywords = keywordsOf(this.db, channel.workspace_id, recipient.id)
       const matchedKeyword =
         keywords.find((keyword) => keywordMatches(message.content, keyword)) ?? null
-      const mention = messageMentionsUser(message.content, recipient.name)
+      const mention = broadcast !== null || messageMentionsUser(message.content, recipient.name)
       const threadReply = threadParticipation(this.db, message, recipient.id)
       const kind = decideNotificationKind(mode, {
         mention,
@@ -403,8 +539,8 @@ export class NotificationEngine {
         this.db,
         `INSERT INTO notifications
            (id, workspace_id, user_id, channel_id, message_id, parent_id, topic_id, kind,
-            author_id, author_name, channel_name, snippet, keyword, seq, created_at, read_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+            author_id, author_name, channel_name, snippet, keyword, broadcast, seq, created_at, read_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
         id,
         channel.workspace_id,
         recipient.id,
@@ -418,6 +554,7 @@ export class NotificationEngine {
         channelName,
         snippet,
         kind === 'keyword' ? matchedKeyword : null,
+        kind === 'mention' ? broadcast : null,
         message.seq,
         nowIso,
       )
@@ -532,7 +669,10 @@ export class NotificationEngine {
       quietEnabled?: boolean
       quietStart?: string
       quietEnd?: string
+      quietDays?: number[]
       timezone?: string
+      soundEnabled?: boolean
+      mutedAgentIds?: string[]
     },
   ): NotificationsOverviewResponse {
     requireWorkspaceMember(this.db, workspaceId, userId)
@@ -550,22 +690,69 @@ export class NotificationEngine {
     if (quietStart === quietEnd) {
       throw new HttpError(400, 'La hora de inicio y la de fin del silencio deben ser distintas.')
     }
+    let quietDays: QuietDay[]
+    if (input.quietDays === undefined) {
+      quietDays = normalizeQuietDays(current.quiet_days)
+    } else {
+      if (
+        !Array.isArray(input.quietDays) ||
+        input.quietDays.some((day) => !Number.isInteger(day) || day < 1 || day > 7)
+      ) {
+        throw new HttpError(400, 'Los días de silencio deben estar entre el lunes y el domingo.')
+      }
+      quietDays = normalizeQuietDays(input.quietDays)
+      if (quietDays.length === 0) {
+        throw new HttpError(400, 'Elige al menos un día para el horario de silencio.')
+      }
+    }
     const timezone = (input.timezone ?? current.timezone).trim() || 'UTC'
     if (timezone.length > 80 || !validTimezone(timezone)) {
       throw new HttpError(400, 'La zona horaria no es válida.')
+    }
+    const soundEnabled = input.soundEnabled ?? current.sound_enabled !== 0
+    let mutedAgentIds = parseMutedAgents(current.muted_agents)
+    if (input.mutedAgentIds !== undefined) {
+      if (!Array.isArray(input.mutedAgentIds)) {
+        throw new HttpError(400, 'Envía una lista de agentes silenciados.')
+      }
+      if (input.mutedAgentIds.length > 100) {
+        throw new HttpError(400, 'Puedes silenciar hasta 100 agentes.')
+      }
+      const cleaned: string[] = []
+      for (const agentId of input.mutedAgentIds) {
+        if (typeof agentId !== 'string' || !agentId.trim() || agentId.length > 100) {
+          throw new HttpError(400, 'Cada agente silenciado debe ser un identificador válido.')
+        }
+        if (cleaned.includes(agentId)) continue
+        const agent = get<{ id: string }>(
+          this.db,
+          `SELECT u.id FROM users u
+           JOIN workspace_members wm ON wm.user_id = u.id AND wm.workspace_id = ?
+           WHERE u.id = ? AND u.is_agent = 1`,
+          workspaceId,
+          agentId,
+        )
+        if (!agent) throw new HttpError(400, 'Ese agente no pertenece al espacio.')
+        cleaned.push(agentId)
+      }
+      mutedAgentIds = cleaned
     }
     const nowIso = this.now().toISOString()
     run(
       this.db,
       `INSERT INTO notification_preferences
-         (workspace_id, user_id, mode, quiet_enabled, quiet_start, quiet_end, timezone, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         (workspace_id, user_id, mode, quiet_enabled, quiet_start, quiet_end, quiet_days,
+          timezone, sound_enabled, muted_agents, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(workspace_id, user_id) DO UPDATE SET
          mode = excluded.mode,
          quiet_enabled = excluded.quiet_enabled,
          quiet_start = excluded.quiet_start,
          quiet_end = excluded.quiet_end,
+         quiet_days = excluded.quiet_days,
          timezone = excluded.timezone,
+         sound_enabled = excluded.sound_enabled,
+         muted_agents = excluded.muted_agents,
          updated_at = excluded.updated_at`,
       workspaceId,
       userId,
@@ -573,7 +760,10 @@ export class NotificationEngine {
       quietEnabled ? 1 : 0,
       quietStart,
       quietEnd,
+      serializeQuietDays(quietDays),
       timezone,
+      soundEnabled ? 1 : 0,
+      JSON.stringify(mutedAgentIds),
       nowIso,
     )
     this.hub.emitToUsers([userId], { type: 'notifications.refresh' })
@@ -750,12 +940,31 @@ export class NotificationEngine {
     return { updated: Number(result.changes ?? 0) }
   }
 
-  setDnd(userId: string, input: { enabled: boolean; minutes?: number | null }): DndResponse {
+  setDnd(
+    userId: string,
+    input: {
+      enabled: boolean
+      minutes?: number | null
+      until?: 'tomorrow' | null
+      timezone?: string
+    },
+  ): DndResponse {
     requireUserRow(this.db, userId)
     const now = this.now()
     let until: string | null = null
     if (input.enabled) {
-      if (input.minutes !== undefined && input.minutes !== null) {
+      if (input.until === 'tomorrow') {
+        const preferred = get<{ timezone: string }>(
+          this.db,
+          'SELECT timezone FROM notification_preferences WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1',
+          userId,
+        )?.timezone
+        const timezone = (input.timezone ?? preferred ?? 'UTC').trim() || 'UTC'
+        if (timezone.length > 80 || !validTimezone(timezone)) {
+          throw new HttpError(400, 'La zona horaria no es válida.')
+        }
+        until = tomorrowMorning(now, timezone).toISOString()
+      } else if (input.minutes !== undefined && input.minutes !== null) {
         if (!Number.isFinite(input.minutes) || input.minutes < 1 || input.minutes > 10080) {
           throw new HttpError(400, 'La duración de No molestar debe estar entre 1 minuto y 7 días.')
         }

@@ -149,15 +149,15 @@ Para un adaptador nuevo:
 
 `scripts/check-bundle.mjs` falla si el bundle web comprimido con gzip supera:
 
-| Parte        | Límite | Última medición (plantillas de espacio y canal) |
-| ------------ | ------ | ----------------------------------------------- |
-| JavaScript   | 248 KB | 244,08 KB                                       |
-| CSS          | 56 KB  | 54,66 KB                                        |
-| JS + CSS     | 304 KB | 298,73 KB                                       |
-| JS sin gzip  | —      | 823,57 KB                                       |
-| CSS sin gzip | —      | 274,51 KB                                       |
+| Parte        | Límite | Última medición (notificaciones finas y no molestar) |
+| ------------ | ------ | ---------------------------------------------------- |
+| JavaScript   | 258 KB | 253,19 KB                                            |
+| CSS          | 57 KB  | 55,09 KB                                             |
+| JS + CSS     | 315 KB | 308,28 KB                                            |
+| JS sin gzip  | —      | 854,37 KB                                            |
+| CSS sin gzip | —      | 277,38 KB                                            |
 
-El margen total es de 5,27 KB: cualquier componente o estilo nuevo puede superarlo. Antes de tocar el presupuesto:
+El margen total es de 6,72 KB: cualquier componente o estilo nuevo puede superarlo. Antes de tocar el presupuesto:
 
 - Prefiere cargar paneles pesados con `React.lazy` y CSS propio.
 - No dupliques reglas CSS; usa los tokens y comprueba si una regla existente ya se sobrescribe.

@@ -438,6 +438,9 @@
 }
 
 .notif-fieldset legend {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   padding: 0;
   color: var(--ink);
   font-size: 12.5px;
@@ -508,6 +511,113 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+
+.notif-days {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--ink-3);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.notif-days-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.notif-day-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 750;
+  cursor: pointer;
+  transition:
+    background 0.12s var(--ease),
+    color 0.12s var(--ease),
+    border-color 0.12s var(--ease);
+}
+
+.notif-day-btn:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+.notif-day-btn.is-selected {
+  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+
+.notif-day-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.notif-day-btn:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--brand));
+  outline-offset: 1px;
+}
+
+.notif-sound-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.notif-sound-list .btn-sm {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 10.5px;
+  gap: 4px;
+}
+
+.notif-agent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.notif-agent-row {
+  align-items: flex-start;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-2);
+}
+
+.notif-agent-row input {
+  margin-top: 2px;
+}
+
+.notif-agent-row span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.notif-agent-row strong {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.notif-agent-row small {
+  color: var(--ink-3);
+  font-size: 10.5px;
+  line-height: 1.35;
 }
 
 .notif-quiet-grid label,

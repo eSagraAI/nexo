@@ -5,6 +5,7 @@ import type {
   ChannelSummary,
   DraftSummary,
   Message,
+  NotificationMode,
   User,
   UserSummary,
 } from '@nexo/shared'
@@ -30,6 +31,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AppLinkType } from '../lib/app-links'
 import { cn } from '../lib/format'
+import { NOTIFICATION_LEVEL_LABEL } from '../lib/notifications'
 import { activeStatus, useStatusNow } from '../lib/status'
 import { formatDayLabel, formatFullDate, isSameDay } from '../lib/time'
 import { AgentStream, type AgentStreamState } from './AgentStream'
@@ -122,6 +124,8 @@ interface ChatViewProps {
   onOpenLists: () => void
   onOpenScheduled: () => void
   onSearchInChannel: () => void
+  notificationMode: NotificationMode
+  onSetNotificationMode: (mode: NotificationMode) => void
   onSend: (
     content: string,
     files: File[],
@@ -181,6 +185,8 @@ export function ChatView({
   onOpenLists,
   onOpenScheduled,
   onSearchInChannel,
+  notificationMode,
+  onSetNotificationMode,
   onSend,
   onScheduleMessage,
   onRemind,
@@ -877,6 +883,32 @@ export function ChatView({
           <HeaderMoreMenu
             label="Más acciones del canal"
             items={[
+              {
+                label: isDm
+                  ? 'Notificaciones de esta conversación'
+                  : 'Notificaciones de este canal',
+                heading: true,
+              },
+              {
+                label: NOTIFICATION_LEVEL_LABEL.all,
+                checked: notificationMode === 'all',
+                onSelect: () => onSetNotificationMode('all'),
+              },
+              {
+                label: NOTIFICATION_LEVEL_LABEL.mentions,
+                checked: notificationMode === 'mentions',
+                onSelect: () => onSetNotificationMode('mentions'),
+              },
+              {
+                label: NOTIFICATION_LEVEL_LABEL.none,
+                checked: notificationMode === 'none',
+                onSelect: () => onSetNotificationMode('none'),
+              },
+              {
+                label: 'Acciones',
+                heading: true,
+                separatorBefore: true,
+              },
               {
                 label: callLabel,
                 icon: <PhoneCall size={16} aria-hidden="true" />,

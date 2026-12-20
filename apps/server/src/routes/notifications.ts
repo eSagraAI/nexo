@@ -8,7 +8,10 @@ const preferencesSchema = z.object({
   quietEnabled: z.boolean().optional(),
   quietStart: z.string().trim().max(5).optional(),
   quietEnd: z.string().trim().max(5).optional(),
+  quietDays: z.array(z.number().int().min(1).max(7)).max(7).optional(),
   timezone: z.string().trim().max(80).optional(),
+  soundEnabled: z.boolean().optional(),
+  mutedAgentIds: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
 })
 
 const keywordsSchema = z.object({
@@ -28,6 +31,8 @@ const readSchema = z.object({
 const dndSchema = z.object({
   enabled: z.boolean(),
   minutes: z.number().int().positive().max(10080).nullable().optional(),
+  until: z.enum(['tomorrow']).nullable().optional(),
+  timezone: z.string().trim().max(80).optional(),
 })
 
 export function registerNotificationRoutes(app: FastifyInstance, deps: AppDeps): void {

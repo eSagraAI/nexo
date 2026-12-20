@@ -14,9 +14,11 @@ import {
   type DensityPreference,
   DM_GROUP_COLORS,
   type DraftSummary,
+  detectBroadcastMention,
   type ForumPostPermission,
   type Message,
   type MessageDetailResponse,
+  type NotificationMode,
   type PinnedMessagesResponse,
   type ReactionGroup,
   type SavedMessage,
@@ -462,37 +464,99 @@ export function messageMentionsUser(content: string, name: string): boolean {
   return new RegExp(`(?:^|[^\\p{L}\\p{N}_@])@${escaped}(?![\\p{L}\\p{N}_])`, 'iu').test(content)
 }
 
+/** Agentes silenciados por una persona en un espacio. */
+export function mutedAgentIdsFor(db: Db, workspaceId: string, userId: string): string[] {
+  const row = get<{ muted_agents: string }>(
+    db,
+    'SELECT muted_agents FROM notification_preferences WHERE workspace_id = ? AND user_id = ?',
+    workspaceId,
+    userId,
+  )
+  if (!row?.muted_agents) return []
+  try {
+    const parsed: unknown = JSON.parse(row.muted_agents)
+    return Array.isArray(parsed)
+      ? parsed.filter((value): value is string => typeof value === 'string')
+      : []
+  } catch {
+    return []
+  }
+}
+
+/** Nivel efectivo de un canal: su ajuste propio o, si no lo tiene, el del espacio. */
+export function effectiveChannelMode(
+  db: Db,
+  workspaceId: string,
+  userId: string,
+  channelId: string,
+): NotificationMode {
+  const override = get<{ mode: string }>(
+    db,
+    `SELECT mode FROM notification_overrides
+     WHERE workspace_id = ? AND user_id = ? AND scope_type = 'channel' AND scope_id = ?`,
+    workspaceId,
+    userId,
+    channelId,
+  )
+  if (override)
+    return override.mode === 'muted' ? 'none' : override.mode === 'all' ? 'all' : 'mentions'
+  const preference = get<{ mode: NotificationMode }>(
+    db,
+    'SELECT mode FROM notification_preferences WHERE workspace_id = ? AND user_id = ?',
+    workspaceId,
+    userId,
+  )
+  return preference?.mode ?? 'mentions'
+}
+
+function exclusionClause(
+  column: string,
+  muted: readonly string[],
+): { sql: string; params: string[] } {
+  if (muted.length === 0) return { sql: '', params: [] }
+  return {
+    sql: `AND ${column} NOT IN (${muted.map(() => '?').join(', ')})`,
+    params: [...muted],
+  }
+}
+
 function unreadCountForChannel(
   db: Db,
+  workspaceId: string,
   channelId: string,
   userId: string,
   lastReadSeq: number,
 ): number {
+  const excluded = exclusionClause('user_id', mutedAgentIdsFor(db, workspaceId, userId))
   const row = get<{ count: number }>(
     db,
     `SELECT COUNT(*) AS count FROM messages
-     WHERE channel_id = ? AND seq > ? AND user_id != ? AND deleted_at IS NULL`,
+     WHERE channel_id = ? AND seq > ? AND user_id != ? AND deleted_at IS NULL ${excluded.sql}`,
     channelId,
     lastReadSeq,
     userId,
+    ...excluded.params,
   )
   return row?.count ?? 0
 }
 
 function firstUnreadSeqForChannel(
   db: Db,
+  workspaceId: string,
   channelId: string,
   userId: string,
   lastReadSeq: number,
 ): number | null {
+  const excluded = exclusionClause('user_id', mutedAgentIdsFor(db, workspaceId, userId))
   const row = get<{ seq: number | null }>(
     db,
     `SELECT MIN(seq) AS seq FROM messages
      WHERE channel_id = ? AND seq > ? AND user_id != ? AND deleted_at IS NULL
-       AND parent_id IS NULL`,
+       AND parent_id IS NULL ${excluded.sql}`,
     channelId,
     lastReadSeq,
     userId,
+    ...excluded.params,
   )
   return row?.seq ?? null
 }
@@ -533,11 +597,46 @@ export function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: strin
     const clean = lastMessage.content.replace(/\s+/g, ' ').trim()
     lastMessagePreview = clean ? clean.slice(0, 120) : 'Archivo adjunto'
   }
-  const unreadCount = membership ? unreadCountForChannel(db, row.id, viewerId, lastReadSeq) : 0
+  const unreadCount = membership
+    ? unreadCountForChannel(db, row.workspace_id, row.id, viewerId, lastReadSeq)
+    : 0
   const firstUnreadSeq =
     membership && unreadCount > 0
-      ? firstUnreadSeqForChannel(db, row.id, viewerId, lastReadSeq)
+      ? firstUnreadSeqForChannel(db, row.workspace_id, row.id, viewerId, lastReadSeq)
       : null
+  let hasUnreadMentions = false
+  if (
+    membership &&
+    unreadCount > 0 &&
+    effectiveChannelMode(db, row.workspace_id, viewerId, row.id) !== 'none'
+  ) {
+    const viewer = getUserById(db, viewerId)
+    if (viewer) {
+      const firstName = viewer.name.trim().split(/\s+/)[0] ?? ''
+      const excluded = exclusionClause('user_id', mutedAgentIdsFor(db, row.workspace_id, viewerId))
+      const candidates = firstName
+        ? all<{ content: string }>(
+            db,
+            `SELECT content FROM messages
+             WHERE channel_id = ? AND seq > ? AND user_id != ? AND deleted_at IS NULL
+               AND (content LIKE ? ESCAPE '\\' OR content LIKE '%@aqu%'
+                 OR content LIKE '%@canal%' OR content LIKE '%@channel%')
+               ${excluded.sql}
+             ORDER BY seq DESC LIMIT 200`,
+            row.id,
+            lastReadSeq,
+            viewerId,
+            `%@${firstName.replace(/[\\%_]/g, (character) => `\\${character}`)}%`,
+            ...excluded.params,
+          )
+        : []
+      hasUnreadMentions = candidates.some(
+        (candidate) =>
+          messageMentionsUser(candidate.content, viewer.name) ||
+          detectBroadcastMention(candidate.content) !== null,
+      )
+    }
+  }
 
   const dmGroup = row.kind === 'dm' && row.dm_group === 1
   return {
@@ -564,6 +663,7 @@ export function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: strin
     lastSeq: row.last_seq,
     lastReadSeq,
     unreadCount,
+    hasUnreadMentions,
     firstUnreadSeq,
     dmUserId: dmUser?.id ?? null,
     dmUser,
@@ -599,31 +699,38 @@ export function listWorkspaceSummaries(db: Db, userId: string): WorkspaceSummary
         'SELECT COUNT(*) AS count FROM workspace_members WHERE workspace_id = ? AND suspended_at IS NULL',
         row.id,
       )?.count ?? 0
+    const muted = mutedAgentIdsFor(db, row.id, userId)
+    const unreadExcluded = exclusionClause('m.user_id', muted)
     const unread = get<{ count: number }>(
       db,
       `SELECT COUNT(*) AS count FROM messages m
        JOIN channels c ON c.id = m.channel_id
        JOIN channel_members cm ON cm.channel_id = m.channel_id AND cm.user_id = ?
        WHERE c.workspace_id = ? AND m.seq > cm.last_read_seq
-         AND m.user_id != ? AND m.deleted_at IS NULL`,
+         AND m.user_id != ? AND m.deleted_at IS NULL ${unreadExcluded.sql}`,
       userId,
       row.id,
       userId,
+      ...unreadExcluded.params,
     )
     const viewer = getUserById(db, userId)
     const mentionRows = viewer
-      ? all<{ content: string }>(
+      ? all<{ content: string; channel_id: string }>(
           db,
-          `SELECT m.content FROM messages m
+          `SELECT m.content, m.channel_id FROM messages m
            JOIN channels c ON c.id = m.channel_id
            JOIN channel_members cm ON cm.channel_id = m.channel_id AND cm.user_id = ?
            WHERE c.workspace_id = ? AND m.seq > cm.last_read_seq
-             AND m.user_id != ? AND m.deleted_at IS NULL AND m.content LIKE ? ESCAPE '\\'
-           LIMIT 200`,
+             AND m.user_id != ? AND m.deleted_at IS NULL
+             AND (m.content LIKE ? ESCAPE '\\' OR m.content LIKE '%@aqu%'
+               OR m.content LIKE '%@canal%' OR m.content LIKE '%@channel%')
+             ${unreadExcluded.sql}
+           LIMIT 400`,
           userId,
           row.id,
           userId,
           `%@${(viewer.name.trim().split(/\s+/)[0] ?? '').replace(/[\\%_]/g, (character) => `\\${character}`)}%`,
+          ...unreadExcluded.params,
         )
       : []
     return {
@@ -635,7 +742,13 @@ export function listWorkspaceSummaries(db: Db, userId: string): WorkspaceSummary
       memberCount,
       unreadCount: unread?.count ?? 0,
       hasUnreadMentions: Boolean(
-        viewer && mentionRows.some((mention) => messageMentionsUser(mention.content, viewer.name)),
+        viewer &&
+          mentionRows.some(
+            (mention) =>
+              effectiveChannelMode(db, row.id, userId, mention.channel_id) !== 'none' &&
+              (messageMentionsUser(mention.content, viewer.name) ||
+                detectBroadcastMention(mention.content) !== null),
+          ),
       ),
       color: row.color,
       iconUrl: workspaceIconUrl(row),
@@ -1223,24 +1336,29 @@ export function getActivity(
   const items: ActivityItem[] = []
   const seen = new Set<string>()
 
+  const muted = mutedAgentIdsFor(db, workspace.id, viewerId)
+  const mentionExcluded = exclusionClause('m.user_id', muted)
+  const plainExcluded = exclusionClause('user_id', muted)
   const mentionRows = all<MessageRow>(
     db,
     `SELECT m.* FROM messages m
      JOIN channel_members cm ON cm.channel_id = m.channel_id AND cm.user_id = ?
      WHERE m.workspace_id = ? AND m.deleted_at IS NULL AND m.user_id != ?
-       AND m.content LIKE ? ESCAPE '\\'
+       AND m.content LIKE ? ESCAPE '\\' ${mentionExcluded.sql}
      ORDER BY m.created_at DESC, m.seq DESC
      LIMIT 80`,
     viewerId,
     workspace.id,
     viewerId,
     `%@${firstName.replace(/[\\%_]/g, (character) => `\\${character}`)}%`,
+    ...mentionExcluded.params,
   )
   let mentionCount = 0
   for (const row of mentionRows) {
     if (!messageMentionsUser(row.content, viewer.name)) continue
     const channel = channels.get(row.channel_id)
     if (!channel || seen.has(row.id)) continue
+    if (effectiveChannelMode(db, workspace.id, viewerId, channel.id) === 'none') continue
     seen.add(row.id)
     mentionCount += 1
     items.push({
@@ -1277,9 +1395,10 @@ export function getActivity(
     const latest = get<MessageRow>(
       db,
       `SELECT * FROM messages WHERE parent_id = ? AND deleted_at IS NULL AND user_id != ?
-       ORDER BY seq DESC LIMIT 1`,
+       ${plainExcluded.sql} ORDER BY seq DESC LIMIT 1`,
       root.id,
       viewerId,
+      ...plainExcluded.params,
     )
     if (!latest || seen.has(latest.id)) continue
     seen.add(latest.id)
@@ -1300,10 +1419,11 @@ export function getActivity(
       db,
       `SELECT * FROM messages
        WHERE channel_id = ? AND seq > ? AND user_id != ? AND deleted_at IS NULL
-       ORDER BY seq DESC LIMIT 1`,
+       ${plainExcluded.sql} ORDER BY seq DESC LIMIT 1`,
       channel.id,
       channel.last_read_seq,
       viewerId,
+      ...plainExcluded.params,
     )
     if (!latest) continue
     unreadCount += 1

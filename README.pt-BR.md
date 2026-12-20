@@ -23,7 +23,7 @@ A ideia é simples: as conversas e o contexto da sua equipe deveriam viver em um
   <img src="docs/screenshots/automatizaciones-escritorio.png" alt="Painel de automações com regras e histórico" width="49%">
 </p>
 
-Há mais capturas em [docs/screenshots](docs/screenshots), incluindo dos quatro temas (Papel, Noche, Alto contraste e Nexo), do seletor de aparência, de celular e da passada de polimento 0.2.1.
+Há mais capturas em [docs/screenshots](docs/screenshots), incluindo dos quatro temas (Papel, Noche, Alto contraste e Nexo), do seletor de aparência, de celular, da passada de polimento 0.2.1 e das notificações finas e não perturbe.
 
 ## O que inclui
 
@@ -36,7 +36,7 @@ Há mais capturas em [docs/screenshots](docs/screenshots), incluindo dos quatro 
 - **Listas:** tabelas por canal com colunas configuráveis (texto, pessoa, data, status, etiqueta), modelos, filtros, ordenação, comentários e prazo.
 - **Agendadas e lembretes:** envio de mensagens em um horário específico e lembretes sobre mensagens, com painel próprio e cancelamento.
 - **Chamadas de voz e vídeo:** áudio, câmera e compartilhamento de tela em canais e DMs para até 6 pessoas com WebRTC em malha, sem serviços pagos. Para chamadas entre redes, usam-se candidatos ICE do Tailscale ou coturn.
-- **Notificações:** preferências por pessoa, ajustes por canal e tópico, palavras-chave sem distinguir acentos, Não perturbe com expiração, horário de silêncio com fuso horário, central de notificações, resumo ao reconectar e avisos nativos do navegador ou do Windows.
+- **Notificações:** nível por canal e por espaço (tudo, apenas menções e palavras-chave, ou nada) pelo menu do canal, menu do espaço e Ajustes; palavras-chave sem distinguir acentos; `@aquí` e `@canal`; Não perturbe por pessoa com 30 min, 1 hora, até amanhã (08:00 locais) ou horários, dias da semana e fuso horário; uma única notificação agrupada por conversa com clique na mensagem e marcar como lida; contadores por canal e espaço, ponto de menções e selo do ícone; sons próprios por tipo com silêncio total; agentes silenciados; central de notificações, resumo ao reconectar e avisos nativos do navegador ou do Windows.
 - **Agentes ACP como membros:** um agente tem usuário, avatar, selo de agente e permissões por canal; lê o histórico recente, responde em streaming, pede aprovações humanas e pode ser interrompido. Inclui ponte WebSocket ↔ stdio, agente de demonstração local e presets para Claude Code e Codex. Os limites de turnos, tokens e custo, o modo de teste, as políticas de aprovação, a defesa contra instruções maliciosas e a auditoria vivem no servidor.
 - **Automações:** regras por espaço com gatilhos de mensagem, fórum, lista e horário; ações encadeadas para enviar mensagens, criar linhas, abrir tópicos, avisar pessoas e mencionar agentes; prévia, histórico, limite por minuto, anti-loop, permissões de administrador e auditoria.
 - **Administração do espaço:** ajustes, membros, funções, convites gerenciados com validade e limite de usos, canais, emojis personalizados, perfil com avatar e status, favoritos e auditoria de ações administrativas.

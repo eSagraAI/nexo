@@ -918,6 +918,19 @@ const migrations: Migration[] = [
         WHERE scope = 'user';
     `,
   },
+  {
+    version: 16,
+    sql: `
+      ALTER TABLE notification_preferences
+        ADD COLUMN quiet_days TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7';
+      ALTER TABLE notification_preferences
+        ADD COLUMN sound_enabled INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE notification_preferences
+        ADD COLUMN muted_agents TEXT NOT NULL DEFAULT '[]';
+      ALTER TABLE notifications
+        ADD COLUMN broadcast TEXT CHECK (broadcast IN ('here', 'channel'));
+    `,
+  },
 ]
 
 export function openDatabase(dbPath: string): Db {

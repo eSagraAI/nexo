@@ -9,9 +9,13 @@ import {
 
 export interface HeaderMoreItem {
   label: string
-  icon: ReactNode
-  onSelect: () => void
+  icon?: ReactNode
+  onSelect?: () => void
   disabled?: boolean
+  /** Si se define, el elemento es una opción de radio con marca de selección. */
+  checked?: boolean
+  heading?: boolean
+  separatorBefore?: boolean
 }
 
 interface HeaderMoreMenuProps {
@@ -76,21 +80,57 @@ export function HeaderMoreMenu({ label, items }: HeaderMoreMenuProps) {
           ref={menuRef}
           onKeyDown={onKeyDown}
         >
-          {items.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              role="menuitem"
-              disabled={item.disabled}
-              onClick={() => {
-                setOpen(false)
-                item.onSelect()
-              }}
-            >
-              {item.icon}
-              {item.label}
-            </button>
-          ))}
+          {items.map((item) => {
+            if (item.heading) {
+              return (
+                <div
+                  key={`heading-${item.label}`}
+                  className="chat-more-heading"
+                  role="presentation"
+                >
+                  {item.separatorBefore && <span className="chat-more-sep" aria-hidden="true" />}
+                  {item.label}
+                </div>
+              )
+            }
+            const radio = item.checked !== undefined
+            if (radio) {
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={item.checked === true}
+                  disabled={item.disabled}
+                  className={item.checked ? 'is-checked' : undefined}
+                  onClick={() => {
+                    setOpen(false)
+                    item.onSelect?.()
+                  }}
+                >
+                  <span className="menu-check" aria-hidden="true">
+                    {item.checked ? '✓' : ''}
+                  </span>
+                  {item.label}
+                </button>
+              )
+            }
+            return (
+              <button
+                key={item.label}
+                type="button"
+                role="menuitem"
+                disabled={item.disabled}
+                onClick={() => {
+                  setOpen(false)
+                  item.onSelect?.()
+                }}
+              >
+                {item.icon}
+                {item.label}
+              </button>
+            )
+          })}
         </div>
       )}
     </div>
