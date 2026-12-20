@@ -304,6 +304,35 @@
   outline: none;
 }
 
+.appearance-updates {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.appearance-updates-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.appearance-updates-copy strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.appearance-updates-copy small {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
 .appearance-save-state {
   display: inline-flex;
   align-items: center;

@@ -11,6 +11,7 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_updater::{Error as UpdateError, Update, UpdaterExt};
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -29,6 +30,28 @@ struct ServerRuntime {
     url: Mutex<String>,
     data_dir: PathBuf,
     managed: AtomicBool,
+}
+
+/// Actualización encontrada en la última comprobación, lista para descargar e instalar.
+struct PendingUpdate(Mutex<Option<Update>>);
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateInfo {
+    current_version: String,
+    version: String,
+    notes: Option<String>,
+    date: Option<String>,
+    size: Option<u64>,
+    release_url: String,
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateProgress {
+    phase: String,
+    downloaded: u64,
+    total: Option<u64>,
 }
 
 #[derive(serde::Serialize)]
@@ -477,6 +500,13 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                 true,
                 None::<&str>,
             )?,
+            &MenuItem::with_id(
+                app,
+                "help-check-updates",
+                "Buscar actualizaciones",
+                true,
+                None::<&str>,
+            )?,
             &MenuItem::with_id(app, "help-about", &about_label, true, None::<&str>)?,
         ],
     )?;
@@ -588,6 +618,10 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         "help-shortcuts" => {
             show_main(app);
             emit(app, "nexo://open-shortcuts");
+        }
+        "help-check-updates" => {
+            show_main(app);
+            emit(app, "nexo://check-updates");
         }
         "help-about" => show_about(app),
         #[cfg(debug_assertions)]
@@ -833,6 +867,145 @@ fn desktop_quit(app: AppHandle) {
     quit(&app);
 }
 
+fn check_update_error(error: &UpdateError) -> String {
+    match error {
+        UpdateError::Reqwest(_) | UpdateError::Network(_) => {
+            "No se pudo conectar con GitHub. Comprueba tu conexión a Internet y vuelve a intentarlo."
+                .to_string()
+        }
+        UpdateError::Minisign(_)
+        | UpdateError::Base64(_)
+        | UpdateError::SignatureUtf8(_)
+        | UpdateError::SignedVersionMismatch { .. }
+        | UpdateError::MissingSignedVersion => {
+            "La firma de la actualización no es válida. No se ha instalado nada.".to_string()
+        }
+        UpdateError::TargetNotFound(_)
+        | UpdateError::TargetsNotFound(_)
+        | UpdateError::UnsupportedArch
+        | UpdateError::UnsupportedOs => {
+            "Esta actualización no está disponible para tu sistema.".to_string()
+        }
+        _ => "No se pudo comprobar si hay una versión nueva. Inténtalo de nuevo más tarde."
+            .to_string(),
+    }
+}
+
+fn install_update_error(error: &UpdateError) -> String {
+    match error {
+        UpdateError::Reqwest(_) | UpdateError::Network(_) => {
+            "Se interrumpió la descarga de la actualización. Comprueba tu conexión a Internet y vuelve a intentarlo."
+                .to_string()
+        }
+        UpdateError::Minisign(_)
+        | UpdateError::Base64(_)
+        | UpdateError::SignatureUtf8(_)
+        | UpdateError::SignedVersionMismatch { .. }
+        | UpdateError::MissingSignedVersion => {
+            "La firma de la actualización no es válida. No se ha instalado nada.".to_string()
+        }
+        UpdateError::Io(_) | UpdateError::PreviousAppNotRestored(_) => {
+            "No se pudo instalar la actualización. Cierra otras ventanas de Nexo y vuelve a intentarlo."
+                .to_string()
+        }
+        _ => "No se pudo instalar la actualización. Vuelve a intentarlo más tarde.".to_string(),
+    }
+}
+
+/// Comprueba si hay una versión nueva en GitHub Releases y guarda la actualización pendiente.
+#[tauri::command]
+async fn desktop_update_check(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
+    let app_before_exit = app.clone();
+    let updater = app
+        .updater_builder()
+        .timeout(Duration::from_secs(25))
+        .on_before_exit(move || {
+            stop_server(&app_before_exit);
+        })
+        .build()
+        .map_err(|error| check_update_error(&error))?;
+    let update = match updater.check().await {
+        Ok(update) => update,
+        // Un 404 (todavía sin latest.json) equivale a no tener actualizaciones publicadas.
+        Err(UpdateError::ReleaseNotFound) => None,
+        Err(error) => return Err(check_update_error(&error)),
+    };
+    let Some(update) = update else {
+        if let Ok(mut pending) = app.state::<PendingUpdate>().0.lock() {
+            *pending = None;
+        }
+        return Ok(None);
+    };
+    let size = update
+        .raw_json
+        .get("platforms")
+        .and_then(|platforms| platforms.get(&update.target))
+        .and_then(|platform| platform.get("size"))
+        .and_then(|value| value.as_u64());
+    let info = UpdateInfo {
+        current_version: update.current_version.clone(),
+        version: update.version.clone(),
+        notes: update.body.clone(),
+        date: update.date.map(|date| date.to_string()),
+        size,
+        release_url: format!(
+            "https://github.com/eSagraAI/nexo/releases/tag/v{}",
+            update.version
+        ),
+    };
+    let state = app.state::<PendingUpdate>();
+    let mut pending = state
+        .0
+        .lock()
+        .map_err(|_| "No se pudo preparar la actualización.".to_string())?;
+    *pending = Some(update);
+    Ok(Some(info))
+}
+
+fn emit_update_progress(app: &AppHandle, phase: &str, downloaded: u64, total: Option<u64>) {
+    let _ = app.emit(
+        "nexo://update-progress",
+        UpdateProgress {
+            phase: phase.to_string(),
+            downloaded,
+            total,
+        },
+    );
+}
+
+/// Descarga, verifica la firma e instala la actualización pendiente. En Windows, el
+/// instalador NSIS se ejecuta en silencio y vuelve a abrir Nexo al terminar.
+#[tauri::command]
+async fn desktop_update_install(app: AppHandle) -> Result<(), String> {
+    let update = {
+        let state = app.state::<PendingUpdate>();
+        let mut pending = state
+            .0
+            .lock()
+            .map_err(|_| "No se pudo preparar la actualización.".to_string())?;
+        pending.take()
+    }
+    .ok_or_else(|| "No hay ninguna actualización pendiente. Vuelve a buscar actualizaciones.".to_string())?;
+    let progress_app = app.clone();
+    let install_app = app.clone();
+    let mut downloaded = 0u64;
+    let result = update
+        .download_and_install(
+            move |chunk_length, content_length| {
+                downloaded += chunk_length as u64;
+                emit_update_progress(&progress_app, "downloading", downloaded, content_length);
+            },
+            move || {
+                emit_update_progress(&install_app, "installing", downloaded, None);
+            },
+        )
+        .await;
+    match result {
+        Ok(()) => app.restart(),
+        Err(error) => Err(install_update_error(&error)),
+    }
+}
+
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -840,12 +1013,15 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             desktop_info,
             open_external,
             pick_save_path,
             write_download_chunk,
-            desktop_quit
+            desktop_quit,
+            desktop_update_check,
+            desktop_update_install
         ])
         .on_menu_event(|app, event| handle_menu_event(app, event.id().as_ref()))
         .on_window_event(|window, event| {
@@ -866,6 +1042,7 @@ pub fn run() {
                 data_dir,
                 managed: AtomicBool::new(false),
             });
+            app.manage(PendingUpdate(Mutex::new(None)));
             let menu = build_app_menu(&handle)?;
             app.set_menu(menu)?;
             build_tray(&handle)?;

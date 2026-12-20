@@ -43,11 +43,12 @@ Há mais capturas em [docs/screenshots](docs/screenshots), incluindo dos quatro 
 - **Acesso remoto:** Cloudflare Tunnel e Tailscale Serve/Funnel com proxies confiáveis, cookies `Secure`, URL pública, CORS restrito e verificação de origem no WebSocket.
 - **Desktop Windows:** app Tauri 2 com servidor e Node.js incluídos, dados em `%LOCALAPPDATA%\NexoData`, bandeja do sistema, instância única, diálogo nativo para salvar downloads, links externos no navegador, notificações e chamadas.
 - **Aparência:** quatro temas próprios sobre tokens CSS (Papel, Noche, Alto contraste e Nexo), quatro acentos (coral, verde floresta, dourado e violeta), densidade confortável ou compacta, tamanho da letra do chat e opção «seguir o sistema», com prévia ao vivo em **Ajustes de aparência**. A preferência é salva por pessoa no servidor e aplicada ao carregar sem piscar, também no app de desktop Tauri; o contraste AA é verificado com `pnpm contrast:check` e o movimento reduzido é respeitado.
+- **Atualizações automáticas:** o app de desktop para Windows usa o updater oficial do Tauri 2 e o GitHub Releases. Verifica ao iniciar e a cada 4 horas, mostra um diálogo próprio com notas, tamanho e progresso, instala um pacote assinado em silêncio, reinicia sem tocar em `%LOCALAPPDATA%\NexoData` e permite buscar atualizações e ver a versão atual em **Ajustes** ou em **Ajuda → Buscar atualizações**. Guia de chaves, publicação e reversão em [docs/UPDATES.md](docs/UPDATES.md).
 - **Interface adaptável:** barra lateral com busca rápida, paleta de comandos (`Ctrl/Cmd+K`), atalhos de teclado, layout móvel com menu de ações secundárias, painéis com carregamento preguiçoso, foco preso em diálogos e modo de movimento reduzido.
 
 ### O que ainda falta
 
-O Nexo é, honestamente, um alpha. Não inclui gravação, transcrição nem moderação de chamadas, Clips, workflows com fila persistente, SDK, servidor MCP, SSO/SCIM, retenção configurável, federação entre espaços, notificações push, app móvel nativo com Expo nem atualizações automáticas. O instalador do Windows não é assinado, então o SmartScreen avisa. As chamadas funcionam em malha para grupos pequenos (máximo de 6 participantes e sem SFU LiveKit); as imagens das notas são links URL; as prévias de texto, Markdown e CSV são limitadas a 256 KB e os tipos não suportados (ZIP, Office, SVG, HTML) são oferecidos para download; os backups são locais e não são criptografados; as mensagens agendadas, os lembretes e as automações usam um agendador em um único processo. A [matriz de paridade](docs/PARITY.md) diz o que está pronto, o que é parcial e o que falta.
+O Nexo é, honestamente, um alpha. Não inclui gravação, transcrição nem moderação de chamadas, Clips, workflows com fila persistente, SDK, servidor MCP, SSO/SCIM, retenção configurável, federação entre espaços, notificações push nem app móvel nativo com Expo. O instalador do Windows não é assinado, então o SmartScreen avisa. As chamadas funcionam em malha para grupos pequenos (máximo de 6 participantes e sem SFU LiveKit); as imagens das notas são links URL; as prévias de texto, Markdown e CSV são limitadas a 256 KB e os tipos não suportados (ZIP, Office, SVG, HTML) são oferecidos para download; os backups são locais e não são criptografados; as mensagens agendadas, os lembretes e as automações usam um agendador em um único processo. A [matriz de paridade](docs/PARITY.md) diz o que está pronto, o que é parcial e o que falta.
 
 ## Instalar no Windows
 
@@ -61,9 +62,9 @@ O app desktop inclui Node.js, o servidor e a web compilada dentro do instalador:
 - **Requisitos:** Windows 10 ou 11 de 64 bits. O WebView2 vem com o Windows 11 e o Edge atualizado; se faltar, o instalador baixa o bootstrapper oficial da Microsoft (nesse caso, precisa de conexão).
 - **Arquivo:** `Nexo_0.2.1_x64-setup.exe` · 29 033 802 bytes (27,69 MiB).
 - **SHA-256:** `1df6f27453af2befbaf295bfc4b305779b5b1cd508bb44f56d62b8e25e2712fc`. Você pode conferi-lo com `sha256sum Nexo_0.2.1_x64-setup.exe` ou `Get-FileHash Nexo_0.2.1_x64-setup.exe -Algorithm SHA256`.
-- **Atualizar e desinstalar:** feche o Nexo por completo (**Nexo → Sair do Nexo**) e execute o instalador novo por cima; os dados são preservados. Para desinstalar, use **Aplicativos instalados** ou `%LOCALAPPDATA%\Nexo\uninstall.exe`; `%LOCALAPPDATA%\NexoData` não é apagado automaticamente.
+- **Atualizar e desinstalar:** desde a 0.3.0 o Nexo se atualiza sozinho pelo GitHub Releases (a 0.2.1 não inclui o updater, então na primeira vez é preciso instalar a 0.3.0 manualmente). A atualização manual continua funcionando: feche o Nexo por completo (**Nexo → Sair do Nexo**), execute o instalador novo por cima e os dados são preservados. Para desinstalar, use **Aplicativos instalados** ou `%LOCALAPPDATA%\Nexo\uninstall.exe`; `%LOCALAPPDATA%\NexoData` não é apagado automaticamente.
 
-Guia completo do app desktop, compilação, SmartScreen, atualização manual e desinstalação: [docs/DESKTOP.md](docs/DESKTOP.md). Notas desta versão: [docs/releases/0.2.1.md](docs/releases/0.2.1.md).
+Guia completo do app desktop, compilação, SmartScreen, atualizações e desinstalação: [docs/DESKTOP.md](docs/DESKTOP.md) e [docs/UPDATES.md](docs/UPDATES.md). Notas desta versão: [docs/releases/0.2.1.md](docs/releases/0.2.1.md).
 
 ## Rodar a partir do código-fonte
 
@@ -148,6 +149,7 @@ Não há Postgres, Valkey, S3, OpenSearch nem Docker nesta etapa. A decisão est
 
 - [Notas da release 0.2.1](docs/releases/0.2.1.md) e [mudanças](CHANGELOG.md)
 - [App desktop para Windows](docs/DESKTOP.md)
+- [Atualizações automáticas: chaves, publicação e reversão](docs/UPDATES.md)
 - [Acesso remoto com Cloudflare Tunnel e Tailscale](docs/REMOTE.md)
 - [Chamadas de voz e vídeo e coturn](docs/CALLS.md)
 - [Prévias de arquivos](docs/FILES.md)

@@ -15,6 +15,8 @@
     "allow-open-external",
     "allow-pick-save-path",
     "allow-write-download-chunk",
-    "allow-desktop-quit"
+    "allow-desktop-quit",
+    "allow-desktop-update-check",
+    "allow-desktop-update-install"
   ]
 }

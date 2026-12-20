@@ -6,13 +6,14 @@ import zlib from 'node:zlib'
 
 const assetsDir = path.resolve(process.cwd(), 'apps', 'web', 'dist', 'assets')
 
-// Presupuesto revisado en el hito de temas y apariencia:
-// sube 3 KB JS, 5 KB CSS y 8 KB el total para el selector perezoso, los
-// cuatro temas con sus acentos y la sincronización de apariencia. Justificación en docs/PLAN.md.
+// Presupuesto revisado en el hito de actualizaciones automáticas:
+// sube 6 KB JS, 1 KB CSS y 7 KB el total para el diálogo perezoso de
+// actualizaciones, la comprobación silenciosa y el comando de ajustes/menú.
+// Justificación en docs/PLAN.md.
 const BUDGETS = {
-  js: 228 * 1024,
-  css: 52 * 1024,
-  total: 280 * 1024,
+  js: 234 * 1024,
+  css: 53 * 1024,
+  total: 287 * 1024,
 }
 
 function formatSize(bytes) {

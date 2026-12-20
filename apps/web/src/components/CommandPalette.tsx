@@ -15,6 +15,7 @@ import {
   Palette,
   Pin,
   Plus,
+  RefreshCw,
   Search,
   Shield,
   Sun,
@@ -38,6 +39,7 @@ export interface PaletteActions {
   onExplore: () => void
   onProfile: () => void
   onOpenAppearance: () => void
+  onCheckUpdates: () => void
   onToggleTheme: () => void
   onToggleDensity: () => void
   onSearchMessages: (query: string) => void
@@ -317,11 +319,20 @@ export function CommandPalette({
       {
         id: 'action-appearance',
         section: 'Acciones',
-        label: 'Abrir apariencia',
-        hint: 'Tema, acento, densidad y letra del chat',
+        label: 'Abrir ajustes',
+        hint: 'Apariencia, tema, acento, densidad y letra del chat',
         icon: <Palette size={17} />,
-        keywords: 'apariencia tema acento color densidad letra tamano contraste nexo',
+        keywords: 'apariencia ajustes tema acento color densidad letra tamano contraste nexo',
         run: actions.onOpenAppearance,
+      },
+      {
+        id: 'action-check-updates',
+        section: 'Acciones',
+        label: 'Buscar actualizaciones',
+        hint: 'Versión instalada y actualizaciones en la app de escritorio',
+        icon: <RefreshCw size={17} />,
+        keywords: 'actualizar actualizacion actualizaciones version update escritorio',
+        run: actions.onCheckUpdates,
       },
       {
         id: 'action-theme',

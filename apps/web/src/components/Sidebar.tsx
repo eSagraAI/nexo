@@ -1072,7 +1072,7 @@ export function Sidebar({
                   }}
                 >
                   <Palette size={16} aria-hidden="true" />
-                  Apariencia
+                  Ajustes
                 </button>
                 <button
                   type="button"

@@ -43,11 +43,12 @@
 - **远程访问：**Cloudflare Tunnel 和 Tailscale Serve/Funnel，带受信任代理、`Secure` cookie、公开 URL、受限的 CORS 和 WebSocket 来源检查。
 - **Windows 桌面端：**Tauri 2 应用，内置服务器和 Node.js，数据位于 `%LOCALAPPDATA%\NexoData`，支持系统托盘、单实例、保存下载的原生对话框、在浏览器中打开外部链接、通知和通话。
 - **外观：**基于 CSS 令牌的四套自有主题（Papel、Noche、Alto contraste 和 Nexo）、四种强调色（珊瑚、森林绿、金色和紫色）、舒适或紧凑密度、聊天字体大小以及「跟随系统」选项，在**外观设置**中实时预览。偏好按人员保存在服务器端，加载时无闪烁应用（含 Tauri 桌面端）；使用 `pnpm contrast:check` 验证 AA 对比度，并遵循减少动态效果设置。
+- **自动更新：**Windows 桌面端使用 Tauri 2 官方 updater 和 GitHub Releases。启动时及每 4 小时检查一次，使用自有对话框显示发布说明、大小和进度，静默安装已签名的更新包，重启时不触碰 `%LOCALAPPDATA%\NexoData`，并可在**设置**或**帮助 → 搜索更新**中手动检查更新和查看当前版本。密钥、发布与回滚指南见 [docs/UPDATES.md](docs/UPDATES.md)。
 - **自适应界面：**带快速搜索的侧边栏、命令面板（`Ctrl/Cmd+K`）、键盘快捷键、带次要操作菜单的移动端设计、惰性面板、对话框焦点陷阱和减少动态效果模式。
 
 ### 尚未包含的功能
 
-坦白说，Nexo 还是一个 alpha 版。它不包含通话录制、转录或审核、Clips、带持久队列的 workflows、SDK、MCP 服务器、SSO/SCIM、可配置保留策略、工作区之间的联邦、推送通知、基于 Expo 的原生移动应用或自动更新。Windows 安装程序未签名，因此 SmartScreen 会发出警告。通话以网状方式适用于小群组（最多 6 名参与者，且没有 LiveKit SFU）；笔记中的图片是 URL 链接；文本、Markdown 和 CSV 预览限制为 256 KB，不支持的类型（ZIP、Office、SVG、HTML）提供下载；备份是本地的且未加密；定时消息、提醒和自动化使用单进程调度器。[功能对齐矩阵](docs/PARITY.md)说明了哪些已完成、哪些是部分完成、哪些还缺失。
+坦白说，Nexo 还是一个 alpha 版。它不包含通话录制、转录或审核、Clips、带持久队列的 workflows、SDK、MCP 服务器、SSO/SCIM、可配置保留策略、工作区之间的联邦、推送通知或基于 Expo 的原生移动应用。Windows 安装程序未签名，因此 SmartScreen 会发出警告。通话以网状方式适用于小群组（最多 6 名参与者，且没有 LiveKit SFU）；笔记中的图片是 URL 链接；文本、Markdown 和 CSV 预览限制为 256 KB，不支持的类型（ZIP、Office、SVG、HTML）提供下载；备份是本地的且未加密；定时消息、提醒和自动化使用单进程调度器。[功能对齐矩阵](docs/PARITY.md)说明了哪些已完成、哪些是部分完成、哪些还缺失。
 
 ## 在 Windows 上安装
 
@@ -61,9 +62,9 @@
 - **要求：**64 位 Windows 10 或 11。WebView2 随 Windows 11 和已更新的 Edge 提供；如果缺失，安装程序会下载 Microsoft 的官方 bootstrapper（这种情况下需要网络连接）。
 - **文件：**`Nexo_0.2.1_x64-setup.exe` · 29 033 802 字节（27,69 MiB）。
 - **SHA-256：**`1df6f27453af2befbaf295bfc4b305779b5b1cd508bb44f56d62b8e25e2712fc`。你可以用 `sha256sum Nexo_0.2.1_x64-setup.exe` 或 `Get-FileHash Nexo_0.2.1_x64-setup.exe -Algorithm SHA256` 进行校验。
-- **更新和卸载：**完全关闭 Nexo（**Nexo → 退出 Nexo**），然后在其上运行新安装程序；数据会保留。要卸载，请使用**已安装的应用**或 `%LOCALAPPDATA%\Nexo\uninstall.exe`；`%LOCALAPPDATA%\NexoData` 不会被自动删除。
+- **更新和卸载：**从 0.3.0 起 Nexo 会通过 GitHub Releases 自动更新（0.2.1 不含 updater，因此第一次需要手动安装 0.3.0）。手动更新仍然可用：完全关闭 Nexo（**Nexo → 退出 Nexo**），然后在其上运行新安装程序，数据会保留。要卸载，请使用**已安装的应用**或 `%LOCALAPPDATA%\Nexo\uninstall.exe`；`%LOCALAPPDATA%\NexoData` 不会被自动删除。
 
-桌面端、编译、SmartScreen、手动更新和卸载的完整指南：[docs/DESKTOP.md](docs/DESKTOP.md)。此版本的说明：[docs/releases/0.2.1.md](docs/releases/0.2.1.md)。
+桌面端、编译、SmartScreen、更新和卸载的完整指南：[docs/DESKTOP.md](docs/DESKTOP.md) 和 [docs/UPDATES.md](docs/UPDATES.md)。此版本的说明：[docs/releases/0.2.1.md](docs/releases/0.2.1.md)。
 
 ## 从源代码启动
 
@@ -148,6 +149,7 @@ COOKIE_SECURE=auto
 
 - [0.2.1 release 说明](docs/releases/0.2.1.md) 和[变更日志](CHANGELOG.md)
 - [Windows 桌面应用](docs/DESKTOP.md)
+- [自动更新：密钥、发布与回滚](docs/UPDATES.md)
 - [通过 Cloudflare Tunnel 和 Tailscale 远程访问](docs/REMOTE.md)
 - [语音和视频通话与 coturn](docs/CALLS.md)
 - [文件预览](docs/FILES.md)
