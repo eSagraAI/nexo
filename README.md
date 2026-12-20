@@ -8,7 +8,7 @@
 
 La idea es sencilla: las conversaciones y el contexto de tu equipo deberían vivir en un sitio que puedas entender, ejecutar y controlar. Nexo guarda todo en SQLite y en una carpeta local de archivos, se sirve desde un solo proceso y no necesita servicios externos obligatorios.
 
-**Estado:** alpha local `0.2.1`. Licencia [AGPL-3.0-only](LICENSE). Se instala en Windows con un instalador propio o se arranca desde el código con Node.js 24 y pnpm 11.
+**Estado:** alpha local `0.3.0`. Licencia [AGPL-3.0-only](LICENSE). Se instala en Windows con un instalador propio o se arranca desde el código con Node.js 24 y pnpm 11.
 
 ## Capturas
 
@@ -64,7 +64,7 @@ La app de escritorio incluye Node.js, el servidor y la web compilada dentro del 
 - **SHA-256:** `1df6f27453af2befbaf295bfc4b305779b5b1cd508bb44f56d62b8e25e2712fc`. Puedes comprobarlo con `sha256sum Nexo_0.2.1_x64-setup.exe` o `Get-FileHash Nexo_0.2.1_x64-setup.exe -Algorithm SHA256`.
 - **Actualizar y desinstalar:** desde 0.3.0 Nexo se actualiza solo desde GitHub Releases (0.2.1 no incluye el updater, así que la primera vez hay que instalar 0.3.0 a mano). La actualización manual sigue funcionando: cierra Nexo del todo (**Nexo → Salir de Nexo**), ejecuta el instalador nuevo encima y se conservan los datos. Para desinstalar, usa **Aplicaciones instaladas** o `%LOCALAPPDATA%\Nexo\uninstall.exe`; `%LOCALAPPDATA%\NexoData` no se borra automáticamente.
 
-Guía completa de escritorio, compilación, SmartScreen, actualizaciones y desinstalación: [docs/DESKTOP.md](docs/DESKTOP.md) y [docs/UPDATES.md](docs/UPDATES.md). Notas de esta versión: [docs/releases/0.2.1.md](docs/releases/0.2.1.md).
+Guía completa de escritorio, compilación, SmartScreen, actualizaciones y desinstalación: [docs/DESKTOP.md](docs/DESKTOP.md) y [docs/UPDATES.md](docs/UPDATES.md). Notas de esta versión: [docs/releases/0.3.0.md](docs/releases/0.3.0.md).
 
 ## Arrancar desde el código
 
@@ -147,7 +147,7 @@ No hay Postgres, Valkey, S3, OpenSearch ni Docker en esta etapa. La decisión es
 
 ## Documentación
 
-- [Notas de release 0.2.1](docs/releases/0.2.1.md) y [cambios](CHANGELOG.md)
+- [Notas de release 0.3.0](docs/releases/0.3.0.md) y [cambios](CHANGELOG.md)
 - [App de escritorio para Windows](docs/DESKTOP.md)
 - [Actualizaciones automáticas: claves, publicación y reversión](docs/UPDATES.md)
 - [Acceso remoto con Cloudflare Tunnel y Tailscale](docs/REMOTE.md)

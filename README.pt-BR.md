@@ -8,7 +8,7 @@
 
 A ideia é simples: as conversas e o contexto da sua equipe deveriam viver em um lugar que você consiga entender, executar e controlar. O Nexo guarda tudo em SQLite e em uma pasta local de arquivos, é servido a partir de um único processo e não precisa de serviços externos obrigatórios.
 
-**Estado:** alpha local `0.2.1`. Licença [AGPL-3.0-only](LICENSE). Instala-se no Windows com um instalador próprio ou roda a partir do código com Node.js 24 e pnpm 11.
+**Estado:** alpha local `0.3.0`. Licença [AGPL-3.0-only](LICENSE). Instala-se no Windows com um instalador próprio ou roda a partir do código com Node.js 24 e pnpm 11.
 
 ## Capturas de tela
 
@@ -64,7 +64,7 @@ O app desktop inclui Node.js, o servidor e a web compilada dentro do instalador:
 - **SHA-256:** `1df6f27453af2befbaf295bfc4b305779b5b1cd508bb44f56d62b8e25e2712fc`. Você pode conferi-lo com `sha256sum Nexo_0.2.1_x64-setup.exe` ou `Get-FileHash Nexo_0.2.1_x64-setup.exe -Algorithm SHA256`.
 - **Atualizar e desinstalar:** desde a 0.3.0 o Nexo se atualiza sozinho pelo GitHub Releases (a 0.2.1 não inclui o updater, então na primeira vez é preciso instalar a 0.3.0 manualmente). A atualização manual continua funcionando: feche o Nexo por completo (**Nexo → Sair do Nexo**), execute o instalador novo por cima e os dados são preservados. Para desinstalar, use **Aplicativos instalados** ou `%LOCALAPPDATA%\Nexo\uninstall.exe`; `%LOCALAPPDATA%\NexoData` não é apagado automaticamente.
 
-Guia completo do app desktop, compilação, SmartScreen, atualizações e desinstalação: [docs/DESKTOP.md](docs/DESKTOP.md) e [docs/UPDATES.md](docs/UPDATES.md). Notas desta versão: [docs/releases/0.2.1.md](docs/releases/0.2.1.md).
+Guia completo do app desktop, compilação, SmartScreen, atualizações e desinstalação: [docs/DESKTOP.md](docs/DESKTOP.md) e [docs/UPDATES.md](docs/UPDATES.md). Notas desta versão: [docs/releases/0.3.0.md](docs/releases/0.3.0.md).
 
 ## Rodar a partir do código-fonte
 
@@ -147,7 +147,7 @@ Não há Postgres, Valkey, S3, OpenSearch nem Docker nesta etapa. A decisão est
 
 ## Documentação
 
-- [Notas da release 0.2.1](docs/releases/0.2.1.md) e [mudanças](CHANGELOG.md)
+- [Notas da release 0.3.0](docs/releases/0.3.0.md) e [mudanças](CHANGELOG.md)
 - [App desktop para Windows](docs/DESKTOP.md)
 - [Atualizações automáticas: chaves, publicação e reversão](docs/UPDATES.md)
 - [Acesso remoto com Cloudflare Tunnel e Tailscale](docs/REMOTE.md)

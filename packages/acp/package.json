@@ -1,6 +1,6 @@
 {
   "name": "@nexo/acp",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Protocolo ACP (Agent Client Protocol) de Nexo: JSON-RPC, cliente, agente y puente WebSocket.",
   "license": "AGPL-3.0-only",
