@@ -28,6 +28,7 @@ There are more screenshots in [docs/screenshots](docs/screenshots), including mo
 ## What's included
 
 - **Messaging:** public and private channels, 1:1 and group direct messages (from **New message → Group**, with 2 or more people, generated or custom name, color, adding/removing members and leaving the group), threads, mentions, reactions, editing, deletion, attachments up to 10 MB, pinned messages, private saved items with a label and note, drafts saved automatically per person and conversation (channel, DM or thread) with a **Draft** badge in the list, and permanent links to messages (`/m/:id`) that jump to the channel and the message.
+- **File previews:** built-in viewer without leaving the app for images (zoom, fit and download), PDFs (pages, zoom and keyboard navigation), video and audio (controls, time and playback speed) and small text, Markdown and CSV files (up to 256 KB); lazy thumbnails for images and PDFs in chat, a clear notice for unsupported or oversized types, channel permissions, HTTP ranges, download and open in a new tab. Brief guide in [docs/FILES.md](docs/FILES.md).
 - **Forums:** forum-type channels with topics, tags, filters, replies, quotes, accepted solution, pinned reply, subscriptions, moderation and its own audit log.
 - **Global search:** SQLite FTS5 index over messages, topics, notes, lists and people, with filters by type, channel, person and date, grouped results and highlighting. It respects each channel's permissions.
 - **Canvas-style notes:** notes per channel, forum topic or DM, block-based document (headings, paragraphs, lists, checkboxes, code, quotes, links, tables and images by URL), concurrent editing per block, presence and version history.
@@ -45,7 +46,7 @@ There are more screenshots in [docs/screenshots](docs/screenshots), including mo
 
 ### What's not there yet
 
-Nexo is honestly an alpha. It does not include call recording, transcription or moderation, Clips, workflows with a persistent queue, SDK, MCP server, SSO/SCIM, configurable retention, federation between spaces, push notifications, a native mobile app with Expo or automatic updates. The Windows installer is not signed, so SmartScreen warns. Calls work in a mesh for small groups (maximum 6 participants and no LiveKit SFU); images in notes are URL links; backups are local and not encrypted; scheduled messages, reminders and automations use a scheduler in a single process. The [parity matrix](docs/PARITY.md) says what is done, what is partial and what is missing.
+Nexo is honestly an alpha. It does not include call recording, transcription or moderation, Clips, workflows with a persistent queue, SDK, MCP server, SSO/SCIM, configurable retention, federation between spaces, push notifications, a native mobile app with Expo or automatic updates. The Windows installer is not signed, so SmartScreen warns. Calls work in a mesh for small groups (maximum 6 participants and no LiveKit SFU); images in notes are URL links; text, Markdown and CSV previews are limited to 256 KB and unsupported types (ZIP, Office, SVG, HTML) are offered for download; backups are local and not encrypted; scheduled messages, reminders and automations use a scheduler in a single process. The [parity matrix](docs/PARITY.md) says what is done, what is partial and what is missing.
 
 ## Install on Windows
 
@@ -148,6 +149,7 @@ There is no Postgres, Valkey, S3, OpenSearch or Docker at this stage. The decisi
 - [Windows desktop app](docs/DESKTOP.md)
 - [Remote access with Cloudflare Tunnel and Tailscale](docs/REMOTE.md)
 - [Voice and video calls and coturn](docs/CALLS.md)
+- [File previews](docs/FILES.md)
 - [Backup, restore and export](docs/BACKUP.md)
 - [Import from Slack and Discord](docs/IMPORT.md)
 - [ACP agents](docs/AGENTS.md)

@@ -581,6 +581,219 @@ describe('mensajería, hilos, reacciones y búsqueda', () => {
   })
 })
 
+describe('vistas previas de archivos', () => {
+  async function upload(
+    client: Client,
+    name: string,
+    mime: string,
+    content: string | Buffer,
+  ): Promise<Attachment> {
+    const boundary = '----nexoPreviewBoundary'
+    const head = Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${mime}\r\n\r\n`,
+    )
+    const tail = Buffer.from(`\r\n--${boundary}--\r\n`)
+    const data = typeof content === 'string' ? Buffer.from(content) : content
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/workspaces/${client.workspaceId}/files`,
+      headers: {
+        cookie: client.cookie,
+        'content-type': `multipart/form-data; boundary=${boundary}`,
+      },
+      payload: Buffer.concat([head, data, tail]),
+    })
+    expect(response.statusCode, response.body).toBe(201)
+    return response.json() as Attachment
+  }
+
+  it('sirve rangos HTTP para audio y vídeo con permisos de canal', async () => {
+    const alice = await register('Alice', 'alice@example.com')
+    const bob = await register(
+      'Bob',
+      'bob@example.com',
+      (await bootstrap(alice)).workspace.inviteCode,
+    )
+    const carol = await register('Carol', 'carol@example.com')
+    const general = generalOf(await bootstrap(alice))
+    const clip = await upload(alice, 'clip.mp3', 'audio/mpeg', '0123456789')
+
+    const message = await sendMessage(alice, general.id, { fileIds: [clip.id] })
+    expect(message.attachments[0]?.id).toBe(clip.id)
+
+    const full = await app.inject({
+      method: 'GET',
+      url: clip.url,
+      headers: { cookie: bob.cookie },
+    })
+    expect(full.statusCode).toBe(200)
+    expect(full.body).toBe('0123456789')
+    expect(full.headers['accept-ranges']).toBe('bytes')
+    expect(full.headers['content-length']).toBe('10')
+    expect(full.headers['content-type']).toBe('audio/mpeg')
+    expect(full.headers['content-disposition']).toContain('inline')
+
+    const middle = await app.inject({
+      method: 'GET',
+      url: clip.url,
+      headers: { cookie: bob.cookie, range: 'bytes=2-5' },
+    })
+    expect(middle.statusCode).toBe(206)
+    expect(middle.body).toBe('2345')
+    expect(middle.headers['content-range']).toBe('bytes 2-5/10')
+    expect(middle.headers['content-length']).toBe('4')
+    expect(middle.headers['accept-ranges']).toBe('bytes')
+
+    const open = await app.inject({
+      method: 'GET',
+      url: clip.url,
+      headers: { cookie: bob.cookie, range: 'bytes=7-' },
+    })
+    expect(open.statusCode).toBe(206)
+    expect(open.body).toBe('789')
+    expect(open.headers['content-range']).toBe('bytes 7-9/10')
+
+    const suffix = await app.inject({
+      method: 'GET',
+      url: clip.url,
+      headers: { cookie: bob.cookie, range: 'bytes=-3' },
+    })
+    expect(suffix.statusCode).toBe(206)
+    expect(suffix.body).toBe('789')
+    expect(suffix.headers['content-range']).toBe('bytes 7-9/10')
+
+    const clamped = await app.inject({
+      method: 'GET',
+      url: clip.url,
+      headers: { cookie: bob.cookie, range: 'bytes=8-999' },
+    })
+    expect(clamped.statusCode).toBe(206)
+    expect(clamped.body).toBe('89')
+    expect(clamped.headers['content-range']).toBe('bytes 8-9/10')
+
+    for (const range of ['bytes=10-', 'bytes=5-2', 'bytes=0-1,3-4', 'bytes=abc-def']) {
+      const invalid = await app.inject({
+        method: 'GET',
+        url: clip.url,
+        headers: { cookie: bob.cookie, range },
+      })
+      expect(invalid.statusCode, range).toBe(416)
+      expect(invalid.headers['content-range']).toBe('bytes */10')
+      expect(invalid.headers['accept-ranges']).toBe('bytes')
+    }
+
+    const carolRange = await app.inject({
+      method: 'GET',
+      url: clip.url,
+      headers: { cookie: carol.cookie, range: 'bytes=0-3' },
+    })
+    expect(carolRange.statusCode).toBe(404)
+
+    const anonymous = await app.inject({
+      method: 'GET',
+      url: clip.url,
+      headers: { range: 'bytes=0-3' },
+    })
+    expect(anonymous.statusCode).toBe(401)
+  })
+
+  it('sirve MIME seguros inline y deja como descarga lo no soportado o demasiado grande', async () => {
+    const alice = await register('Alice', 'alice@example.com')
+    const cases: Array<{
+      name: string
+      mime: string
+      content: string
+      status: number
+      contentType: string
+      disposition: 'inline' | 'attachment'
+    }> = [
+      {
+        name: 'foto.png',
+        mime: 'image/png',
+        content: 'png-bytes',
+        status: 200,
+        contentType: 'image/png',
+        disposition: 'inline',
+      },
+      {
+        name: 'informe.pdf',
+        mime: 'application/pdf',
+        content: '%PDF-1.4 vista',
+        status: 200,
+        contentType: 'application/pdf',
+        disposition: 'inline',
+      },
+      {
+        name: 'nota.md',
+        mime: 'text/markdown',
+        content: '# Hola',
+        status: 200,
+        contentType: 'text/plain; charset=utf-8',
+        disposition: 'inline',
+      },
+      {
+        name: 'datos.csv',
+        mime: 'text/csv',
+        content: 'a,b\n1,2',
+        status: 200,
+        contentType: 'text/csv; charset=utf-8',
+        disposition: 'inline',
+      },
+      {
+        name: 'video.mp4',
+        mime: 'video/mp4',
+        content: 'mp4-bytes',
+        status: 200,
+        contentType: 'video/mp4',
+        disposition: 'inline',
+      },
+      {
+        name: 'pagina.html',
+        mime: 'text/html',
+        content: '<script>alert(1)</script>',
+        status: 200,
+        contentType: 'application/octet-stream',
+        disposition: 'attachment',
+      },
+      {
+        name: 'icono.svg',
+        mime: 'image/svg+xml',
+        content: '<svg onload="alert(1)"></svg>',
+        status: 200,
+        contentType: 'application/octet-stream',
+        disposition: 'attachment',
+      },
+    ]
+    for (const item of cases) {
+      const attachment = await upload(alice, item.name, item.mime, item.content)
+      const response = await app.inject({
+        method: 'GET',
+        url: attachment.url,
+        headers: { cookie: alice.cookie },
+      })
+      expect(response.statusCode, item.name).toBe(item.status)
+      expect(response.headers['content-type'], item.name).toBe(item.contentType)
+      expect(response.headers['content-disposition'], item.name).toContain(item.disposition)
+      expect(response.headers['x-content-type-options'], item.name).toBe('nosniff')
+      expect(response.headers['x-frame-options'], item.name).toBe('SAMEORIGIN')
+      expect(response.headers['accept-ranges'], item.name).toBe('bytes')
+      expect(response.body, item.name).toBe(item.content)
+    }
+
+    const bigText = 'x'.repeat(300 * 1024)
+    const large = await upload(alice, 'grande.txt', 'text/plain', bigText)
+    const largeResponse = await app.inject({
+      method: 'GET',
+      url: large.url,
+      headers: { cookie: alice.cookie },
+    })
+    expect(largeResponse.statusCode).toBe(200)
+    expect(largeResponse.headers['content-type']).toBe('application/octet-stream')
+    expect(largeResponse.headers['content-disposition']).toContain('attachment')
+    expect(largeResponse.headers['content-length']).toBe(String(300 * 1024))
+  })
+})
+
 class WsClient {
   private readonly socket: WebSocket
   private readonly queue: ServerRealtimeEvent[] = []

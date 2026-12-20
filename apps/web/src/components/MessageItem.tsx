@@ -1,4 +1,11 @@
-import type { Attachment, Message, User, WorkspaceMember } from '@nexo/shared'
+import {
+  type Attachment,
+  type FilePreviewKind,
+  filePreviewKind,
+  type Message,
+  type User,
+  type WorkspaceMember,
+} from '@nexo/shared'
 import {
   Bell,
   Bookmark,
@@ -7,13 +14,16 @@ import {
   Check,
   ChevronRight,
   Copy,
-  Download,
+  FileSpreadsheet,
   FileText,
+  Film,
+  Image as ImageIcon,
   Link2,
   LoaderCircle,
   MessageCircle,
   Moon,
   MoreHorizontal,
+  Music,
   Pencil,
   PhoneCall,
   Pin,
@@ -24,8 +34,10 @@ import {
 } from 'lucide-react'
 import {
   type KeyboardEvent,
+  lazy,
   memo,
   type MouseEvent as ReactMouseEvent,
+  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -34,6 +46,7 @@ import {
 import { createPortal } from 'react-dom'
 import { type AppLinkType, appLinkUrl } from '../lib/app-links'
 import { useCustomEmojiMap } from '../lib/emoji-context'
+import { pdfThumbnailUrl, previewKindLabel } from '../lib/file-preview'
 import { cn, formatBytes, messagesMentionUser } from '../lib/format'
 import { isDndActive } from '../lib/notifications'
 import { RichText } from '../lib/rich-text'
@@ -43,7 +56,7 @@ import { ChatEmbeds } from './ChatEmbeds'
 import { EmojiPicker } from './EmojiPicker'
 import { StatusChip } from './StatusChip'
 
-const INLINE_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+const FileViewer = lazy(() => import('./FileViewer'))
 
 interface MessageItemProps {
   message: Message
@@ -67,46 +80,207 @@ interface MessageItemProps {
   onToast: (message: string, tone?: 'success' | 'error' | 'info') => void
 }
 
+function useNearViewport<T extends Element>(rootMargin = '320px') {
+  const ref = useRef<T>(null)
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    if (visible) return
+    const node = ref.current
+    if (!node) return
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true)
+          observer.disconnect()
+        }
+      },
+      { rootMargin },
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [rootMargin, visible])
+  return { ref, visible }
+}
+
+function AttachmentIcon({ kind }: { kind: FilePreviewKind }) {
+  if (kind === 'video') return <Film size={18} aria-hidden="true" />
+  if (kind === 'audio') return <Music size={18} aria-hidden="true" />
+  if (kind === 'csv') return <FileSpreadsheet size={18} aria-hidden="true" />
+  return <FileText size={18} aria-hidden="true" />
+}
+
+function LazyImageTile({ image, onOpen }: { image: Attachment; onOpen: () => void }) {
+  const { ref, visible } = useNearViewport<HTMLButtonElement>()
+  const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={cn('att-image', 'att-thumb', failed && 'is-failed')}
+      onClick={onOpen}
+      aria-label={`Abrir vista previa de ${image.name}`}
+      title={image.name}
+    >
+      {!visible ? (
+        <span className="att-thumb-placeholder" aria-hidden="true">
+          <ImageIcon size={22} />
+        </span>
+      ) : failed ? (
+        <span className="att-thumb-placeholder" aria-hidden="true">
+          <ImageIcon size={22} />
+          <em>Sin vista previa</em>
+        </span>
+      ) : (
+        <>
+          {!loaded && <span className="att-thumb-placeholder" aria-hidden="true" />}
+          <img
+            className={loaded ? 'is-loaded' : undefined}
+            src={image.url}
+            alt=""
+            loading="lazy"
+            draggable={false}
+            onLoad={() => setLoaded(true)}
+            onError={() => setFailed(true)}
+          />
+        </>
+      )}
+      <span className="att-thumb-name">{image.name}</span>
+    </button>
+  )
+}
+
+function LazyPdfTile({ file, onOpen }: { file: Attachment; onOpen: () => void }) {
+  const { ref, visible } = useNearViewport<HTMLDivElement>()
+  const [loaded, setLoaded] = useState(false)
+  return (
+    <div ref={ref} className="att-thumb att-pdf">
+      {!visible ? (
+        <span className="att-thumb-placeholder" aria-hidden="true">
+          <FileText size={24} />
+        </span>
+      ) : (
+        <>
+          <iframe
+            className="att-pdf-frame"
+            src={pdfThumbnailUrl(file.url)}
+            title={`Miniatura de ${file.name}`}
+            tabIndex={-1}
+            aria-hidden="true"
+            loading="lazy"
+            onLoad={() => setLoaded(true)}
+          />
+          {!loaded && (
+            <span className="att-thumb-placeholder" aria-hidden="true">
+              <FileText size={24} />
+            </span>
+          )}
+        </>
+      )}
+      <span className="att-thumb-kind" aria-hidden="true">
+        PDF
+      </span>
+      <span className="att-thumb-name">{file.name}</span>
+      <button
+        type="button"
+        className="att-thumb-hit"
+        onClick={onOpen}
+        aria-label={`Abrir vista previa de ${file.name}`}
+        title={file.name}
+      />
+    </div>
+  )
+}
+
 function AttachmentList({ attachments }: { attachments: Attachment[] }) {
-  const images = attachments.filter((attachment) => INLINE_IMAGE_TYPES.has(attachment.mime))
-  const files = attachments.filter((attachment) => !INLINE_IMAGE_TYPES.has(attachment.mime))
+  const [viewer, setViewer] = useState<Attachment | null>(null)
+  const visuals = attachments.filter((attachment) => {
+    const kind = filePreviewKind(attachment.mime, attachment.name)
+    return kind === 'image' || kind === 'pdf'
+  })
+  const files = attachments.filter((attachment) => {
+    const kind = filePreviewKind(attachment.mime, attachment.name)
+    return kind !== 'image' && kind !== 'pdf'
+  })
   if (attachments.length === 0) return null
   return (
-    <div className="msg-attachments">
-      {images.length > 0 && (
-        <div className={cn('att-grid', images.length === 1 && 'is-single')}>
-          {images.map((image) => (
-            <a
-              key={image.id}
-              className="att-image"
-              href={image.url}
-              target="_blank"
-              rel="noreferrer noopener"
-              title={image.name}
-            >
-              <img src={image.url} alt={image.name} loading="lazy" />
-              <span>{image.name}</span>
-            </a>
-          ))}
-        </div>
-      )}
-      {files.length > 0 && (
-        <div className="att-files">
-          {files.map((file) => (
-            <a key={file.id} className="att-file" href={file.url} download={file.name}>
-              <span className="att-file-icon">
-                <FileText size={18} aria-hidden="true" />
-              </span>
-              <span className="att-file-body">
-                <strong>{file.name}</strong>
-                <em>{formatBytes(file.size)}</em>
-              </span>
-              <Download size={15} aria-hidden="true" />
-            </a>
-          ))}
-        </div>
-      )}
-    </div>
+    <>
+      <div className="msg-attachments">
+        {visuals.length > 0 && (
+          <div className={cn('att-grid', visuals.length === 1 && 'is-single')}>
+            {visuals.map((item) => {
+              const kind = filePreviewKind(item.mime, item.name)
+              return kind === 'pdf' ? (
+                <LazyPdfTile key={item.id} file={item} onOpen={() => setViewer(item)} />
+              ) : (
+                <LazyImageTile key={item.id} image={item} onOpen={() => setViewer(item)} />
+              )
+            })}
+          </div>
+        )}
+        {files.length > 0 && (
+          <div className="att-files">
+            {files.map((file) => {
+              const kind = filePreviewKind(file.mime, file.name)
+              return (
+                <button
+                  key={file.id}
+                  type="button"
+                  className="att-file"
+                  onClick={() => setViewer(file)}
+                  aria-label={`Abrir vista previa de ${file.name}`}
+                  title={file.name}
+                >
+                  <span className="att-file-icon">
+                    <AttachmentIcon kind={kind} />
+                  </span>
+                  <span className="att-file-body">
+                    <strong>{file.name}</strong>
+                    <em>
+                      {formatBytes(file.size)} · {previewKindLabel(kind)}
+                    </em>
+                  </span>
+                  <ChevronRight size={15} aria-hidden="true" />
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </div>
+      {viewer &&
+        createPortal(
+          <Suspense
+            fallback={
+              <div className="modal-layer">
+                <button
+                  type="button"
+                  className="modal-scrim"
+                  aria-label="Cerrar vista previa"
+                  onClick={() => setViewer(null)}
+                />
+                <div
+                  className="modal-card modal-sm"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={`Cargando vista previa de ${viewer.name}`}
+                >
+                  <div className="modal-empty">
+                    <LoaderCircle size={22} aria-hidden="true" />
+                    <p>Cargando vista previa…</p>
+                  </div>
+                </div>
+              </div>
+            }
+          >
+            <FileViewer attachment={viewer} onClose={() => setViewer(null)} />
+          </Suspense>,
+          document.body,
+        )}
+    </>
   )
 }
 
