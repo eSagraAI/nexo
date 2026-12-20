@@ -10,6 +10,16 @@
 
 **状态：**本地 alpha 版 `0.3.0`。许可证为 [AGPL-3.0-only](LICENSE)。可在 Windows 上通过自有安装程序安装，或使用 Node.js 24 和 pnpm 11 从源代码启动。
 
+## 0.3.0 新功能
+
+- **已签名的自动更新：**桌面端在启动时及每 4 小时检查一次，显示新版本、说明、大小和进度，使用 Tauri 2 updater 的签名静默安装，重启时不触碰你的数据。指南见 [docs/UPDATES.md](docs/UPDATES.md)。
+- **自有文件查看器：**带缩放的图片、支持页码和键盘导航的 PDF、带控件和播放速度的视频与音频，以及较小的文本、Markdown 和 CSV 文件（最大 256 KB），无需离开应用。指南见 [docs/FILES.md](docs/FILES.md)。
+- **主题与外观：**四套主题（Papel、Noche、Alto contraste 和 Nexo）、四种强调色、舒适或紧凑密度、聊天字体大小以及跟随系统，按人员保存。
+- **群组私信：**最多 20 名成员，支持自定义名称和颜色、添加、移除和退出。
+- **自动草稿：**按人员在每个频道、私信或讨论串中自动保存。
+
+完整版本说明：[docs/releases/0.3.0.md](docs/releases/0.3.0.md)。如果你从 0.2.1 升级，请手动安装一次 0.3.0：0.2.1 不含 updater，从 0.3.0 起后续版本会自动到达。
+
 ## 截图
 
 ![Nexo 中的全局搜索](docs/screenshots/busqueda-escritorio.png)
@@ -27,7 +37,7 @@
 
 ## 包含的功能
 
-- **消息：**公开和私有频道、1:1 与群组私信（在 **新消息 → 群组** 中选择 2 人及以上创建，支持自动生成或自定义名称、颜色、添加/移除成员和退出群组）、讨论串、提及、表情回应、编辑、删除、最大 10 MB 的附件、置顶消息、带标签和备注的私有收藏、按人员和会话（频道、私信或讨论串）自动保存的草稿及列表中的 **草稿** 标记，以及可跳转到频道和消息的消息永久链接（`/m/:id`）。
+- **消息：**公开和私有频道、1:1 与群组私信（在 **新消息 → 群组** 中选择 2 人及以上、最多 20 名成员创建，支持自动生成或自定义名称、颜色、添加/移除成员和退出群组）、讨论串、提及、表情回应、编辑、删除、最大 10 MB 的附件、置顶消息、带标签和备注的私有收藏、按人员和会话（频道、私信或讨论串）自动保存的草稿及列表中的 **草稿** 标记，以及可跳转到频道和消息的消息永久链接（`/m/:id`）。
 - **工作区和频道模板：**创建工作区或频道时可直接选择现成模板（软件项目、小团队、开源社区、智能体协作；或公告、项目、支持、语音通话、智能体），包含频道、描述、颜色、权限、欢迎置顶、简短指南以及初始笔记或列表；**从空白开始**始终可用。自有模板库和编辑器支持查看、复制、创建、编辑和删除工作区模板（仅管理员）或个人模板（每位成员），带预览，并在频道名称已存在被跳过时给出清晰提示。指南见 [docs/TEMPLATES.md](docs/TEMPLATES.md)。
 - **文件预览：**无需离开应用即可使用的自有查看器，支持图片（缩放、适应窗口和下载）、PDF（页码、缩放和键盘导航）、视频和音频（控件、时间和播放速度），以及较小的文本、Markdown 和 CSV 文件（最大 256 KB）；聊天中按需加载图片和 PDF 缩略图，对不支持或过大的类型给出清晰提示，并遵守频道权限，支持 HTTP 范围请求、下载和新标签页打开。简要指南见 [docs/FILES.md](docs/FILES.md)。
 - **论坛：**论坛型频道，包含主题、标签、筛选、回复、引用、已采纳的解决方案、置顶回复、订阅、审核和自有审计。
@@ -55,14 +65,14 @@
 
 桌面应用在安装程序内包含了 Node.js、服务器和已编译的 Web 端：使用它无需安装 Node 或 pnpm。
 
-1. 从仓库的 **Releases** 页面下载 `Nexo_0.2.1_x64-setup.exe`（安装程序作为 release 文件附加；不纳入 git 版本控制）。如果你从源代码编译，`pnpm desktop:build` 会将其放在 `releases/Nexo_0.2.1_x64-setup.exe`。
+1. 从仓库的 **Releases** 页面下载 `Nexo_0.3.0_x64-setup.exe`（安装程序作为 release 文件附加；不纳入 git 版本控制）。如果你从源代码编译，`pnpm desktop:build` 会将其放在 `releases/Nexo_0.3.0_x64-setup.exe`。
 2. 双击运行 `.exe`。如果 Windows SmartScreen 显示“Windows 已保护你的电脑”，请点击**更多信息**，然后点击**仍要运行**。安装程序没有使用付费证书签名；如果你从可信来源下载了该文件，这是预期的提示。
 3. 按照向导操作（西班牙语或英语）。安装为当前用户安装，位于 `%LOCALAPPDATA%\Nexo`，不要求管理员权限，并会在桌面和开始菜单创建快捷方式。它也支持使用 `/S` 静默安装。
 4. 打开 **Nexo**，创建你的账户和工作区。数据保存在 `%LOCALAPPDATA%\NexoData` 中，并在更新、卸载或重新安装时保留。
 
 - **要求：**64 位 Windows 10 或 11。WebView2 随 Windows 11 和已更新的 Edge 提供；如果缺失，安装程序会下载 Microsoft 的官方 bootstrapper（这种情况下需要网络连接）。
-- **文件：**`Nexo_0.2.1_x64-setup.exe` · 29 033 802 字节（27,69 MiB）。
-- **SHA-256：**`1df6f27453af2befbaf295bfc4b305779b5b1cd508bb44f56d62b8e25e2712fc`。你可以用 `sha256sum Nexo_0.2.1_x64-setup.exe` 或 `Get-FileHash Nexo_0.2.1_x64-setup.exe -Algorithm SHA256` 进行校验。
+- **文件：**`Nexo_0.3.0_x64-setup.exe`，随 v0.3.0 release 一同附带，还有已签名的 updater 包和 `latest.json`。GitHub 会显示每个附件的大小。
+- **校验：**release 说明中没有发布固定的 SHA-256，因为安装程序是在发布时编译的；更新包本身使用 Tauri updater 密钥签名，应用会在安装前进行校验。
 - **更新和卸载：**从 0.3.0 起 Nexo 会通过 GitHub Releases 自动更新（0.2.1 不含 updater，因此第一次需要手动安装 0.3.0）。手动更新仍然可用：完全关闭 Nexo（**Nexo → 退出 Nexo**），然后在其上运行新安装程序，数据会保留。要卸载，请使用**已安装的应用**或 `%LOCALAPPDATA%\Nexo\uninstall.exe`；`%LOCALAPPDATA%\NexoData` 不会被自动删除。
 
 桌面端、编译、SmartScreen、更新和卸载的完整指南：[docs/DESKTOP.md](docs/DESKTOP.md) 和 [docs/UPDATES.md](docs/UPDATES.md)。此版本的说明：[docs/releases/0.3.0.md](docs/releases/0.3.0.md)。
@@ -95,7 +105,7 @@ pnpm check   # 或其别名 pnpm verify
 
 验证始终在你的机器上运行。如果你希望它在每次 commit 前运行，请使用 `git config core.hooksPath .githooks` 启用附带的可选 hook（可用 `git commit --no-verify` 跳过）。
 
-分支与发布：工作分支是 `dev`；更改只能通过从 `dev` 到 `main` 的 pull request 进入 `main`，`main` 只保存稳定版本。发布来自 `main` 上的附注标签（`v0.2.1`、`v0.2.2`…）。请参阅 [CONTRIBUTING.md](CONTRIBUTING.md) 和 [AGENTS.md](AGENTS.md)。
+分支与发布：工作分支是 `dev`；更改只能通过从 `dev` 到 `main` 的 pull request 进入 `main`，`main` 只保存稳定版本。发布来自 `main` 上的附注标签（`v0.3.0`、`v0.3.1`…）。请参阅 [CONTRIBUTING.md](CONTRIBUTING.md) 和 [AGENTS.md](AGENTS.md)。
 
 要在 Windows 上编译桌面应用和安装程序，需要 Rust、带“使用 C++ 的桌面开发”的 Visual Studio Build Tools 2022，以及 Windows SDK。然后运行：`pnpm desktop:build`。详情见 [docs/DESKTOP.md](docs/DESKTOP.md)。
 

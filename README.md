@@ -10,6 +10,16 @@ La idea es sencilla: las conversaciones y el contexto de tu equipo deberían viv
 
 **Estado:** alpha local `0.3.0`. Licencia [AGPL-3.0-only](LICENSE). Se instala en Windows con un instalador propio o se arranca desde el código con Node.js 24 y pnpm 11.
 
+## Novedades en 0.3.0
+
+- **Actualizaciones automáticas firmadas:** la app de escritorio comprueba al arrancar y cada 4 horas, muestra versión, notas, tamaño y progreso, instala en silencio con la firma del updater de Tauri 2 y reinicia sin tocar tus datos. Guía en [docs/UPDATES.md](docs/UPDATES.md).
+- **Visor de archivos propio:** imágenes con zoom, PDF con páginas y teclado, vídeo y audio con controles y velocidad, y texto, Markdown y CSV pequeños (hasta 256 KB), sin salir de la app. Guía en [docs/FILES.md](docs/FILES.md).
+- **Temas y apariencia:** cuatro temas (Papel, Noche, Alto contraste y Nexo), cuatro acentos, densidad cómoda o compacta, tamaño de letra y seguir al sistema, guardado por persona.
+- **Mensajes directos de grupo:** hasta 20 miembros, con nombre y color propios, añadir, quitar y salir.
+- **Borradores automáticos:** se guardan solos por persona en cada canal, DM o hilo.
+
+Notas completas de la versión: [docs/releases/0.3.0.md](docs/releases/0.3.0.md). Si vienes de 0.2.1, instala la 0.3.0 una vez a mano: la 0.2.1 no incluía el updater y a partir de 0.3.0 las siguientes versiones llegan solas.
+
 ## Capturas
 
 ![Búsqueda global en Nexo](docs/screenshots/busqueda-escritorio.png)
@@ -27,7 +37,7 @@ Hay más capturas en [docs/screenshots](docs/screenshots), incluidas de los cuat
 
 ## Qué incluye
 
-- **Mensajería:** canales públicos y privados, mensajes directos 1:1 y de grupo (desde **Nuevo mensaje → Grupo**, con 2 o más personas, nombre generado o propio, color, añadir/quitar miembros y salir del grupo), hilos, menciones, reacciones, edición, borrado, adjuntos de hasta 10 MB, fijados, guardados privados con etiqueta y nota, borradores que se guardan solos por persona y conversación (canal, DM o hilo) con indicador **Borrador** en la lista, y enlaces permanentes a mensajes (`/m/:id`) que saltan al canal y al mensaje.
+- **Mensajería:** canales públicos y privados, mensajes directos 1:1 y de grupo (desde **Nuevo mensaje → Grupo**, con 2 o más personas y hasta 20 miembros, nombre generado o propio, color, añadir/quitar miembros y salir del grupo), hilos, menciones, reacciones, edición, borrado, adjuntos de hasta 10 MB, fijados, guardados privados con etiqueta y nota, borradores que se guardan solos por persona y conversación (canal, DM o hilo) con indicador **Borrador** en la lista, y enlaces permanentes a mensajes (`/m/:id`) que saltan al canal y al mensaje.
 - **Plantillas de espacio y canal:** al crear un espacio o un canal se elige una plantilla lista (Proyecto de software, Equipo pequeño, Comunidad open source, Con agentes; o Anuncios, Proyecto, Soporte, Voz y llamada y Agentes) con canales, descripciones, colores, permisos, fijados de bienvenida, guía y notas o listas iniciales; **Empezar en blanco** sigue disponible. Biblioteca y editor propios para ver, duplicar, crear, editar y borrar plantillas del espacio (solo administradores) o personales (cada persona), con vista previa y aviso claro cuando un nombre ya existe y se omite. Guía en [docs/TEMPLATES.md](docs/TEMPLATES.md).
 - **Vistas previas de archivos:** visor propio sin salir de la app para imágenes (zoom, ajustar y descargar), PDF (páginas, zoom y navegación por teclado), vídeo y audio (controles, tiempo y velocidad) y texto, Markdown y CSV pequeños (hasta 256 KB); miniaturas perezosas de imágenes y PDF en el chat, aviso claro para tipos no soportados o demasiado grandes, permisos de canal, rangos HTTP, descarga y apertura en pestaña. Guía breve en [docs/FILES.md](docs/FILES.md).
 - **Foros:** canales de tipo foro con temas, etiquetas, filtros, respuestas, citas, solución aceptada, respuesta fijada, suscripciones, moderación y auditoría propia.
@@ -55,14 +65,14 @@ Nexo es honestamente una alpha. No incluye grabación, transcripción ni moderac
 
 La app de escritorio incluye Node.js, el servidor y la web compilada dentro del instalador: no hace falta instalar Node ni pnpm para usarla.
 
-1. Descarga `Nexo_0.2.1_x64-setup.exe` desde la página de **Releases** del repositorio (el instalador se adjunta como archivo de la release; no se versiona en git). Si compilas desde el código, `pnpm desktop:build` lo deja en `releases/Nexo_0.2.1_x64-setup.exe`.
+1. Descarga `Nexo_0.3.0_x64-setup.exe` desde la página de **Releases** del repositorio (el instalador se adjunta como archivo de la release; no se versiona en git). Si compilas desde el código, `pnpm desktop:build` lo deja en `releases/Nexo_0.3.0_x64-setup.exe`.
 2. Ejecuta el `.exe` con doble clic. Si Windows SmartScreen muestra «Windows protegió su PC», pulsa **Más información** y después **Ejecutar de todas formas**. El instalador no está firmado con un certificado de pago; es el aviso esperado si has descargado el archivo de una fuente fiable.
 3. Sigue el asistente (en español o inglés). La instalación es por usuario en `%LOCALAPPDATA%\Nexo`, sin pedir administrador, y crea accesos directos en el escritorio y el menú Inicio. También admite instalación silenciosa con `/S`.
 4. Abre **Nexo** y crea tu cuenta y tu espacio. Los datos se guardan en `%LOCALAPPDATA%\NexoData` y se conservan al actualizar, desinstalar o reinstalar.
 
 - **Requisitos:** Windows 10 u 11 de 64 bits. WebView2 viene con Windows 11 y Edge actualizado; si falta, el instalador descarga el bootstrapper oficial de Microsoft (requiere conexión en ese caso).
-- **Archivo:** `Nexo_0.2.1_x64-setup.exe` · 29 033 802 bytes (27,69 MiB).
-- **SHA-256:** `1df6f27453af2befbaf295bfc4b305779b5b1cd508bb44f56d62b8e25e2712fc`. Puedes comprobarlo con `sha256sum Nexo_0.2.1_x64-setup.exe` o `Get-FileHash Nexo_0.2.1_x64-setup.exe -Algorithm SHA256`.
+- **Archivo:** `Nexo_0.3.0_x64-setup.exe`, adjunto en la release v0.3.0 junto al paquete firmado del updater y `latest.json`. GitHub muestra el tamaño de cada archivo adjunto.
+- **Verificación:** no hay un SHA-256 fijo publicado en las notas de la release, porque el instalador se compila al publicar; el paquete de actualización sí va firmado con la clave del updater de Tauri y la app lo verifica antes de instalar.
 - **Actualizar y desinstalar:** desde 0.3.0 Nexo se actualiza solo desde GitHub Releases (0.2.1 no incluye el updater, así que la primera vez hay que instalar 0.3.0 a mano). La actualización manual sigue funcionando: cierra Nexo del todo (**Nexo → Salir de Nexo**), ejecuta el instalador nuevo encima y se conservan los datos. Para desinstalar, usa **Aplicaciones instaladas** o `%LOCALAPPDATA%\Nexo\uninstall.exe`; `%LOCALAPPDATA%\NexoData` no se borra automáticamente.
 
 Guía completa de escritorio, compilación, SmartScreen, actualizaciones y desinstalación: [docs/DESKTOP.md](docs/DESKTOP.md) y [docs/UPDATES.md](docs/UPDATES.md). Notas de esta versión: [docs/releases/0.3.0.md](docs/releases/0.3.0.md).
@@ -95,7 +105,7 @@ pnpm check   # o su alias pnpm verify
 
 La verificación se ejecuta siempre en tu máquina. Si quieres que se ejecute antes de cada commit, activa el hook opcional incluido con `git config core.hooksPath .githooks` (se salta con `git commit --no-verify`).
 
-Ramas y releases: la rama de trabajo es `dev`; los cambios entran en `main` solo con una pull request de `dev` a `main`, y `main` guarda únicamente versiones estables. Las releases salen de un tag anotado en `main` (`v0.2.1`, `v0.2.2`…). Consulta [CONTRIBUTING.md](CONTRIBUTING.md) y [AGENTS.md](AGENTS.md).
+Ramas y releases: la rama de trabajo es `dev`; los cambios entran en `main` solo con una pull request de `dev` a `main`, y `main` guarda únicamente versiones estables. Las releases salen de un tag anotado en `main` (`v0.3.0`, `v0.3.1`…). Consulta [CONTRIBUTING.md](CONTRIBUTING.md) y [AGENTS.md](AGENTS.md).
 
 Para compilar la app de escritorio y el instalador en Windows hacen falta Rust, Visual Studio Build Tools 2022 con «Desarrollo para escritorio con C++» y el Windows SDK. Después: `pnpm desktop:build`. Los detalles están en [docs/DESKTOP.md](docs/DESKTOP.md).
 
