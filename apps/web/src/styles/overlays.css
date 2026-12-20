@@ -16,7 +16,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  background: rgba(5, 15, 13, 0.5);
+  background: var(--overlay-scrim);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   cursor: default;
@@ -542,7 +542,7 @@
 }
 
 .palette-scrim {
-  background: rgba(5, 15, 13, 0.42);
+  background: var(--overlay-scrim);
 }
 
 .palette-card {

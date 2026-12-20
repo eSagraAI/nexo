@@ -19,7 +19,7 @@ if (fs.existsSync(envFile)) {
 
 const BACKUP_FORMAT = 'nexo-backup'
 const BACKUP_VERSION = 1
-const SUPPORTED_SCHEMA_VERSION = 13
+const SUPPORTED_SCHEMA_VERSION = 14
 const CORE_TABLES = ['users', 'workspaces', 'workspace_members', 'channels', 'messages', 'files']
 const REQUIRED_TABLES = [...CORE_TABLES, 'sessions']
 

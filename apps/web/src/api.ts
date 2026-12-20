@@ -7,6 +7,7 @@ import type {
   AgentLimits,
   AgentSummary,
   AgentsOverviewResponse,
+  AppearancePreferences,
   Attachment,
   AuthResponse,
   AutomationActionConfig,
@@ -189,6 +190,8 @@ export const api = {
   },
   deleteAvatar: () =>
     request<{ user: User; workspaces: WorkspaceSummary[] }>('/me/avatar', { method: 'DELETE' }),
+  updateAppearance: (input: Partial<AppearancePreferences>) =>
+    request<{ user: User }>('/me/appearance', { method: 'PATCH', body: input }),
 
   adminOverview: (workspaceId: string) =>
     request<AdminOverviewResponse>(`/workspaces/${workspaceId}/admin`),

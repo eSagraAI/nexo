@@ -1,4 +1,11 @@
-import type { BootstrapResponse, ChannelSummary, User, WorkspaceRole } from '@nexo/shared'
+import type {
+  BootstrapResponse,
+  ChannelSummary,
+  DensityPreference,
+  ResolvedTheme,
+  User,
+  WorkspaceRole,
+} from '@nexo/shared'
 import {
   Archive,
   ArrowDown,
@@ -18,6 +25,7 @@ import {
   LogOut,
   MessagesSquare,
   Moon,
+  Palette,
   PhoneCall,
   Plus,
   Search,
@@ -116,6 +124,7 @@ interface SidebarProps {
   onExplore: () => void
   onInvite: () => void
   onOpenProfile: () => void
+  onOpenAppearance: () => void
   onLogout: () => void
   onOpenDm: (userId: string) => void
   onCreateGroupDm: (userIds: string[]) => void
@@ -135,9 +144,9 @@ interface SidebarProps {
   onOpenAdmin: () => void
   onOpenShortcuts: () => void
   activityCounts: { mentions: number; threads: number; unread: number }
-  density: 'comfortable' | 'compact'
+  density: DensityPreference
   onToggleDensity: () => void
-  theme: 'light' | 'dark'
+  theme: ResolvedTheme
   onToggleTheme: () => void
   favoriteIds: Set<string>
   favoriteOrder: string[]
@@ -162,6 +171,7 @@ export function Sidebar({
   onExplore,
   onInvite,
   onOpenProfile,
+  onOpenAppearance,
   onLogout,
   onOpenDm,
   onCreateGroupDm,
@@ -1053,6 +1063,17 @@ export function Sidebar({
                   Invitar personas
                 </button>
                 <div className="user-menu-sep" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onOpenAppearance()
+                  }}
+                >
+                  <Palette size={16} aria-hidden="true" />
+                  Apariencia
+                </button>
                 <button
                   type="button"
                   role="menuitemcheckbox"

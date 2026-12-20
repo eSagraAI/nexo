@@ -23,7 +23,7 @@
   <img src="docs/screenshots/automatizaciones-escritorio.png" alt="带规则和历史记录的自动化面板" width="49%">
 </p>
 
-[docs/screenshots](docs/screenshots) 中还有更多截图，包括移动端截图和 0.2.1 打磨轮次的截图。
+[docs/screenshots](docs/screenshots) 中还有更多截图，包括四套主题（Papel、Noche、Alto contraste 和 Nexo）、外观选择器、移动端截图和 0.2.1 打磨轮次的截图。
 
 ## 包含的功能
 
@@ -42,7 +42,8 @@
 - **备份、导出和导入：**SQLite 和 `uploads/` 的自动及手动热备份、带事前备份的验证恢复、不含机密信息的可移植工作区 ZIP 导出，以及从 Slack（标准 ZIP）或 Discord（DiscordChatExporter）导入。
 - **远程访问：**Cloudflare Tunnel 和 Tailscale Serve/Funnel，带受信任代理、`Secure` cookie、公开 URL、受限的 CORS 和 WebSocket 来源检查。
 - **Windows 桌面端：**Tauri 2 应用，内置服务器和 Node.js，数据位于 `%LOCALAPPDATA%\NexoData`，支持系统托盘、单实例、保存下载的原生对话框、在浏览器中打开外部链接、通知和通话。
-- **自适应界面：**浅色和深色主题、舒适或紧凑密度、带快速搜索的侧边栏、命令面板（`Ctrl/Cmd+K`）、键盘快捷键、带次要操作菜单的移动端设计、惰性面板、对话框焦点陷阱和减少动态效果模式。
+- **外观：**基于 CSS 令牌的四套自有主题（Papel、Noche、Alto contraste 和 Nexo）、四种强调色（珊瑚、森林绿、金色和紫色）、舒适或紧凑密度、聊天字体大小以及「跟随系统」选项，在**外观设置**中实时预览。偏好按人员保存在服务器端，加载时无闪烁应用（含 Tauri 桌面端）；使用 `pnpm contrast:check` 验证 AA 对比度，并遵循减少动态效果设置。
+- **自适应界面：**带快速搜索的侧边栏、命令面板（`Ctrl/Cmd+K`）、键盘快捷键、带次要操作菜单的移动端设计、惰性面板、对话框焦点陷阱和减少动态效果模式。
 
 ### 尚未包含的功能
 

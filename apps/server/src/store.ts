@@ -1,13 +1,17 @@
 import {
+  type AccentPreference,
   type ActivityChannel,
   type ActivityItem,
   type ActivityResponse,
+  type AppearancePreferences,
   type Attachment,
   type BootstrapResponse,
   type ChannelKind,
   type ChannelSummary,
   type ChannelType,
+  type ChatFontSize,
   type CustomEmoji,
+  type DensityPreference,
   DM_GROUP_COLORS,
   type DraftSummary,
   type ForumPostPermission,
@@ -17,6 +21,7 @@ import {
   type ReactionGroup,
   type SavedMessage,
   type SavedMessagesResponse,
+  type ThemePreference,
   type ThreadResponse,
   type User,
   type UserSummary,
@@ -45,6 +50,10 @@ export interface UserRow {
   password_hash: string
   is_agent: number
   dnd_until: string | null
+  appearance_theme: string
+  appearance_accent: string
+  appearance_density: string
+  appearance_chat_font: string
   created_at: string
 }
 
@@ -176,6 +185,27 @@ export function workspaceIconUrl(
   return `/api/workspaces/${row.id}/icon?v=${encodeURIComponent(row.icon_updated_at ?? '')}`
 }
 
+function appearanceOf(row: UserRow): AppearancePreferences {
+  const themes: ThemePreference[] = ['system', 'light', 'dark', 'contrast', 'nexo']
+  const accents: AccentPreference[] = ['coral', 'forest', 'gold', 'violet']
+  const densities: DensityPreference[] = ['comfortable', 'compact']
+  const fonts: ChatFontSize[] = ['small', 'medium', 'large']
+  return {
+    theme: themes.includes(row.appearance_theme as ThemePreference)
+      ? (row.appearance_theme as ThemePreference)
+      : 'system',
+    accent: accents.includes(row.appearance_accent as AccentPreference)
+      ? (row.appearance_accent as AccentPreference)
+      : 'coral',
+    density: densities.includes(row.appearance_density as DensityPreference)
+      ? (row.appearance_density as DensityPreference)
+      : 'comfortable',
+    chatFontSize: fonts.includes(row.appearance_chat_font as ChatFontSize)
+      ? (row.appearance_chat_font as ChatFontSize)
+      : 'medium',
+  }
+}
+
 export function toUser(row: UserRow): User {
   return {
     id: row.id,
@@ -188,6 +218,7 @@ export function toUser(row: UserRow): User {
     avatarUrl: avatarUrlOf(row),
     isAgent: row.is_agent === 1,
     dndUntil: activeDndUntil(row),
+    appearance: appearanceOf(row),
     createdAt: row.created_at,
   }
 }

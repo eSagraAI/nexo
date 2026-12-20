@@ -1,5 +1,6 @@
-import type { WorkspaceSummary } from '@nexo/shared'
+import type { ResolvedTheme, WorkspaceSummary } from '@nexo/shared'
 import { Moon, Plus, Sun } from 'lucide-react'
+import { isDarkTheme } from '../lib/appearance'
 import { cn } from '../lib/format'
 import { LogoMark } from './Logo'
 import { WorkspaceMark } from './WorkspaceMark'
@@ -10,7 +11,7 @@ interface WorkspaceRailProps {
   unreadByWorkspace: Record<string, number>
   onSelect: (workspaceId: string) => void
   onCreate: () => void
-  theme: 'light' | 'dark'
+  theme: ResolvedTheme
   onToggleTheme: () => void
 }
 
@@ -23,6 +24,7 @@ export function WorkspaceRail({
   theme,
   onToggleTheme,
 }: WorkspaceRailProps) {
+  const dark = isDarkTheme(theme)
   return (
     <nav className="rail" aria-label="Tus espacios">
       <div className="rail-logo" title="Nexo">
@@ -67,10 +69,10 @@ export function WorkspaceRail({
           type="button"
           className="rail-utility"
           onClick={onToggleTheme}
-          aria-label={theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}
-          title={theme === 'dark' ? 'Tema claro' : 'Tema oscuro'}
+          aria-label={dark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}
+          title={dark ? 'Tema claro' : 'Tema oscuro'}
         >
-          {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+          {dark ? <Sun size={18} /> : <Moon size={18} />}
         </button>
       </div>
     </nav>

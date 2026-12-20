@@ -208,6 +208,26 @@ export type ForumSort = 'activity' | 'newest'
 export type ForumSubscriptionMode = 'subscribed' | 'muted'
 export type MessageStatus = 'sending' | 'sent' | 'failed'
 
+export type ThemePreference = 'system' | 'light' | 'dark' | 'contrast' | 'nexo'
+export type ResolvedTheme = Exclude<ThemePreference, 'system'>
+export type AccentPreference = 'coral' | 'forest' | 'gold' | 'violet'
+export type DensityPreference = 'comfortable' | 'compact'
+export type ChatFontSize = 'small' | 'medium' | 'large'
+
+export interface AppearancePreferences {
+  theme: ThemePreference
+  accent: AccentPreference
+  density: DensityPreference
+  chatFontSize: ChatFontSize
+}
+
+export const DEFAULT_APPEARANCE: AppearancePreferences = {
+  theme: 'system',
+  accent: 'coral',
+  density: 'comfortable',
+  chatFontSize: 'medium',
+}
+
 export interface User {
   id: string
   name: string
@@ -221,6 +241,7 @@ export interface User {
   avatarUrl: string | null
   isAgent: boolean
   dndUntil: string | null
+  appearance: AppearancePreferences
   createdAt: string
 }
 

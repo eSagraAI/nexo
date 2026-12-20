@@ -1,4 +1,4 @@
-import type { BootstrapResponse, User } from '@nexo/shared'
+import type { BootstrapResponse, DensityPreference, ResolvedTheme, User } from '@nexo/shared'
 import {
   Bell,
   BellRing,
@@ -12,6 +12,7 @@ import {
   LogOut,
   MessagesSquare,
   Moon,
+  Palette,
   Pin,
   Plus,
   Search,
@@ -23,6 +24,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { isDarkTheme } from '../lib/appearance'
 import { trapTabKey } from '../lib/focus'
 import { cn, normalizeText } from '../lib/format'
 import { Avatar } from './Avatar'
@@ -35,6 +37,7 @@ export interface PaletteActions {
   onOpenAdmin: () => void
   onExplore: () => void
   onProfile: () => void
+  onOpenAppearance: () => void
   onToggleTheme: () => void
   onToggleDensity: () => void
   onSearchMessages: (query: string) => void
@@ -68,8 +71,8 @@ interface PaletteItem {
 interface CommandPaletteProps {
   boot: BootstrapResponse
   me: User
-  theme: 'light' | 'dark'
-  density: 'comfortable' | 'compact'
+  theme: ResolvedTheme
+  density: DensityPreference
   notificationsEnabled: boolean
   canManageAgents: boolean
   canManageWorkspace: boolean
@@ -90,6 +93,7 @@ export function CommandPalette({
   actions,
   onClose,
 }: CommandPaletteProps) {
+  const dark = isDarkTheme(theme)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -311,11 +315,20 @@ export function CommandPalette({
         run: actions.onProfile,
       },
       {
+        id: 'action-appearance',
+        section: 'Acciones',
+        label: 'Abrir apariencia',
+        hint: 'Tema, acento, densidad y letra del chat',
+        icon: <Palette size={17} />,
+        keywords: 'apariencia tema acento color densidad letra tamano contraste nexo',
+        run: actions.onOpenAppearance,
+      },
+      {
         id: 'action-theme',
         section: 'Acciones',
-        label: theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro',
+        label: dark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro',
         hint: 'Apariencia',
-        icon: theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />,
+        icon: dark ? <Sun size={17} /> : <Moon size={17} />,
         keywords: 'tema claro oscuro apariencia',
         run: actions.onToggleTheme,
       },
@@ -372,7 +385,7 @@ export function CommandPalette({
   }, [
     boot,
     me,
-    theme,
+    dark,
     density,
     notificationsEnabled,
     canManageAgents,

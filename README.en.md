@@ -23,7 +23,7 @@ The idea is simple: your team's conversations and context should live somewhere 
   <img src="docs/screenshots/automatizaciones-escritorio.png" alt="Automations panel with rules and history" width="49%">
 </p>
 
-There are more screenshots in [docs/screenshots](docs/screenshots), including mobile ones and from the 0.2.1 polish pass.
+There are more screenshots in [docs/screenshots](docs/screenshots), including the four themes (Papel, Noche, Alto contraste and Nexo), the appearance selector, mobile ones and from the 0.2.1 polish pass.
 
 ## What's included
 
@@ -42,7 +42,8 @@ There are more screenshots in [docs/screenshots](docs/screenshots), including mo
 - **Backups, export and import:** automatic and manual hot backups of SQLite and `uploads/`, validated restore with a prior backup, portable ZIP export of the space without secrets and import from Slack (standard ZIP) or Discord (DiscordChatExporter).
 - **Remote access:** Cloudflare Tunnel and Tailscale Serve/Funnel with trusted proxies, `Secure` cookies, public URL, scoped CORS and origin checking on WebSocket.
 - **Windows desktop:** Tauri 2 app with the server and Node.js included, data in `%LOCALAPPDATA%\NexoData`, system tray, single instance, native dialog for saving downloads, external links in the browser, notifications and calls.
-- **Adaptive interface:** light and dark themes, comfortable or compact density, sidebar with quick search, command palette (`Ctrl/Cmd+K`), keyboard shortcuts, mobile design with a secondary actions menu, lazy panels, focus trapped in dialogs and reduced motion mode.
+- **Appearance:** four built-in themes on CSS tokens (Papel, Noche, Alto contraste and Nexo), four accents (coral, forest green, gold and violet), comfortable or compact density, chat font size and a "follow the system" option, with live preview in **Appearance settings**. The preference is stored per person on the server and applied on load without flash, including in the Tauri desktop app; AA contrast is checked with `pnpm contrast:check` and reduced motion is respected.
+- **Adaptive interface:** sidebar with quick search, command palette (`Ctrl/Cmd+K`), keyboard shortcuts, mobile design with a secondary actions menu, lazy panels, focus trapped in dialogs and reduced motion mode.
 
 ### What's not there yet
 

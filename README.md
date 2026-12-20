@@ -23,7 +23,7 @@ La idea es sencilla: las conversaciones y el contexto de tu equipo deberían viv
   <img src="docs/screenshots/automatizaciones-escritorio.png" alt="Panel de automatizaciones con reglas e historial" width="49%">
 </p>
 
-Hay más capturas en [docs/screenshots](docs/screenshots), incluidas de móvil y de la pasada de pulido 0.2.1.
+Hay más capturas en [docs/screenshots](docs/screenshots), incluidas de los cuatro temas (Papel, Noche, Alto contraste y Nexo), del selector de apariencia, de móvil y de la pasada de pulido 0.2.1.
 
 ## Qué incluye
 
@@ -42,7 +42,8 @@ Hay más capturas en [docs/screenshots](docs/screenshots), incluidas de móvil y
 - **Copias, exportación e importación:** copias automáticas y manuales en caliente de SQLite y `uploads/`, restauración validada con copia previa, exportación ZIP portable del espacio sin secretos e importación desde Slack (ZIP estándar) o Discord (DiscordChatExporter).
 - **Acceso remoto:** Cloudflare Tunnel y Tailscale Serve/Funnel con proxies de confianza, cookies `Secure`, URL pública, CORS acotado y comprobación de origen en WebSocket.
 - **Escritorio Windows:** app Tauri 2 con servidor y Node.js incluidos, datos en `%LOCALAPPDATA%\NexoData`, bandeja del sistema, instancia única, diálogo nativo para guardar descargas, enlaces externos en el navegador, notificaciones y llamadas.
-- **Interfaz adaptable:** temas claro y oscuro, densidad cómoda o compacta, barra lateral con búsqueda rápida, paleta de comandos (`Ctrl/Cmd+K`), atajos de teclado, diseño móvil con menú de acciones secundarias, paneles perezosos, foco atrapado en diálogos y modo de movimiento reducido.
+- **Apariencia:** cuatro temas propios sobre tokens CSS (Papel, Noche, Alto contraste y Nexo), cuatro acentos (coral, verde bosque, oro y violeta), densidad cómoda o compacta, tamaño de letra del chat y opción «seguir al sistema», con vista previa en vivo en **Ajustes de apariencia**. La preferencia se guarda por persona en el servidor y se aplica al cargar sin destello, también en escritorio Tauri; el contraste AA se verifica con `pnpm contrast:check` y se respeta el movimiento reducido.
+- **Interfaz adaptable:** barra lateral con búsqueda rápida, paleta de comandos (`Ctrl/Cmd+K`), atajos de teclado, diseño móvil con menú de acciones secundarias, paneles perezosos, foco atrapado en diálogos y modo de movimiento reducido.
 
 ### Lo que todavía no está
 

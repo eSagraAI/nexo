@@ -464,7 +464,7 @@
   top: -18px;
   padding: 1px 5px;
   border-radius: 5px 5px 5px 0;
-  color: #fff;
+  color: var(--ink-on-color);
   font-size: 9.5px;
   font-style: normal;
   font-weight: 700;
@@ -713,7 +713,7 @@
 
 .list-card:hover {
   border-color: color-mix(in srgb, var(--brand) 40%, transparent);
-  box-shadow: 0 6px 18px rgba(10, 24, 21, 0.06);
+  box-shadow: var(--shadow-soft);
 }
 
 .list-card-main {
@@ -1060,7 +1060,7 @@
   padding: 0 3px;
   border-radius: 99px;
   background: var(--brand);
-  color: #fff;
+  color: var(--on-brand);
   font-size: 9px;
   font-weight: 800;
   line-height: 14px;
@@ -1206,7 +1206,7 @@
   padding: 1px 5px;
   border-radius: 99px;
   background: var(--brand);
-  color: #fff;
+  color: var(--on-brand);
   font-size: 10px;
   font-weight: 800;
 }
@@ -1454,11 +1454,11 @@
 }
 
 .embed-card.is-list {
-  border-left-color: var(--accent, #c98a2e);
+  border-left-color: var(--accent);
 }
 
 .embed-card.is-topic {
-  border-left-color: #6f7bd6;
+  border-left-color: var(--info);
 }
 
 .embed-icon {
@@ -1474,13 +1474,13 @@
 }
 
 .embed-card.is-list .embed-icon {
-  background: color-mix(in srgb, var(--accent, #c98a2e) 16%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--warning);
 }
 
 .embed-card.is-topic .embed-icon {
-  background: color-mix(in srgb, #6f7bd6 16%, transparent);
-  color: #5663c4;
+  background: color-mix(in srgb, var(--info) 16%, transparent);
+  color: var(--info-strong);
 }
 
 .embed-body {
@@ -1690,7 +1690,7 @@
   display: inline-flex;
   align-items: center;
   flex: none;
-  color: #8fead0;
+  color: var(--sidebar-status-online);
 }
 
 .people-call {
@@ -1698,7 +1698,7 @@
   align-items: center;
   gap: 2px;
   margin-left: 5px;
-  color: #8fead0 !important;
+  color: var(--success) !important;
   font-size: 10px !important;
   font-style: normal;
   font-weight: 700 !important;
@@ -1710,8 +1710,8 @@
   margin-left: 6px;
   padding: 1px 6px;
   border-radius: 99px;
-  background: rgba(143, 234, 208, 0.16);
-  color: #8fead0;
+  background: var(--sidebar-status-online-soft);
+  color: var(--sidebar-status-online);
   font-size: 9.5px;
   font-weight: 750;
   vertical-align: middle;
@@ -1994,23 +1994,27 @@
   gap: 3px;
   padding: 1px 6px;
   border-radius: 99px;
-  background: color-mix(in srgb, #6f7bd6 16%, transparent);
-  color: #4d59bd;
+  background: var(--info-soft);
+  color: var(--info-strong);
   font-size: 9.5px;
   font-weight: 750;
   white-space: nowrap;
 }
 
-.me-name .dnd-chip,
+.me-name .dnd-chip {
+  background: var(--sidebar-count-bg);
+  color: var(--sidebar-mention-ink);
+}
+
 .people-name .dnd-chip {
-  background: rgba(126, 140, 240, 0.26);
-  color: #eceeff;
+  background: var(--info-soft);
+  color: var(--info-strong);
 }
 
 .msg-flag.is-dnd,
 .member-chip.is-dnd {
-  background: color-mix(in srgb, #6f7bd6 16%, transparent);
-  color: #4d59bd;
+  background: var(--info-soft);
+  color: var(--info-strong);
 }
 
 .me-name,

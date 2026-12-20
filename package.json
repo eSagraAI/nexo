@@ -21,6 +21,7 @@
     "desktop:build": "pnpm build && pnpm --filter @nexo/desktop build",
     "desktop:app": "pnpm build && pnpm --filter @nexo/desktop build:app",
     "bundle:check": "node scripts/check-bundle.mjs",
+    "contrast:check": "node scripts/check-contrast.mjs",
     "perf": "node scripts/perf-check.mjs",
     "perf:agents": "node scripts/agent-check.mjs",
     "remote:check": "node scripts/remote-check.mjs",
@@ -29,7 +30,7 @@
     "agent:demo": "node packages/acp/dist/bridge-cli.js --preset demo",
     "agent:claude": "node packages/acp/dist/bridge-cli.js --preset claude",
     "agent:codex": "node packages/acp/dist/bridge-cli.js --preset codex",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm bundle:check && pnpm perf && pnpm perf:agents",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm bundle:check && pnpm contrast:check && pnpm perf && pnpm perf:agents",
     "verify": "pnpm check"
   },
   "devDependencies": {
