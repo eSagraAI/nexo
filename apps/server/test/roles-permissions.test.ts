@@ -13,7 +13,7 @@ import type { FastifyInstance } from 'fastify'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentManager } from '../src/agents/manager.js'
 import { buildApp } from '../src/app.js'
-import { openDatabase } from '../src/db.js'
+import { openDatabase, tx } from '../src/db.js'
 import { createMessage } from '../src/message-service.js'
 import {
   effectiveChannelPermission,
@@ -390,6 +390,20 @@ describe('roles propios del espacio', () => {
     setMemberCustomRoles(db, alice.workspaceId, bob.user.id, [second.id])
     expect(roleIdsOfBob()).toContain(second.id)
     expect(roleIdsOfBob()).not.toContain(first.id)
+
+    // Llamarla varias veces dentro de otra transacción no colisiona.
+    tx(db, () => {
+      setMemberCustomRoles(db, alice.workspaceId, bob.user.id, [first.id])
+      setMemberCustomRoles(db, alice.workspaceId, bob.user.id, [second.id, first.id])
+    })
+    expect(roleIdsOfBob()).toEqual(expect.arrayContaining([first.id, second.id]))
+    expect(() =>
+      tx(db, () => {
+        setMemberCustomRoles(db, alice.workspaceId, bob.user.id, [first.id])
+        throw new Error('fallo exterior')
+      }),
+    ).toThrow('fallo exterior')
+    expect(roleIdsOfBob()).toEqual(expect.arrayContaining([first.id, second.id]))
     db.close()
   })
 
@@ -443,6 +457,27 @@ describe('permisos del espacio: concesión y denegación', () => {
     expect(
       (await api(app, bob, 'POST', `/api/channels/${ownerChannel.id}/unarchive`)).statusCode,
     ).toBe(200)
+  })
+
+  it('manageChannels incluye los emojis personalizados en el resumen de administración', async () => {
+    const { alice, bob } = await setup()
+    const raw = new DatabaseSync(path.join(tempDir, 'nexo-test.db'))
+    raw
+      .prepare(
+        `INSERT INTO custom_emojis
+         (id, workspace_id, name, normalized, mime, size, file_key, created_by, created_at)
+         VALUES ('e-1', ?, 'fiesta', 'fiesta', 'image/png', 68, 'fiesta.png', ?, ?)`,
+      )
+      .run(alice.workspaceId, alice.user.id, new Date(clock).toISOString())
+    raw.close()
+
+    const manager = await createRole(alice, {
+      name: 'Canales y emojis',
+      permissions: ['manageChannels'],
+    })
+    expect((await assignRoles(alice, bob.user.id, [manager.id])).statusCode).toBe(200)
+    const overview = await adminOverview(bob)
+    expect(overview.emojis.map((emoji) => emoji.id)).toContain('e-1')
   })
 
   it('manageMembers permite suspender y reactivar sin poder tocar a administradores', async () => {
@@ -861,6 +896,52 @@ describe('canales privados con personas y roles permitidos', () => {
     )
   })
 
+  it('añadir miembros no resincroniza los canales privados, pero cambiar sus accesos sí', async () => {
+    const { alice, bob, invite } = await setup()
+    const design = await createRole(alice, { name: 'Diseño para accesos', permissions: [] })
+    expect((await assignRoles(alice, bob.user.id, [design.id])).statusCode).toBe(200)
+    const secret = await createChannel(alice, 'sin-resync', {
+      kind: 'private',
+      accessRoleIds: [design.id],
+    })
+    const dbPath = path.join(tempDir, 'nexo-test.db')
+    const raw = new DatabaseSync(dbPath)
+    raw
+      .prepare('DELETE FROM channel_members WHERE channel_id = ? AND user_id = ?')
+      .run(secret.id, bob.user.id)
+    raw.close()
+    const readIds = (table: 'channel_members' | 'channel_access_users') => {
+      const connection = new DatabaseSync(dbPath)
+      const rows = connection
+        .prepare(`SELECT user_id FROM ${table} WHERE channel_id = ? ORDER BY user_id`)
+        .all(secret.id) as Array<{ user_id: string }>
+      connection.close()
+      return rows.map((row) => row.user_id)
+    }
+    expect(readIds('channel_members')).toEqual([alice.user.id])
+    const accessBefore = readIds('channel_access_users')
+
+    const eva = await register(app, 'Eva', 'eva@example.com', invite)
+    const fran = await register(app, 'Fran', 'fran@example.com', invite)
+    expect(readIds('channel_members')).toEqual([alice.user.id])
+    expect(readIds('channel_access_users')).toEqual(accessBefore)
+    expect((await bootstrap(app, eva)).channels.some((channel) => channel.id === secret.id)).toBe(
+      false,
+    )
+    expect((await bootstrap(app, fran)).channels.some((channel) => channel.id === secret.id)).toBe(
+      false,
+    )
+
+    // Cambiar de forma explícita los roles de acceso vuelve a sincronizar el canal.
+    const synced = await patchChannelPermissions(alice, secret.id, {
+      accessRoleIds: [design.id],
+    })
+    expect(synced.statusCode, synced.body).toBe(200)
+    const summary = synced.json() as ChannelSummary
+    expect(summary.memberIds).toEqual(expect.arrayContaining([alice.user.id, bob.user.id]))
+    expect((await api(app, bob, 'GET', `/api/channels/${secret.id}/messages`)).statusCode).toBe(200)
+  })
+
   it('no da acceso automático al propietario en canales privados ajenos', async () => {
     const { alice, bob } = await setup()
     const bobPrivate = await createChannel(bob, 'privado-de-bob', { kind: 'private' })
@@ -1059,6 +1140,43 @@ describe('permisos por canal: herencia, sobrescritura y denegaciones', () => {
       permissionOverrides: { write: { roleIds: [], userIds: ['no-existe'] } },
     })
     expect(invalidUser.statusCode).toBe(400)
+  })
+
+  it('crear temas de foro exige write y responder exige openThreads', async () => {
+    const { alice, bob } = await setup()
+    const forum = await createChannel(alice, 'foro-permisos', { channelType: 'forum' })
+    expect((await api(app, bob, 'POST', `/api/channels/${forum.id}/join`)).statusCode).toBe(200)
+
+    // Bob puede escribir pero no abrir hilos: crea un tema y no puede responder.
+    const threadsOnlyOwner = await patchChannelPermissions(alice, forum.id, {
+      permissionOverrides: { openThreads: { roleIds: [], userIds: [alice.user.id] } },
+    })
+    expect(threadsOnlyOwner.statusCode, threadsOnlyOwner.body).toBe(200)
+    const topic = await api(app, bob, 'POST', `/api/channels/${forum.id}/forum/topics`, {
+      title: 'Tema sin permiso de hilos',
+      content: 'Bob puede abrir el tema porque tiene write.',
+    })
+    expect(topic.statusCode, topic.body).toBe(201)
+    const postId = (topic.json() as { post: { id: string } }).post.id
+    const reply = await api(app, bob, 'POST', `/api/channels/${forum.id}/messages`, {
+      parentId: postId,
+      content: 'Respuesta bloqueada por openThreads',
+    })
+    expect(reply.statusCode).toBe(403)
+
+    // Sin write, ni siquiera con openThreads permitido, no puede crear temas.
+    const writeOnlyOwner = await patchChannelPermissions(alice, forum.id, {
+      permissionOverrides: {
+        write: { roleIds: [], userIds: [alice.user.id] },
+        openThreads: { roleIds: [], userIds: [alice.user.id, bob.user.id] },
+      },
+    })
+    expect(writeOnlyOwner.statusCode, writeOnlyOwner.body).toBe(200)
+    const blockedTopic = await api(app, bob, 'POST', `/api/channels/${forum.id}/forum/topics`, {
+      title: 'Tema sin write',
+      content: 'No debería crearse.',
+    })
+    expect(blockedTopic.statusCode).toBe(403)
   })
 
   it('comprueba permisos de canal para agentes como miembros en el servicio de mensajes', () => {

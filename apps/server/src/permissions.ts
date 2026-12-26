@@ -179,7 +179,8 @@ export function setMemberCustomRoles(
   userId: string,
   roleIds: string[],
 ): void {
-  db.exec('SAVEPOINT set_member_custom_roles')
+  const savepoint = `set_member_custom_roles_${randomUUID().replace(/-/g, '')}`
+  db.exec(`SAVEPOINT ${savepoint}`)
   try {
     run(
       db,
@@ -202,10 +203,10 @@ export function setMemberCustomRoles(
         now,
       )
     }
-    db.exec('RELEASE SAVEPOINT set_member_custom_roles')
+    db.exec(`RELEASE SAVEPOINT ${savepoint}`)
   } catch (error) {
-    db.exec('ROLLBACK TO SAVEPOINT set_member_custom_roles')
-    db.exec('RELEASE SAVEPOINT set_member_custom_roles')
+    db.exec(`ROLLBACK TO SAVEPOINT ${savepoint}`)
+    db.exec(`RELEASE SAVEPOINT ${savepoint}`)
     throw error
   }
 }

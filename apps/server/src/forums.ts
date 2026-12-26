@@ -86,7 +86,6 @@ export function isForumModerator(db: Db, channel: ChannelRow, userId: string): b
 export function canPostInForum(db: Db, channel: ChannelRow, userId: string): boolean {
   if (channel.channel_type !== 'forum') return false
   if (!effectiveChannelPermission(db, channel, userId, 'write')) return false
-  if (!effectiveChannelPermission(db, channel, userId, 'openThreads')) return false
   if (channel.post_permission !== 'moderators') return true
   return isForumModerator(db, channel, userId)
 }

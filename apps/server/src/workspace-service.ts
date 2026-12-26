@@ -1,11 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { InviteInfo, InviteStatus, WorkspaceInvite } from '@nexo/shared'
 import { all, type Db, get, run } from './db.js'
-import {
-  seedDefaultWorkspaceRoles,
-  syncBuiltinRoleAssignment,
-  syncWorkspacePrivateChannels,
-} from './permissions.js'
+import { seedDefaultWorkspaceRoles, syncBuiltinRoleAssignment } from './permissions.js'
 import {
   type ChannelRow,
   dmGroupColor,
@@ -156,7 +152,6 @@ export function joinWorkspaceRecords(db: Db, workspaceId: string, userId: string
   if (joined.changes > 0) {
     seedDefaultWorkspaceRoles(db, workspaceId)
     syncBuiltinRoleAssignment(db, workspaceId, userId, 'member')
-    syncWorkspacePrivateChannels(db, workspaceId)
   }
   const general = db
     .prepare(

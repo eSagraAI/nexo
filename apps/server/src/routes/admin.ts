@@ -279,7 +279,10 @@ function buildAdminOverview(
       isBuiltinAdmin || permissions.includes('createInvites')
         ? listWorkspaceInvites(db, workspaceId, nowDate)
         : [],
-    emojis: isBuiltinAdmin ? listCustomEmojis(db, workspaceId) : [],
+    emojis:
+      isBuiltinAdmin || permissions.includes('manageChannels')
+        ? listCustomEmojis(db, workspaceId)
+        : [],
     channels:
       isBuiltinAdmin || permissions.includes('manageChannels')
         ? channelRows.map((row) => serializeChannelSummary(db, row, viewerId))
