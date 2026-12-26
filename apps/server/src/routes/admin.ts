@@ -218,6 +218,8 @@ function buildAdminOverview(
   const nowDate = now()
   const permissions = getEffectiveWorkspacePermissions(db, workspaceId, viewerId)
   const isBuiltinAdmin = viewerRole === 'owner' || viewerRole === 'admin'
+  const canManageInvites = isBuiltinAdmin || permissions.includes('createInvites')
+  const canManageChannels = isBuiltinAdmin || permissions.includes('manageChannels')
   const memberRows = all<
     UserRow & { member_role: WorkspaceRole; joined_at: string; suspended_at: string | null }
   >(
@@ -275,18 +277,11 @@ function buildAdminOverview(
     members,
     roles: listWorkspaceRoles(db, workspaceId),
     myPermissions: permissions,
-    invites:
-      isBuiltinAdmin || permissions.includes('createInvites')
-        ? listWorkspaceInvites(db, workspaceId, nowDate)
-        : [],
-    emojis:
-      isBuiltinAdmin || permissions.includes('manageChannels')
-        ? listCustomEmojis(db, workspaceId)
-        : [],
-    channels:
-      isBuiltinAdmin || permissions.includes('manageChannels')
-        ? channelRows.map((row) => serializeChannelSummary(db, row, viewerId))
-        : [],
+    invites: canManageInvites ? listWorkspaceInvites(db, workspaceId, nowDate) : [],
+    emojis: canManageChannels ? listCustomEmojis(db, workspaceId) : [],
+    channels: canManageChannels
+      ? channelRows.map((row) => serializeChannelSummary(db, row, viewerId))
+      : [],
     audit:
       isBuiltinAdmin || permissions.includes('viewAudit')
         ? listWorkspaceAudit(db, workspaceId, 100)

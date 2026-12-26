@@ -480,6 +480,50 @@ describe('permisos del espacio: concesión y denegación', () => {
     expect(overview.emojis.map((emoji) => emoji.id)).toContain('e-1')
   })
 
+  it('las invitaciones del resumen se ven como admin base y con createInvites', async () => {
+    const { alice, bob, carol } = await setup()
+    const created = await api(app, alice, 'POST', `/api/workspaces/${alice.workspaceId}/invites`, {
+      label: 'Equipo de prueba',
+    })
+    expect(created.statusCode, created.body).toBe(201)
+
+    const roles = await rolesOf(alice)
+    const adminRole = roleByKey(roles, 'admin')
+    const editedAdmin = await api(
+      app,
+      alice,
+      'PATCH',
+      `/api/workspaces/${alice.workspaceId}/roles/${adminRole.id}`,
+      { permissions: ['useCalls'] },
+    )
+    expect(editedAdmin.statusCode, editedAdmin.body).toBe(200)
+    expect(
+      (
+        await api(
+          app,
+          alice,
+          'PATCH',
+          `/api/workspaces/${alice.workspaceId}/members/${carol.user.id}`,
+          { role: 'admin' },
+        )
+      ).statusCode,
+    ).toBe(200)
+    const adminOverviewForCarol = await adminOverview(carol)
+    expect(adminOverviewForCarol.invites.map((invite) => invite.id)).toContain(
+      (created.json() as { invite: { id: string } }).invite.id,
+    )
+
+    const inviter = await createRole(alice, {
+      name: 'Invitador del panel',
+      permissions: ['createInvites'],
+    })
+    expect((await assignRoles(alice, bob.user.id, [inviter.id])).statusCode).toBe(200)
+    const overviewForBob = await adminOverview(bob)
+    expect(overviewForBob.invites.map((invite) => invite.id)).toContain(
+      (created.json() as { invite: { id: string } }).invite.id,
+    )
+  })
+
   it('manageMembers permite suspender y reactivar sin poder tocar a administradores', async () => {
     const { alice, bob, carol, dave } = await setup()
     const manager = await createRole(alice, { name: 'Personas', permissions: ['manageMembers'] })
@@ -1177,6 +1221,32 @@ describe('permisos por canal: herencia, sobrescritura y denegaciones', () => {
       content: 'No debería crearse.',
     })
     expect(blockedTopic.statusCode).toBe(403)
+  })
+
+  it('el creador no administrador modera su foro y otro miembro sin permiso no', async () => {
+    const { alice, bob, carol } = await setup()
+    const forum = await createChannel(bob, 'foro-de-bob', { channelType: 'forum' })
+    const restricted = await patchChannelPermissions(alice, forum.id, {
+      permissionOverrides: { manageChannel: { roleIds: [], userIds: [alice.user.id] } },
+    })
+    expect(restricted.statusCode, restricted.body).toBe(200)
+    const topic = await api(app, bob, 'POST', `/api/channels/${forum.id}/forum/topics`, {
+      title: 'Tema del creador',
+      content: 'Bob crea y modera su propio foro.',
+    })
+    expect(topic.statusCode, topic.body).toBe(201)
+    const topicId = (topic.json() as { topic: { id: string } }).topic.id
+
+    expect((await api(app, carol, 'POST', `/api/channels/${forum.id}/join`)).statusCode).toBe(200)
+    const carolClose = await api(app, carol, 'PATCH', `/api/forum/topics/${topicId}/state`, {
+      state: 'closed',
+    })
+    expect(carolClose.statusCode).toBe(403)
+    const bobClose = await api(app, bob, 'PATCH', `/api/forum/topics/${topicId}/state`, {
+      state: 'closed',
+    })
+    expect(bobClose.statusCode, bobClose.body).toBe(200)
+    expect((bobClose.json() as { topic: { state: string } }).topic.state).toBe('closed')
   })
 
   it('comprueba permisos de canal para agentes como miembros en el servicio de mensajes', () => {

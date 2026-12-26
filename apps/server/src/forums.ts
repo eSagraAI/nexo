@@ -80,6 +80,7 @@ export function normalizeTags(input: string[] | undefined): string[] {
 }
 
 export function isForumModerator(db: Db, channel: ChannelRow, userId: string): boolean {
+  if (channel.created_by === userId) return true
   return isWorkspaceModerator(db, channel, userId)
 }
 
