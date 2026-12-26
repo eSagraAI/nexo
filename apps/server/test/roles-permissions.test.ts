@@ -15,7 +15,11 @@ import type { AgentManager } from '../src/agents/manager.js'
 import { buildApp } from '../src/app.js'
 import { openDatabase } from '../src/db.js'
 import { createMessage } from '../src/message-service.js'
-import { effectiveChannelPermission, syncPrivateChannelMembers } from '../src/permissions.js'
+import {
+  effectiveChannelPermission,
+  setMemberCustomRoles,
+  syncPrivateChannelMembers,
+} from '../src/permissions.js'
 import { RealtimeHub } from '../src/realtime.js'
 import { api, bootstrap, type Client, generalOf, register, WsClient } from './support.js'
 
@@ -356,6 +360,37 @@ describe('roles propios del espacio', () => {
     expect((await assignRoles(alice, alice.user.id, [empty.id])).statusCode).toBe(200)
     const boot = await bootstrap(app, alice)
     expect(boot.myPermissions).toEqual([...WORKSPACE_PERMISSION_KEYS])
+  })
+
+  it('setMemberCustomRoles revierte la sustitución completa si una inserción falla a medias', async () => {
+    const { alice, bob } = await setup()
+    const first = await createRole(alice, { name: 'Primero', permissions: [] })
+    const second = await createRole(alice, { name: 'Segundo', permissions: [] })
+    expect((await assignRoles(alice, bob.user.id, [first.id])).statusCode).toBe(200)
+
+    const db = openDatabase(path.join(tempDir, 'nexo-test.db'))
+    const roleIdsOfBob = () =>
+      (
+        db
+          .prepare(
+            'SELECT role_id FROM workspace_member_roles WHERE workspace_id = ? AND user_id = ?',
+          )
+          .all(alice.workspaceId, bob.user.id) as Array<{ role_id: string }>
+      ).map((row) => row.role_id)
+    expect(roleIdsOfBob()).toContain(first.id)
+
+    // El segundo INSERT viola la clave foránea después de borrar el rol anterior.
+    expect(() =>
+      setMemberCustomRoles(db, alice.workspaceId, bob.user.id, [second.id, 'no-existe']),
+    ).toThrow()
+    expect(roleIdsOfBob()).toContain(first.id)
+    expect(roleIdsOfBob()).not.toContain(second.id)
+
+    // Sin error, la función también confirma la sustitución fuera de otra transacción.
+    setMemberCustomRoles(db, alice.workspaceId, bob.user.id, [second.id])
+    expect(roleIdsOfBob()).toContain(second.id)
+    expect(roleIdsOfBob()).not.toContain(first.id)
+    db.close()
   })
 
   it('transfiere la propiedad manteniendo el rol base correcto en las asignaciones', async () => {
@@ -737,6 +772,11 @@ describe('canales privados con personas y roles permitidos', () => {
     expect((await api(app, dave, 'GET', `/api/channels/${secret.id}/messages`)).statusCode).toBe(
       404,
     )
+    const afterRemoveDave = (await bootstrap(app, alice)).channels.find(
+      (channel) => channel.id === secret.id,
+    )
+    expect(afterRemoveDave?.memberIds).not.toContain(dave.user.id)
+    expect(afterRemoveDave?.accessUserIds).not.toContain(dave.user.id)
 
     // Al pasar a público se vacían las listas privadas y cualquier miembro puede unirse.
     const makePublic = await patchChannelPermissions(alice, secret.id, { kind: 'public' })
@@ -787,6 +827,7 @@ describe('canales privados con personas y roles permitidos', () => {
       (channel) => channel.id === secret.id,
     )
     expect(summary?.memberIds).not.toContain(bob.user.id)
+    expect(summary?.accessUserIds).not.toContain(bob.user.id)
     expect(summary?.memberIds).toEqual(expect.arrayContaining([alice.user.id, carol.user.id]))
     // El acceso por rol sigue configurado para el resto de personas con ese rol.
     expect(summary?.accessRoleIds).toContain(design.id)

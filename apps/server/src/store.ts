@@ -584,8 +584,13 @@ export function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: strin
     'SELECT user_id FROM channel_members WHERE channel_id = ? ORDER BY joined_at ASC',
     row.id,
   ).map((member) => member.user_id)
-  const access =
-    row.kind === 'private' ? getChannelAccess(db, row.id) : { roleIds: [], userIds: [] }
+  const accessRoleIds: string[] = []
+  const accessUserIds: string[] = []
+  if (row.kind === 'private') {
+    const access = getChannelAccess(db, row.id)
+    accessRoleIds.push(...access.roleIds)
+    accessUserIds.push(...access.userIds)
+  }
   const permissionOverrides: ChannelPermissionOverrides = parseChannelPermissionOverrides(
     row.permission_overrides,
   )
@@ -693,8 +698,8 @@ export function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: strin
     dmName: dmGroup ? row.dm_name.trim() || null : null,
     dmOwnerId: dmGroup ? dmOwnerIdOf(db, row.id) : null,
     permissionOverrides,
-    accessRoleIds: access.roleIds,
-    accessUserIds: access.userIds,
+    accessRoleIds,
+    accessUserIds,
     myPermissions,
     lastMessagePreview,
     lastMessageAt: lastMessage?.created_at ?? null,

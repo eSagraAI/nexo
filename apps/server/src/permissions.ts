@@ -168,33 +168,45 @@ export function getMemberRoleIds(db: Db, workspaceId: string, userId: string): s
   return [...ids]
 }
 
-/** Sustituye los roles propios asignados; conserva siempre el rol base. */
+/**
+ * Sustituye los roles propios asignados; conserva siempre el rol base.
+ * Usa un savepoint para ser atómica también cuando la llama una ruta que ya
+ * abrió su propia transacción.
+ */
 export function setMemberCustomRoles(
   db: Db,
   workspaceId: string,
   userId: string,
   roleIds: string[],
 ): void {
-  run(
-    db,
-    `DELETE FROM workspace_member_roles
-     WHERE workspace_id = ? AND user_id = ?
-       AND role_id IN (SELECT id FROM workspace_roles WHERE workspace_id = ? AND builtin_key IS NULL)`,
-    workspaceId,
-    userId,
-    workspaceId,
-  )
-  const now = new Date().toISOString()
-  for (const roleId of [...new Set(roleIds)]) {
+  db.exec('SAVEPOINT set_member_custom_roles')
+  try {
     run(
       db,
-      `INSERT OR IGNORE INTO workspace_member_roles (workspace_id, user_id, role_id, assigned_at)
-       VALUES (?, ?, ?, ?)`,
+      `DELETE FROM workspace_member_roles
+       WHERE workspace_id = ? AND user_id = ?
+         AND role_id IN (SELECT id FROM workspace_roles WHERE workspace_id = ? AND builtin_key IS NULL)`,
       workspaceId,
       userId,
-      roleId,
-      now,
+      workspaceId,
     )
+    const now = new Date().toISOString()
+    for (const roleId of [...new Set(roleIds)]) {
+      run(
+        db,
+        `INSERT OR IGNORE INTO workspace_member_roles (workspace_id, user_id, role_id, assigned_at)
+         VALUES (?, ?, ?, ?)`,
+        workspaceId,
+        userId,
+        roleId,
+        now,
+      )
+    }
+    db.exec('RELEASE SAVEPOINT set_member_custom_roles')
+  } catch (error) {
+    db.exec('ROLLBACK TO SAVEPOINT set_member_custom_roles')
+    db.exec('RELEASE SAVEPOINT set_member_custom_roles')
+    throw error
   }
 }
 

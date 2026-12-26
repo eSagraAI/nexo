@@ -391,14 +391,13 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
         targetUserId,
       )
       if (channel.kind === 'private') {
-        // El acceso por rol es compartido: no se toca channel_access_roles.
-        // Se quita la pertenencia activa y el acceso individual si existía.
         run(
           db,
           'DELETE FROM channel_access_users WHERE channel_id = ? AND user_id = ?',
           channelId,
           targetUserId,
         )
+        // channel_access_roles es compartido por todas las personas del rol.
       }
     })
     hub.emitToUsers([targetUserId], { type: 'workspace.refresh' })
