@@ -24,6 +24,7 @@ import {
   PhoneCall,
   Pin,
   Search,
+  ShieldCheck,
   Sparkles,
   Star,
   Users,
@@ -112,6 +113,7 @@ interface ChatViewProps {
   isFavorite: boolean
   onToggleFavorite: () => void
   canManageChannel: boolean
+  onOpenChannelPermissions: () => void
   onToggleArchive: () => void
   onOpenSidebar: () => void
   onOpenMembers: () => void
@@ -173,6 +175,7 @@ export function ChatView({
   isFavorite,
   onToggleFavorite,
   canManageChannel,
+  onOpenChannelPermissions,
   onToggleArchive,
   onOpenSidebar,
   onOpenMembers,
@@ -508,6 +511,8 @@ export function ChatView({
   const isDm = channel.kind === 'dm'
   const isGroup = isDm && Boolean(channel.dmGroup)
   const archived = Boolean(channel.archived)
+  const noWrite = !isDm && channel.myPermissions ? !channel.myPermissions.write : false
+  const canUseCalls = boot.myPermissions?.includes('useCalls') ?? true
   const moderatedReadOnly =
     !isDm &&
     !archived &&
@@ -709,7 +714,7 @@ export function ChatView({
         ? 'Iniciar llamada en el grupo'
         : `Iniciar llamada con ${channel.name}`
       : 'Iniciar llamada en este canal'
-  const callButtonDisabled = Boolean(activeCall && !inCall && callFull)
+  const callButtonDisabled = Boolean(activeCall && !inCall && callFull) || !canUseCalls
 
   return (
     <section className="chat-column" aria-label={`Conversación con ${channel.name}`}>
@@ -784,6 +789,17 @@ export function ChatView({
           </div>
         </div>
         <div className="chat-head-actions">
+          {canManageChannel && !isDm && (
+            <button
+              type="button"
+              className="icon-btn head-feature head-permissions"
+              onClick={onOpenChannelPermissions}
+              aria-label="Permisos del canal"
+              title="Permisos del canal"
+            >
+              <ShieldCheck size={17} aria-hidden="true" />
+            </button>
+          )}
           {canManageChannel && (
             <button
               type="button"
@@ -937,6 +953,15 @@ export function ChatView({
               },
               ...(canManageChannel
                 ? [
+                    ...(!isDm
+                      ? [
+                          {
+                            label: 'Permisos del canal',
+                            icon: <ShieldCheck size={16} aria-hidden="true" />,
+                            onSelect: onOpenChannelPermissions,
+                          },
+                        ]
+                      : []),
                     {
                       label: archived ? 'Desarchivar canal' : 'Archivar canal',
                       icon: archived ? (
@@ -996,7 +1021,13 @@ export function ChatView({
             className={cn('btn-sm', inCall ? 'btn-primary' : 'btn-secondary')}
             onClick={onCall}
             disabled={callButtonDisabled}
-            title={callButtonDisabled ? 'La llamada alcanzó el límite de participantes' : callLabel}
+            title={
+              !canUseCalls
+                ? 'No tienes permiso para usar llamadas'
+                : callButtonDisabled
+                  ? 'La llamada alcanzó el límite de participantes'
+                  : callLabel
+            }
           >
             {inCall ? 'Volver a la llamada' : callFull ? 'Completa' : 'Unirse'}
           </button>
@@ -1113,7 +1144,17 @@ export function ChatView({
         )}
       </div>
 
-      {moderatedReadOnly && (
+      {noWrite && (
+        <div className="readonly-banner" role="status">
+          <Lock size={15} aria-hidden="true" />
+          <span>
+            <strong>No puedes escribir en este canal.</strong> Sus permisos están personalizados;
+            puedes leer el historial, las notas y los fijados.
+          </span>
+        </div>
+      )}
+
+      {moderatedReadOnly && !noWrite && (
         <div className="readonly-banner" role="status">
           <Lock size={15} aria-hidden="true" />
           <span>
@@ -1123,7 +1164,7 @@ export function ChatView({
         </div>
       )}
 
-      {!archived && !moderatedReadOnly && (
+      {!archived && !moderatedReadOnly && !noWrite && (
         <div className="composer-dock">
           <Composer
             key={channel.id}

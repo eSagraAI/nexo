@@ -17,11 +17,11 @@ import type { AutomationEngine } from './automations.js'
 import { all, type Db, get, run, tx } from './db.js'
 import { HttpError } from './errors.js'
 import type { NotificationEngine } from './notifications.js'
+import { isWorkspaceModerator, requireChannelPermission } from './permissions.js'
 import {
   type ChannelRow,
   type FileRow,
   getChannelById,
-  getMembership,
   getUserById,
   type MessageRow,
   requireChannelMember,
@@ -80,9 +80,7 @@ export function normalizeTags(input: string[] | undefined): string[] {
 }
 
 export function isForumModerator(db: Db, channel: ChannelRow, userId: string): boolean {
-  const membership = getMembership(db, channel.workspace_id, userId)
-  if (membership && (membership.role === 'owner' || membership.role === 'admin')) return true
-  return channel.created_by === userId
+  return isWorkspaceModerator(db, channel, userId)
 }
 
 export function canPostInForum(db: Db, channel: ChannelRow, userId: string): boolean {
@@ -422,6 +420,20 @@ export function createForumTopic(
   if (channel.archived_at) {
     throw new HttpError(400, 'Este foro está archivado. Desarchívalo para publicar.')
   }
+  requireChannelPermission(
+    db,
+    channel,
+    authorId,
+    'write',
+    'No tienes permiso para escribir en este foro.',
+  )
+  requireChannelPermission(
+    db,
+    channel,
+    authorId,
+    'openThreads',
+    'No tienes permiso para abrir temas en este foro.',
+  )
   if (!canPostInForum(db, channel, authorId)) {
     throw new HttpError(403, 'Solo los moderadores pueden publicar temas en este foro.')
   }

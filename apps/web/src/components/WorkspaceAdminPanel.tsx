@@ -2,6 +2,8 @@ import {
   type AdminMember,
   type AdminOverviewResponse,
   type BackupStatusResponse,
+  CHANNEL_PERMISSIONS,
+  type ChannelSummary,
   CUSTOM_EMOJI_MAX_BYTES,
   CUSTOM_EMOJI_MAX_PER_WORKSPACE,
   type CustomEmoji,
@@ -9,8 +11,11 @@ import {
   type InviteStatus,
   type User,
   WORKSPACE_ICON_MAX_BYTES,
+  WORKSPACE_PERMISSIONS,
   type WorkspaceInvite,
+  type WorkspacePermissionKey,
   type WorkspaceRole,
+  type WorkspaceRoleInfo,
 } from '@nexo/shared'
 import {
   AlertCircle,
@@ -27,14 +32,18 @@ import {
   LoaderCircle,
   Lock,
   MessagesSquare,
+  Pencil,
+  Plus,
   RefreshCw,
   Search,
   Settings,
+  ShieldCheck,
   Smile,
   Trash2,
   Upload,
   UserCheck,
   UserMinus,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react'
@@ -52,9 +61,16 @@ import {
 } from 'react'
 import { ApiError, api } from '../api'
 import { cn, formatBytes, normalizeText } from '../lib/format'
+import {
+  channelAccessText,
+  channelPermissionAudience,
+  customRolesForMember,
+  rolePermissionsText,
+} from '../lib/permissions'
 import { inviteUrl } from '../lib/public-url'
 import { formatFullDate, formatRelativeShort } from '../lib/time'
 import { Avatar } from './Avatar'
+import ChannelPermissionsModal from './ChannelPermissionsModal'
 import { Modal } from './Modal'
 import { StatusChip } from './StatusChip'
 import { WorkspaceMark } from './WorkspaceMark'
@@ -63,11 +79,20 @@ import '../styles/admin.css'
 const SourceImportPanel = lazy(() => import('./SourceImportPanel'))
 
 export type AdminTab =
-  'general' | 'members' | 'invites' | 'channels' | 'emojis' | 'backups' | 'import' | 'audit'
+  | 'general'
+  | 'members'
+  | 'roles'
+  | 'invites'
+  | 'channels'
+  | 'emojis'
+  | 'backups'
+  | 'import'
+  | 'audit'
 
 const TABS: Array<{ id: AdminTab; label: string; icon: typeof Settings }> = [
   { id: 'general', label: 'Ajustes', icon: Settings },
   { id: 'members', label: 'Miembros', icon: Users },
+  { id: 'roles', label: 'Roles y permisos', icon: ShieldCheck },
   { id: 'invites', label: 'Invitaciones', icon: Link2 },
   { id: 'channels', label: 'Canales', icon: Hash },
   { id: 'emojis', label: 'Emojis', icon: Smile },
@@ -75,6 +100,15 @@ const TABS: Array<{ id: AdminTab; label: string; icon: typeof Settings }> = [
   { id: 'import', label: 'Importar', icon: FileUp },
   { id: 'audit', label: 'Auditoría', icon: History },
 ]
+
+const ROLE_COLOR_PRESETS = [
+  '#2f8f7a',
+  '#3f8ea6',
+  '#c26a3d',
+  '#8a5bb8',
+  '#b8862d',
+  '#c24b5a',
+] as const
 
 const ROLE_LABELS: Record<WorkspaceRole, string> = {
   owner: 'Propietario',
@@ -100,13 +134,18 @@ const AUDIT_TYPE_LABELS: Record<string, string> = {
   'invite.revoked': 'Invitación',
   'invite.accepted': 'Invitación',
   'member.role': 'Miembro',
+  'member.roles': 'Roles',
   'member.ownership_transferred': 'Miembro',
   'member.suspended': 'Miembro',
   'member.reactivated': 'Miembro',
   'member.removed': 'Miembro',
+  'role.created': 'Roles',
+  'role.updated': 'Roles',
+  'role.deleted': 'Roles',
   'channel.created': 'Canal',
   'channel.archived': 'Canal',
   'channel.unarchived': 'Canal',
+  'channel.permissions': 'Canal',
   'emoji.created': 'Emoji',
   'emoji.deleted': 'Emoji',
   'backup.created': 'Copias',
@@ -133,6 +172,28 @@ interface TabProps {
   me: User
   onToast: (message: string, tone?: 'success' | 'error' | 'info') => void
   onDataChanged: () => Promise<void>
+  onEditChannelPermissions: (channel: ChannelSummary) => void
+}
+
+function actorBaseRole(overview: AdminOverviewResponse, userId: string): WorkspaceRole {
+  return overview.members.find((member) => member.id === userId)?.role ?? 'member'
+}
+
+function canSeeAdminTab(tab: AdminTab, overview: AdminOverviewResponse, userId: string): boolean {
+  const role = actorBaseRole(overview, userId)
+  if (role === 'owner' || role === 'admin') return true
+  const permissions = overview.myPermissions
+  if (tab === 'members') {
+    return permissions.includes('manageMembers') || permissions.includes('removeMembers')
+  }
+  if (tab === 'invites') return permissions.includes('createInvites')
+  if (tab === 'channels') return permissions.includes('manageChannels')
+  if (tab === 'audit') return permissions.includes('viewAudit')
+  return false
+}
+
+function activePeople(overview: AdminOverviewResponse): AdminMember[] {
+  return overview.members.filter((member) => !member.suspendedAt)
 }
 
 function GeneralTab({ workspaceId, overview, onToast, onDataChanged }: TabProps) {
@@ -355,11 +416,593 @@ function GeneralTab({ workspaceId, overview, onToast, onDataChanged }: TabProps)
   )
 }
 
+interface RoleEditorModalProps {
+  workspaceId: string
+  role: WorkspaceRoleInfo | null
+  onClose: () => void
+  onToast: (message: string, tone?: 'success' | 'error' | 'info') => void
+  onSaved: () => Promise<void>
+}
+
+function RoleEditorModal({ workspaceId, role, onClose, onToast, onSaved }: RoleEditorModalProps) {
+  const builtin = Boolean(role?.builtin)
+  const [name, setName] = useState(role?.name ?? '')
+  const [color, setColor] = useState(role?.color ?? ROLE_COLOR_PRESETS[2])
+  const [permissions, setPermissions] = useState<WorkspacePermissionKey[]>(role?.permissions ?? [])
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const togglePermission = (key: WorkspacePermissionKey) => {
+    setPermissions((current) =>
+      current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key],
+    )
+  }
+
+  const save = async () => {
+    if (saving) return
+    const trimmed = name.trim()
+    if (!builtin && trimmed.length < 2) {
+      setError('El nombre del rol debe tener al menos 2 caracteres.')
+      return
+    }
+    if (!builtin && !/^#[0-9a-fA-F]{6}$/.test(color.trim())) {
+      setError('Usa un color con formato #RRGGBB.')
+      return
+    }
+    setSaving(true)
+    setError(null)
+    try {
+      if (role) {
+        await api.updateRole(
+          workspaceId,
+          role.id,
+          builtin ? { permissions } : { name: trimmed, color: safeHex(color), permissions },
+        )
+        onToast(`Rol «${trimmed}» actualizado.`, 'success')
+      } else {
+        await api.createRole(workspaceId, {
+          name: trimmed,
+          color: safeHex(color),
+          permissions,
+        })
+        onToast(`Rol «${trimmed}» creado.`, 'success')
+      }
+      await onSaved()
+      onClose()
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal
+      title={role ? (builtin ? `Permisos de ${role.name}` : 'Editar rol') : 'Nuevo rol'}
+      subtitle={
+        builtin
+          ? 'Los roles base conservan su nombre y su color. Puedes ajustar sus permisos.'
+          : 'Ponle un nombre, un color y elige qué puede hacer este rol.'
+      }
+      size="md"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn-ghost" onClick={onClose} disabled={saving}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => void save()}
+            disabled={saving}
+          >
+            {saving && <LoaderCircle size={15} className="spin" aria-hidden="true" />}
+            {role ? 'Guardar rol' : 'Crear rol'}
+          </button>
+        </>
+      }
+    >
+      <div className="perm-panel admin-permissions">
+        {error && (
+          <div className="form-error" role="alert">
+            <AlertCircle size={16} aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {!builtin && (
+          <div className="admin-role-form-grid">
+            <label className="field">
+              <span>Nombre del rol</span>
+              <input
+                type="text"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                maxLength={40}
+                placeholder="Por ejemplo, Moderador"
+              />
+            </label>
+            <div className="field">
+              <span>Color del rol</span>
+              <div className="admin-color-row">
+                <input
+                  type="color"
+                  value={safeHex(color)}
+                  onChange={(event) => setColor(event.target.value)}
+                  aria-label="Elegir color del rol"
+                />
+                <input
+                  type="text"
+                  value={color}
+                  onChange={(event) => setColor(event.target.value)}
+                  maxLength={7}
+                  placeholder="#3f8ea6"
+                  aria-label="Código de color del rol"
+                />
+              </div>
+            </div>
+            <div className="admin-role-swatches">
+              {ROLE_COLOR_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className={cn('admin-role-swatch', safeHex(color) === preset && 'is-selected')}
+                  style={{ background: preset }}
+                  aria-label={`Usar color ${preset}`}
+                  aria-pressed={safeHex(color) === preset}
+                  onClick={() => setColor(preset)}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div>
+          <span className="perm-audience-label">Permisos del espacio</span>
+          <div className="admin-check-list">
+            {WORKSPACE_PERMISSIONS.map((permission) => {
+              const checked = permissions.includes(permission.key)
+              return (
+                <label
+                  key={permission.key}
+                  className={cn('admin-check-card', checked && 'is-selected')}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => togglePermission(permission.key)}
+                  />
+                  <span className="admin-check-copy">
+                    <strong>{permission.label}</strong>
+                    <span>{permission.description}</span>
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        </div>
+
+        <p className="perm-hint">
+          Los cambios afectan a todas las personas que tienen este rol, incluidos los agentes. El
+          propietario siempre conserva todos los permisos.
+        </p>
+      </div>
+    </Modal>
+  )
+}
+
+interface MemberRolesModalProps {
+  workspaceId: string
+  member: AdminMember
+  roles: WorkspaceRoleInfo[]
+  onClose: () => void
+  onToast: (message: string, tone?: 'success' | 'error' | 'info') => void
+  onSaved: () => Promise<void>
+}
+
+function MemberRolesModal({
+  workspaceId,
+  member,
+  roles,
+  onClose,
+  onToast,
+  onSaved,
+}: MemberRolesModalProps) {
+  const customRoles = roles.filter((role) => !role.builtin)
+  const [selected, setSelected] = useState<string[]>(() =>
+    customRolesForMember(roles, member.roleIds).map((role) => role.id),
+  )
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const toggle = (roleId: string) => {
+    setSelected((current) =>
+      current.includes(roleId) ? current.filter((entry) => entry !== roleId) : [...current, roleId],
+    )
+  }
+
+  const save = async () => {
+    if (saving) return
+    setSaving(true)
+    setError(null)
+    try {
+      await api.setMemberRoles(workspaceId, member.id, selected)
+      onToast(`Roles de ${member.name} actualizados.`, 'success')
+      await onSaved()
+      onClose()
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal
+      title={`Roles propios de ${member.name}`}
+      subtitle="El rol base se cambia en la fila de la persona. Aquí puedes asignar varios roles propios a la vez."
+      size="md"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn-ghost" onClick={onClose} disabled={saving}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => void save()}
+            disabled={saving}
+          >
+            {saving && <LoaderCircle size={15} className="spin" aria-hidden="true" />}
+            Guardar roles
+          </button>
+        </>
+      }
+    >
+      <div className="perm-panel admin-permissions">
+        {error && (
+          <div className="form-error" role="alert">
+            <AlertCircle size={16} aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
+        {customRoles.length === 0 ? (
+          <p className="admin-empty">
+            Todavía no hay roles propios. Créalos en la pestaña «Roles y permisos» y vuelve aquí
+            para asignarlos.
+          </p>
+        ) : (
+          <div className="admin-check-list">
+            {customRoles.map((role) => {
+              const checked = selected.includes(role.id)
+              return (
+                <label key={role.id} className={cn('admin-check-card', checked && 'is-selected')}>
+                  <input type="checkbox" checked={checked} onChange={() => toggle(role.id)} />
+                  <span
+                    className="perm-dot perm-dot-lg"
+                    style={{ background: role.color }}
+                    aria-hidden="true"
+                  />
+                  <span className="admin-check-copy">
+                    <strong>{role.name}</strong>
+                    <span>{rolePermissionsText(role.permissions)}</span>
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        )}
+        <p className="perm-hint">
+          Los permisos efectivos de una persona son la unión de su rol base (
+          {ROLE_LABELS[member.role]}) y de los roles propios que marques aquí.
+        </p>
+      </div>
+    </Modal>
+  )
+}
+
+function RolesPermissionsTab({
+  workspaceId,
+  overview,
+  me,
+  onToast,
+  onDataChanged,
+  onEditChannelPermissions,
+}: TabProps) {
+  const [editor, setEditor] = useState<{ role: WorkspaceRoleInfo | null } | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const people = activePeople(overview)
+  const canEdit = ['owner', 'admin'].includes(actorBaseRole(overview, me.id))
+
+  const removeRole = async (role: WorkspaceRoleInfo) => {
+    if (deletingId) return
+    const confirmed = window.confirm(
+      `¿Eliminar el rol «${role.name}»? Se quitará de las personas y de los canales que lo usaban.`,
+    )
+    if (!confirmed) return
+    setDeletingId(role.id)
+    try {
+      await api.deleteRole(workspaceId, role.id)
+      onToast(`Rol «${role.name}» eliminado.`, 'success')
+      await onDataChanged()
+    } catch (caught) {
+      onToast(errorMessage(caught), 'error')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  return (
+    <div className="admin-section admin-permissions">
+      <div className="admin-section-head">
+        <div>
+          <h3>Roles y permisos</h3>
+          <p>
+            Organiza qué puede hacer cada persona en el espacio y ajusta cada canal sin perder de
+            vista lo que hereda.
+          </p>
+        </div>
+        {canEdit && (
+          <button
+            type="button"
+            className="btn-primary btn-sm"
+            onClick={() => setEditor({ role: null })}
+          >
+            <Plus size={14} aria-hidden="true" />
+            Nuevo rol
+          </button>
+        )}
+      </div>
+
+      <div className="admin-guide-grid">
+        <article className="admin-guide-card">
+          <span className="admin-guide-step">1</span>
+          <strong>Elige un rol</strong>
+          <p>
+            Cada rol reúne permisos del espacio. Una persona puede tener su rol base y varios roles
+            propios.
+          </p>
+        </article>
+        <article className="admin-guide-card">
+          <span className="admin-guide-step">2</span>
+          <strong>Ajusta cada canal</strong>
+          <p>
+            Los permisos del canal heredan del espacio. Si personalizas uno, esa regla sustituye a
+            la herencia.
+          </p>
+        </article>
+        <article className="admin-guide-card">
+          <span className="admin-guide-step">3</span>
+          <strong>Decide quién entra</strong>
+          <p>
+            En canales privados solo participan las personas y los roles permitidos. El propietario
+            no entra solo.
+          </p>
+        </article>
+      </div>
+
+      <div className="admin-subsection">
+        <div className="admin-subsection-head">
+          <h4>Roles del espacio</h4>
+          <p>
+            {overview.roles.length} roles · {overview.members.length} personas
+          </p>
+        </div>
+        <div className="admin-role-grid">
+          {overview.roles.map((role) => {
+            const ownerRole = role.builtinKey === 'owner'
+            const memberCount = overview.members.filter((member) =>
+              member.roleIds?.includes(role.id),
+            ).length
+            const granted = ownerRole
+              ? WORKSPACE_PERMISSIONS.map((item) => item.key)
+              : role.permissions
+            return (
+              <article key={role.id} className="admin-role-card">
+                <div className="admin-role-card-head">
+                  <div className="admin-role-title">
+                    <span
+                      className="perm-dot perm-dot-lg"
+                      style={{ background: role.color }}
+                      aria-hidden="true"
+                    />
+                    <strong>{role.name}</strong>
+                    {role.builtinKey && (
+                      <span className="admin-tag">Base · {ROLE_LABELS[role.builtinKey]}</span>
+                    )}
+                    {!role.builtin && <span className="admin-tag">Propio</span>}
+                  </div>
+                  <span className="admin-role-count">
+                    {memberCount} {memberCount === 1 ? 'persona' : 'personas'}
+                  </span>
+                </div>
+                {ownerRole ? (
+                  <p className="admin-role-desc">
+                    El propietario siempre puede hacer todo y no se puede editar.
+                  </p>
+                ) : (
+                  <p className="admin-role-desc">
+                    {role.builtinKey === 'admin'
+                      ? 'Rol base de administración. Puedes ajustar qué permisos conserva.'
+                      : role.builtinKey === 'member'
+                        ? 'Rol base de cualquier persona del espacio. Puedes ajustar sus permisos.'
+                        : 'Rol propio: solo tiene los permisos que marques.'}
+                  </p>
+                )}
+                <ul className="admin-role-perms">
+                  {WORKSPACE_PERMISSIONS.map((permission) => {
+                    const allowed = granted.includes(permission.key)
+                    return (
+                      <li key={permission.key} className={cn(allowed && 'is-granted')}>
+                        {allowed ? (
+                          <Check size={13} aria-hidden="true" />
+                        ) : (
+                          <X size={13} aria-hidden="true" />
+                        )}
+                        <span>{permission.label}</span>
+                      </li>
+                    )
+                  })}
+                </ul>
+                {canEdit && !ownerRole && (
+                  <div className="admin-role-actions">
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      onClick={() => setEditor({ role })}
+                    >
+                      <Pencil size={13} aria-hidden="true" />
+                      {role.builtin ? 'Editar permisos' : 'Editar'}
+                    </button>
+                    {!role.builtin && (
+                      <button
+                        type="button"
+                        className="btn-ghost btn-sm is-danger-text"
+                        onClick={() => void removeRole(role)}
+                        disabled={deletingId !== null}
+                      >
+                        {deletingId === role.id ? (
+                          <LoaderCircle size={13} className="spin" aria-hidden="true" />
+                        ) : (
+                          <Trash2 size={13} aria-hidden="true" />
+                        )}
+                        Eliminar
+                      </button>
+                    )}
+                  </div>
+                )}
+              </article>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className="admin-subsection">
+        <div className="admin-subsection-head">
+          <h4>Permisos por canal</h4>
+          <p>Revisa de un vistazo qué hereda cada canal y qué reglas tiene personalizadas.</p>
+        </div>
+        <div className="admin-channel-perm-grid">
+          {overview.channels.length === 0 && (
+            <p className="admin-empty">Este espacio todavía no tiene canales.</p>
+          )}
+          {overview.channels.map((channel) => {
+            const archived = Boolean(channel.archived)
+            return (
+              <article key={channel.id} className="admin-channel-perm-card">
+                <div className="admin-channel-perm-head">
+                  <div className="admin-channel-perm-title">
+                    <span className="admin-channel-icon" aria-hidden="true">
+                      {channel.channelType === 'forum' ? (
+                        <MessagesSquare size={16} />
+                      ) : channel.kind === 'private' ? (
+                        <Lock size={15} />
+                      ) : (
+                        <Hash size={16} />
+                      )}
+                    </span>
+                    <strong>#{channel.name}</strong>
+                    <span
+                      className={cn(
+                        'admin-badge',
+                        channel.kind === 'private' ? 'is-private' : 'is-public',
+                      )}
+                    >
+                      {channel.kind === 'private' ? 'Privado' : 'Público'}
+                    </span>
+                    {channel.channelType === 'forum' && <span className="admin-tag">Foro</span>}
+                    {archived && <span className="admin-badge is-inactive">Archivado</span>}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    onClick={() => onEditChannelPermissions(channel)}
+                  >
+                    <ShieldCheck size={14} aria-hidden="true" />
+                    Editar permisos
+                  </button>
+                </div>
+                <p className="admin-channel-perm-access">
+                  {channel.kind === 'private' ? (
+                    <>
+                      <Lock size={13} aria-hidden="true" />
+                      <span>
+                        Entran:{' '}
+                        <strong>
+                          {channelAccessText(
+                            channel.accessRoleIds ?? [],
+                            channel.accessUserIds ?? [],
+                            overview.roles,
+                            people,
+                          )}
+                        </strong>
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Users size={13} aria-hidden="true" />
+                      <span>Cualquier persona del espacio puede entrar y unirse.</span>
+                    </>
+                  )}
+                </p>
+                <div className="admin-channel-perm-list">
+                  {CHANNEL_PERMISSIONS.map((definition) => {
+                    const rule = channel.permissionOverrides?.[definition.key]
+                    const audience = channelPermissionAudience(
+                      definition.key,
+                      rule,
+                      overview.roles,
+                      people,
+                    )
+                    return (
+                      <div
+                        key={definition.key}
+                        className={cn('admin-channel-perm-row', rule && 'is-custom')}
+                      >
+                        <div className="admin-channel-perm-label">
+                          <strong>{definition.label}</strong>
+                          <span className={cn('perm-status', rule && 'is-custom')}>
+                            {rule ? 'Personalizado' : 'Heredado'}
+                          </span>
+                        </div>
+                        <span className="admin-channel-perm-audience">{audience.text}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </article>
+            )
+          })}
+        </div>
+        <p className="admin-hint">
+          El propietario del espacio siempre conserva todos los permisos de cada canal. Los cambios
+          en roles y permisos quedan registrados en la auditoría.
+        </p>
+      </div>
+
+      {editor && (
+        <RoleEditorModal
+          workspaceId={workspaceId}
+          role={editor.role}
+          onClose={() => setEditor(null)}
+          onToast={onToast}
+          onSaved={onDataChanged}
+        />
+      )}
+    </div>
+  )
+}
+
 function MembersTab({ workspaceId, overview, me, onToast, onDataChanged }: TabProps) {
   const [busyKey, setBusyKey] = useState<string | null>(null)
-  const actorRole = overview.members.find((member) => member.id === me.id)?.role ?? 'member'
+  const [rolesMember, setRolesMember] = useState<AdminMember | null>(null)
+  const actorRole = actorBaseRole(overview, me.id)
   const isOwner = actorRole === 'owner'
-  const canModerate = actorRole === 'owner' || actorRole === 'admin'
+  const canAssignRoles = actorRole === 'owner' || actorRole === 'admin'
+  const canManageMembers = canAssignRoles || overview.myPermissions.includes('manageMembers')
+  const canRemoveMembers = canAssignRoles || overview.myPermissions.includes('removeMembers')
 
   const run = async (
     key: string,
@@ -446,11 +1089,11 @@ function MembersTab({ workspaceId, overview, me, onToast, onDataChanged }: TabPr
         {overview.members.map((member) => {
           const isSelf = member.id === me.id
           const suspended = Boolean(member.suspendedAt)
-          const manageable =
-            canModerate &&
-            !isSelf &&
-            member.role !== 'owner' &&
-            !(actorRole === 'admin' && member.role === 'admin')
+          const protectedTarget =
+            member.role === 'owner' || (member.role === 'admin' && actorRole !== 'owner')
+          const canSuspendTarget = canManageMembers && !isSelf && !protectedTarget
+          const canRemoveTarget = canRemoveMembers && !isSelf && !protectedTarget
+          const customRoles = customRolesForMember(overview.roles, member.roleIds)
           const rowBusy = busyKey !== null
           return (
             <div key={member.id} className={cn('admin-member-row', suspended && 'is-suspended')}>
@@ -470,6 +1113,16 @@ function MembersTab({ workspaceId, overview, me, onToast, onDataChanged }: TabPr
                   <span className={cn('admin-role-badge', `is-${member.role}`)}>
                     {ROLE_LABELS[member.role]}
                   </span>
+                  {customRoles.map((role) => (
+                    <span key={role.id} className="admin-custom-role-chip">
+                      <span
+                        className="perm-dot"
+                        style={{ background: role.color }}
+                        aria-hidden="true"
+                      />
+                      {role.name}
+                    </span>
+                  ))}
                   {member.agent && <span className="admin-tag">Agente</span>}
                   {suspended && <span className="admin-badge is-danger">Suspendido</span>}
                   {!suspended && member.online && (
@@ -506,41 +1159,53 @@ function MembersTab({ workspaceId, overview, me, onToast, onDataChanged }: TabPr
                     <option value="owner">Propietario</option>
                   </select>
                 </label>
-                {manageable && (
-                  <>
-                    <button
-                      type="button"
-                      className="btn-ghost btn-sm"
-                      onClick={() => toggleSuspend(member)}
-                      disabled={rowBusy}
-                      aria-label={
-                        suspended ? `Reactivar a ${member.name}` : `Suspender a ${member.name}`
-                      }
-                    >
-                      {busyKey === `suspend-${member.id}` ? (
-                        <LoaderCircle size={14} className="spin" aria-hidden="true" />
-                      ) : suspended ? (
-                        <UserCheck size={14} aria-hidden="true" />
-                      ) : (
-                        <UserMinus size={14} aria-hidden="true" />
-                      )}
-                      {suspended ? 'Reactivar' : 'Suspender'}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-ghost btn-sm is-danger-text"
-                      onClick={() => removeMember(member)}
-                      disabled={rowBusy}
-                      aria-label={`Expulsar a ${member.name}`}
-                    >
-                      {busyKey === `remove-${member.id}` ? (
-                        <LoaderCircle size={14} className="spin" aria-hidden="true" />
-                      ) : (
-                        <Trash2 size={14} aria-hidden="true" />
-                      )}
-                      Expulsar
-                    </button>
-                  </>
+                {canAssignRoles && (
+                  <button
+                    type="button"
+                    className="btn-ghost btn-sm"
+                    onClick={() => setRolesMember(member)}
+                    disabled={rowBusy}
+                    aria-label={`Roles propios de ${member.name}`}
+                  >
+                    <UserPlus size={14} aria-hidden="true" />
+                    Roles
+                  </button>
+                )}
+                {canSuspendTarget && (
+                  <button
+                    type="button"
+                    className="btn-ghost btn-sm"
+                    onClick={() => toggleSuspend(member)}
+                    disabled={rowBusy}
+                    aria-label={
+                      suspended ? `Reactivar a ${member.name}` : `Suspender a ${member.name}`
+                    }
+                  >
+                    {busyKey === `suspend-${member.id}` ? (
+                      <LoaderCircle size={14} className="spin" aria-hidden="true" />
+                    ) : suspended ? (
+                      <UserCheck size={14} aria-hidden="true" />
+                    ) : (
+                      <UserMinus size={14} aria-hidden="true" />
+                    )}
+                    {suspended ? 'Reactivar' : 'Suspender'}
+                  </button>
+                )}
+                {canRemoveTarget && (
+                  <button
+                    type="button"
+                    className="btn-ghost btn-sm is-danger-text"
+                    onClick={() => removeMember(member)}
+                    disabled={rowBusy}
+                    aria-label={`Expulsar a ${member.name}`}
+                  >
+                    {busyKey === `remove-${member.id}` ? (
+                      <LoaderCircle size={14} className="spin" aria-hidden="true" />
+                    ) : (
+                      <Trash2 size={14} aria-hidden="true" />
+                    )}
+                    Expulsar
+                  </button>
                 )}
               </div>
             </div>
@@ -550,8 +1215,24 @@ function MembersTab({ workspaceId, overview, me, onToast, onDataChanged }: TabPr
       <p className="admin-hint">
         Al suspender o expulsar, la persona pierde el acceso al momento y deja de recibir mensajes.
         El propietario no puede ser suspendido ni expulsado; para cambiar de propietario, transfiere
-        la propiedad desde su rol.
+        la propiedad desde su rol. Usa «Roles» para asignar varios roles propios a una persona: sus
+        permisos son la unión de todos ellos.
       </p>
+      {rolesMember && (
+        <MemberRolesModal
+          workspaceId={workspaceId}
+          member={rolesMember}
+          roles={overview.roles}
+          onClose={() => setRolesMember(null)}
+          onToast={onToast}
+          onSaved={async () => {
+            await onDataChanged()
+            setRolesMember((current) =>
+              current ? (overview.members.find((item) => item.id === current.id) ?? current) : null,
+            )
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -780,7 +1461,13 @@ function InvitesTab({ workspaceId, overview, onToast, onDataChanged }: TabProps)
   )
 }
 
-function ChannelsTab({ workspaceId, overview, onToast, onDataChanged }: TabProps) {
+function ChannelsTab({
+  workspaceId,
+  overview,
+  onToast,
+  onDataChanged,
+  onEditChannelPermissions,
+}: TabProps) {
   const [busyId, setBusyId] = useState<string | null>(null)
 
   const toggleArchive = async (channelId: string, name: string, archived: boolean) => {
@@ -826,6 +1513,7 @@ function ChannelsTab({ workspaceId, overview, onToast, onDataChanged }: TabProps
         )}
         {overview.channels.map((channel) => {
           const archived = Boolean(channel.archived)
+          const canManage = channel.myPermissions?.manageChannel ?? true
           return (
             <div key={channel.id} className={cn('admin-channel-row', archived && 'is-archived')}>
               <span className="admin-channel-icon" aria-hidden="true">
@@ -859,22 +1547,42 @@ function ChannelsTab({ workspaceId, overview, onToast, onDataChanged }: TabProps
                   {formatRelativeShort(channel.createdAt)}
                 </span>
               </div>
-              <button
-                type="button"
-                className={cn('btn-sm', archived ? 'btn-secondary' : 'btn-ghost')}
-                onClick={() => void toggleArchive(channel.id, channel.name, archived)}
-                disabled={busyId !== null}
-                aria-label={archived ? `Desarchivar #${channel.name}` : `Archivar #${channel.name}`}
-              >
-                {busyId === channel.id ? (
-                  <LoaderCircle size={14} className="spin" aria-hidden="true" />
-                ) : archived ? (
-                  <ArchiveRestore size={14} aria-hidden="true" />
-                ) : (
-                  <Archive size={14} aria-hidden="true" />
-                )}
-                {archived ? 'Desarchivar' : 'Archivar'}
-              </button>
+              <div className="admin-channel-actions">
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => onEditChannelPermissions(channel)}
+                  disabled={!canManage}
+                  title={
+                    canManage
+                      ? 'Privacidad, acceso y permisos del canal'
+                      : 'No puedes gestionar este canal.'
+                  }
+                  aria-label={`Permisos de #${channel.name}`}
+                >
+                  <ShieldCheck size={14} aria-hidden="true" />
+                  Permisos
+                </button>
+                <button
+                  type="button"
+                  className={cn('btn-sm', archived ? 'btn-secondary' : 'btn-ghost')}
+                  onClick={() => void toggleArchive(channel.id, channel.name, archived)}
+                  disabled={busyId !== null || !canManage}
+                  title={canManage ? undefined : 'No puedes gestionar este canal.'}
+                  aria-label={
+                    archived ? `Desarchivar #${channel.name}` : `Archivar #${channel.name}`
+                  }
+                >
+                  {busyId === channel.id ? (
+                    <LoaderCircle size={14} className="spin" aria-hidden="true" />
+                  ) : archived ? (
+                    <ArchiveRestore size={14} aria-hidden="true" />
+                  ) : (
+                    <Archive size={14} aria-hidden="true" />
+                  )}
+                  {archived ? 'Desarchivar' : 'Archivar'}
+                </button>
+              </div>
             </div>
           )
         })}
@@ -1474,16 +2182,29 @@ export default function WorkspaceAdminPanel({
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [editingChannelId, setEditingChannelId] = useState<string | null>(null)
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const visibleTabs = useMemo(
+    () => (overview ? TABS.filter((tab) => canSeeAdminTab(tab.id, overview, me.id)) : TABS),
+    [overview, me.id],
+  )
 
   useEffect(() => {
     setActiveTab(initialTab)
   }, [initialTab])
 
   useEffect(() => {
-    const index = TABS.findIndex((tab) => tab.id === activeTab)
-    tabRefs.current[index]?.scrollIntoView({ block: 'nearest', inline: 'center' })
-  }, [activeTab])
+    if (!overview || loading) return
+    const firstTab = visibleTabs[0]
+    if (firstTab && !visibleTabs.some((tab) => tab.id === activeTab)) {
+      setActiveTab(firstTab.id)
+    }
+  }, [overview, loading, visibleTabs, activeTab])
+
+  useEffect(() => {
+    const index = visibleTabs.findIndex((tab) => tab.id === activeTab)
+    if (index >= 0) tabRefs.current[index]?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [activeTab, visibleTabs])
 
   const load = useCallback(
     async (silent = false) => {
@@ -1529,8 +2250,9 @@ export default function WorkspaceAdminPanel({
   }
 
   const selectTab = (index: number, focus = false) => {
-    const nextIndex = (index + TABS.length) % TABS.length
-    const tab = TABS[nextIndex]
+    if (visibleTabs.length === 0) return
+    const nextIndex = (index + visibleTabs.length) % visibleTabs.length
+    const tab = visibleTabs[nextIndex]
     if (!tab) return
     setActiveTab(tab.id)
     if (focus) tabRefs.current[nextIndex]?.focus()
@@ -1548,12 +2270,22 @@ export default function WorkspaceAdminPanel({
       selectTab(0, true)
     } else if (event.key === 'End') {
       event.preventDefault()
-      selectTab(TABS.length - 1, true)
+      selectTab(visibleTabs.length - 1, true)
     }
   }
 
   const tabProps: TabProps | null = overview
-    ? { workspaceId, overview, me, onToast, onDataChanged }
+    ? {
+        workspaceId,
+        overview,
+        me,
+        onToast,
+        onDataChanged,
+        onEditChannelPermissions: (channel) => setEditingChannelId(channel.id),
+      }
+    : null
+  const editingChannel = editingChannelId
+    ? (overview?.channels.find((channel) => channel.id === editingChannelId) ?? null)
     : null
 
   return (
@@ -1561,7 +2293,7 @@ export default function WorkspaceAdminPanel({
       title="Administrar espacio"
       subtitle={
         overview
-          ? `${overview.workspace.name} · ajustes, personas, invitaciones, canales, emojis, copias, importación y auditoría`
+          ? `${overview.workspace.name} · ajustes, personas, roles y permisos, invitaciones, canales, emojis, copias, importación y auditoría`
           : 'Cargando la administración del espacio…'
       }
       size="xl"
@@ -1585,7 +2317,7 @@ export default function WorkspaceAdminPanel({
     >
       <div className="admin-panel">
         <div className="admin-tabs" role="tablist" aria-label="Secciones de administración">
-          {TABS.map((tab, index) => {
+          {visibleTabs.map((tab, index) => {
             const Icon = tab.icon
             const selected = activeTab === tab.id
             return (
@@ -1624,7 +2356,7 @@ export default function WorkspaceAdminPanel({
               Reintentar
             </button>
           </div>
-        ) : tabProps ? (
+        ) : tabProps && visibleTabs.length > 0 ? (
           <div
             className="admin-tab-panel"
             role="tabpanel"
@@ -1633,6 +2365,7 @@ export default function WorkspaceAdminPanel({
           >
             {activeTab === 'general' && <GeneralTab {...tabProps} />}
             {activeTab === 'members' && <MembersTab {...tabProps} />}
+            {activeTab === 'roles' && <RolesPermissionsTab {...tabProps} />}
             {activeTab === 'invites' && <InvitesTab {...tabProps} />}
             {activeTab === 'channels' && <ChannelsTab {...tabProps} />}
             {activeTab === 'emojis' && <EmojisTab {...tabProps} />}
@@ -1658,8 +2391,26 @@ export default function WorkspaceAdminPanel({
             )}
             {activeTab === 'audit' && <AuditTab {...tabProps} />}
           </div>
+        ) : tabProps ? (
+          <p className="admin-empty">
+            No tienes secciones de administración disponibles con tus permisos actuales.
+          </p>
         ) : null}
       </div>
+      {editingChannel && overview && tabProps && (
+        <ChannelPermissionsModal
+          workspaceId={workspaceId}
+          channel={editingChannel}
+          roles={overview.roles}
+          members={overview.members}
+          currentUserId={me.id}
+          onClose={() => setEditingChannelId(null)}
+          onToast={onToast}
+          onSaved={async () => {
+            await onDataChanged()
+          }}
+        />
+      )}
     </Modal>
   )
 }

@@ -6,15 +6,15 @@ import zlib from 'node:zlib'
 
 const assetsDir = path.resolve(process.cwd(), 'apps', 'web', 'dist', 'assets')
 
-// Presupuesto revisado en el hito «Notificaciones finas y no molestar»:
-// sube 10 KB JS, 1 KB CSS y 11 KB el total para los niveles por canal y
-// espacio, No molestar con días, sonidos propios, avisos agrupados, badge,
-// agentes silenciados y contadores con punto de menciones. Justificación en
-// docs/PLAN.md.
+// Presupuesto revisado en el hito «Roles y permisos por canal»: sube 5 KB JS,
+// 1 KB CSS y 6 KB el total para roles propios, asignación múltiple, editor de
+// roles, permisos por canal con herencia y sobrescritura, acceso privado por
+// personas y roles, panel «quién puede hacer qué» y avisos de solo lectura.
+// Medición y justificación en docs/PLAN.md.
 const BUDGETS = {
-  js: 258 * 1024,
-  css: 57 * 1024,
-  total: 315 * 1024,
+  js: 263 * 1024,
+  css: 58 * 1024,
+  total: 320 * 1024,
 }
 
 function formatSize(bytes) {

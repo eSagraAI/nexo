@@ -12,8 +12,8 @@ import { HttpError } from '../errors.js'
 import { deleteForumTopic, getTopicRowByMessageId, logForumAudit } from '../forums.js'
 import { type AppDeps, numericQuery, param, parseBody, requireUser } from '../http.js'
 import { createMessage } from '../message-service.js'
+import { isWorkspaceModerator, requireChannelPermission } from '../permissions.js'
 import {
-  getMembership,
   getMessageDetail,
   getThread,
   listChannelMessages,
@@ -225,8 +225,7 @@ export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void
       hub.emitToChannel(row.channel_id, { type: 'forum.refresh', channelId: row.channel_id })
       return { ok: true }
     }
-    const membership = getMembership(db, row.workspace_id, user.id)
-    const canModerate = membership?.role === 'owner' || membership?.role === 'admin'
+    const canModerate = isWorkspaceModerator(db, channel, user.id)
     if (row.user_id !== user.id && !canModerate) {
       throw new HttpError(403, 'No tienes permiso para eliminar este mensaje.')
     }
@@ -291,6 +290,15 @@ export function registerMessageRoutes(app: FastifyInstance, deps: AppDeps): void
     const channel = requireChannelMember(db, row.channel_id, user.id)
     if (channel.archived_at) {
       throw new HttpError(400, 'Este canal está archivado. Desarchívalo para reaccionar.')
+    }
+    if (channel.kind !== 'dm') {
+      requireChannelPermission(
+        db,
+        channel,
+        user.id,
+        'react',
+        'No tienes permiso para reaccionar en este canal.',
+      )
     }
     if (row.deleted_at) throw new HttpError(400, 'No puedes reaccionar a un mensaje eliminado.')
     let emoji = input.emoji

@@ -14,13 +14,19 @@ interface ModalProps {
 
 export function Modal({ title, subtitle, onClose, children, footer, size = 'md' }: ModalProps) {
   const cardRef = useRef<HTMLDivElement>(null)
+  const layerRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
 
   useEffect(() => {
     const previousFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const isTopLayer = () => {
+      const layers = document.querySelectorAll('.modal-layer')
+      return layers[layers.length - 1] === layerRef.current
+    }
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTopLayer()) return
       if (event.key === 'Escape') {
         closeRef.current()
         return
@@ -39,7 +45,7 @@ export function Modal({ title, subtitle, onClose, children, footer, size = 'md' 
   }, [])
 
   return (
-    <div className="modal-layer">
+    <div className="modal-layer" ref={layerRef}>
       <button type="button" className="modal-scrim" aria-label="Cerrar" onClick={onClose} />
       <div
         className={cn('modal-card', `modal-${size}`)}

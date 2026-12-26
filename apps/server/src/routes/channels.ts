@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { DM_GROUP_MAX_MEMBERS, DM_NAME_MAX_LENGTH } from '@nexo/shared'
+import {
+  type ChannelPermissionOverrides,
+  DM_GROUP_MAX_MEMBERS,
+  DM_NAME_MAX_LENGTH,
+} from '@nexo/shared'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { logWorkspaceAudit } from '../audit.js'
@@ -7,6 +11,18 @@ import { all, get, run, tx } from '../db.js'
 import { HttpError } from '../errors.js'
 import { logForumAudit } from '../forums.js'
 import { type AppDeps, param, parseBody, requireUser } from '../http.js'
+import {
+  getChannelAccess,
+  getMemberRoleIds,
+  hasWorkspacePermission,
+  parseChannelPermissionOverrides,
+  requireChannelPermission,
+  serializeChannelPermissionOverrides,
+  setChannelAccess,
+  syncPrivateChannelMembers,
+  validateRoleIds,
+  validateWorkspaceUserIds,
+} from '../permissions.js'
 import {
   type ChannelRow,
   getChannelById,
@@ -17,7 +33,6 @@ import {
   isChannelMember,
   listFavoriteIds,
   requireChannelMember,
-  requireWorkspaceAdmin,
   requireWorkspaceMember,
 } from '../store.js'
 import { insertChannelRecords, resolveChannelTemplate } from '../templates.js'
@@ -43,6 +58,30 @@ const createChannelSchema = z.object({
     .regex(/^#[0-9a-fA-F]{6}$/, 'Usa un color con formato #RRGGBB.')
     .optional(),
   templateId: z.string().trim().min(1).max(120).optional(),
+  accessRoleIds: z.array(z.string().trim().min(1).max(120)).max(100).optional(),
+  accessUserIds: z.array(z.string().trim().min(1).max(120)).max(500).optional(),
+})
+
+const permissionRuleSchema = z.object({
+  roleIds: z.array(z.string().trim().min(1).max(120)).max(100),
+  userIds: z.array(z.string().trim().min(1).max(120)).max(500),
+})
+
+const permissionOverridesSchema = z
+  .object({
+    write: permissionRuleSchema.optional(),
+    react: permissionRuleSchema.optional(),
+    openThreads: permissionRuleSchema.optional(),
+    invite: permissionRuleSchema.optional(),
+    manageChannel: permissionRuleSchema.optional(),
+  })
+  .strict()
+
+const channelPermissionsSchema = z.object({
+  kind: z.enum(['public', 'private']).optional(),
+  accessRoleIds: z.array(z.string().trim().min(1).max(120)).max(100).optional(),
+  accessUserIds: z.array(z.string().trim().min(1).max(120)).max(500).optional(),
+  permissionOverrides: permissionOverridesSchema.optional(),
 })
 
 const addMemberSchema = z.object({
@@ -87,13 +126,20 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
   app.post('/api/workspaces/:id/channels', async (request, reply) => {
     const user = requireUser(request, db)
     const workspaceId = param(request, 'id')
-    const membership = requireWorkspaceMember(db, workspaceId, user.id)
+    requireWorkspaceMember(db, workspaceId, user.id)
     const workspace = getWorkspaceById(db, workspaceId)
     if (!workspace) throw new HttpError(404, 'Espacio no encontrado.')
-    if (membership.role === 'member' && workspace.allow_member_channel_creation !== 1) {
+    if (
+      !hasWorkspacePermission(db, workspaceId, user.id, 'manageChannels') &&
+      workspace.allow_member_channel_creation !== 1
+    ) {
       throw new HttpError(403, 'Solo los administradores pueden crear canales en este espacio.')
     }
     const input = parseBody(createChannelSchema, request.body)
+    const accessRoleIds = input.accessRoleIds ?? []
+    const accessUserIds = input.accessUserIds ?? []
+    validateRoleIds(db, workspaceId, accessRoleIds)
+    validateWorkspaceUserIds(db, workspaceId, accessUserIds)
     const template = input.templateId
       ? resolveChannelTemplate(db, workspaceId, input.templateId, user.id)
       : null
@@ -128,6 +174,8 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
         postPermission,
         pinnedMessages: template?.data.pinnedMessages,
         guide: template?.data.guide,
+        accessRoleIds,
+        accessUserIds,
         now,
       })
       logWorkspaceAudit(
@@ -211,6 +259,14 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
       if ((current?.count ?? 0) >= DM_GROUP_MAX_MEMBERS) {
         throw new HttpError(400, `Un grupo puede tener hasta ${DM_GROUP_MAX_MEMBERS} personas.`)
       }
+    } else {
+      requireChannelPermission(
+        db,
+        channel,
+        user.id,
+        'invite',
+        'No tienes permiso para invitar personas a este canal.',
+      )
     }
     const input = parseBody(addMemberSchema, request.body)
     const target = getMembership(db, channel.workspace_id, input.userId)
@@ -222,13 +278,24 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
       input.userId,
     )
     if (!existing) {
-      run(
-        db,
-        `INSERT INTO channel_members (channel_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`,
-        channelId,
-        input.userId,
-        new Date().toISOString(),
-      )
+      const now = new Date().toISOString()
+      tx(db, () => {
+        run(
+          db,
+          `INSERT INTO channel_members (channel_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`,
+          channelId,
+          input.userId,
+          now,
+        )
+        if (channel.kind === 'private') {
+          run(
+            db,
+            'INSERT OR IGNORE INTO channel_access_users (channel_id, user_id) VALUES (?, ?)',
+            channelId,
+            input.userId,
+          )
+        }
+      })
       hub.emitToUsers([input.userId], { type: 'workspace.refresh' })
       hub.emitToChannel(channelId, { type: 'workspace.refresh' }, { exceptUserId: input.userId })
     }
@@ -300,27 +367,43 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
       return { ok: true }
     }
     if (targetUserId !== user.id) {
-      const myChannelRole =
-        get<{ role: string }>(
-          db,
-          'SELECT role FROM channel_members WHERE channel_id = ? AND user_id = ?',
-          channelId,
-          user.id,
-        )?.role ?? 'member'
-      const myWorkspaceRole = getMembership(db, channel.workspace_id, user.id)?.role ?? 'member'
-      const canRemove =
-        myChannelRole === 'owner' || myWorkspaceRole === 'owner' || myWorkspaceRole === 'admin'
-      if (!canRemove) throw new HttpError(403, 'No tienes permiso para quitar a esa persona.')
+      requireChannelPermission(
+        db,
+        channel,
+        user.id,
+        'manageChannel',
+        'No tienes permiso para quitar a esa persona.',
+      )
+      if (channel.kind === 'private') {
+        const targetAccess = getChannelAccess(db, channelId)
+        const targetRoleIds = getMemberRoleIds(db, channel.workspace_id, targetUserId)
+        if (targetRoleIds.some((roleId) => targetAccess.roleIds.includes(roleId))) {
+          throw new HttpError(
+            400,
+            'Esa persona sigue teniendo acceso por un rol permitido. Cambia los roles del canal.',
+          )
+        }
+      }
     }
     if (targetUserId === user.id && channel.kind === 'public' && channel.name === 'general') {
       throw new HttpError(400, 'No puedes salir de #general.')
     }
-    run(
-      db,
-      'DELETE FROM channel_members WHERE channel_id = ? AND user_id = ?',
-      channelId,
-      targetUserId,
-    )
+    tx(db, () => {
+      run(
+        db,
+        'DELETE FROM channel_members WHERE channel_id = ? AND user_id = ?',
+        channelId,
+        targetUserId,
+      )
+      if (channel.kind === 'private') {
+        run(
+          db,
+          'DELETE FROM channel_access_users WHERE channel_id = ? AND user_id = ?',
+          channelId,
+          targetUserId,
+        )
+      }
+    })
     hub.emitToUsers([targetUserId], { type: 'workspace.refresh' })
     hub.emitToChannel(channelId, { type: 'workspace.refresh' })
     return { ok: true }
@@ -409,7 +492,8 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
     const channelId = param(request, 'id')
     const channel = getChannelById(db, channelId)
     if (!channel || channel.kind === 'dm') throw new HttpError(404, 'Canal no encontrado.')
-    requireWorkspaceAdmin(db, channel.workspace_id, user.id)
+    requireWorkspaceMember(db, channel.workspace_id, user.id)
+    requireChannelPermission(db, channel, user.id, 'manageChannel')
     if (!channel.archived_at) {
       const timestamp = deps.now().toISOString()
       tx(db, () => {
@@ -443,7 +527,8 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
     const channelId = param(request, 'id')
     const channel = getChannelById(db, channelId)
     if (!channel || channel.kind === 'dm') throw new HttpError(404, 'Canal no encontrado.')
-    requireWorkspaceAdmin(db, channel.workspace_id, user.id)
+    requireWorkspaceMember(db, channel.workspace_id, user.id)
+    requireChannelPermission(db, channel, user.id, 'manageChannel')
     if (channel.archived_at) {
       const timestamp = deps.now().toISOString()
       tx(db, () => {
@@ -467,6 +552,91 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
       })
       hub.emitToWorkspace(channel.workspace_id, { type: 'workspace.refresh' })
     }
+    return getChannelSummary(db, channelId, user.id)
+  })
+
+  app.patch('/api/channels/:id/permissions', async (request) => {
+    const user = requireUser(request, db)
+    const channelId = param(request, 'id')
+    const channel = getChannelById(db, channelId)
+    if (!channel || channel.kind === 'dm') throw new HttpError(404, 'Canal no encontrado.')
+    requireWorkspaceMember(db, channel.workspace_id, user.id)
+    requireChannelPermission(db, channel, user.id, 'manageChannel')
+    const input = parseBody(channelPermissionsSchema, request.body ?? {})
+    validateRoleIds(db, channel.workspace_id, input.accessRoleIds ?? [])
+    validateWorkspaceUserIds(db, channel.workspace_id, input.accessUserIds ?? [])
+    const nextOverrides: ChannelPermissionOverrides | null =
+      input.permissionOverrides === undefined
+        ? null
+        : parseChannelPermissionOverrides(input.permissionOverrides)
+    if (nextOverrides) {
+      for (const rule of Object.values(nextOverrides)) {
+        if (!rule) continue
+        validateRoleIds(db, channel.workspace_id, rule.roleIds)
+        validateWorkspaceUserIds(db, channel.workspace_id, rule.userIds)
+      }
+    }
+    const nextKind = input.kind ?? channel.kind
+    const timestamp = deps.now().toISOString()
+    tx(db, () => {
+      if (nextKind !== channel.kind) {
+        run(db, 'UPDATE channels SET kind = ? WHERE id = ?', nextKind, channelId)
+        if (nextKind === 'private') {
+          if (input.accessRoleIds === undefined && input.accessUserIds === undefined) {
+            setChannelAccess(db, channelId, {
+              roleIds: [],
+              userIds: getChannelMemberIds(db, channelId),
+            })
+          } else {
+            setChannelAccess(db, channelId, {
+              roleIds: input.accessRoleIds ?? [],
+              userIds: input.accessUserIds ?? [],
+            })
+          }
+          syncPrivateChannelMembers(db, channelId, timestamp)
+        } else {
+          run(db, 'DELETE FROM channel_access_roles WHERE channel_id = ?', channelId)
+          run(db, 'DELETE FROM channel_access_users WHERE channel_id = ?', channelId)
+        }
+      } else if (
+        nextKind === 'private' &&
+        (input.accessRoleIds !== undefined || input.accessUserIds !== undefined)
+      ) {
+        const current = getChannelAccess(db, channelId)
+        setChannelAccess(db, channelId, {
+          roleIds: input.accessRoleIds ?? current.roleIds,
+          userIds: input.accessUserIds ?? current.userIds,
+        })
+        syncPrivateChannelMembers(db, channelId, timestamp)
+      }
+      if (nextOverrides) {
+        run(
+          db,
+          'UPDATE channels SET permission_overrides = ? WHERE id = ?',
+          serializeChannelPermissionOverrides(nextOverrides),
+          channelId,
+        )
+      }
+      logWorkspaceAudit(
+        db,
+        {
+          workspaceId: channel.workspace_id,
+          actorId: user.id,
+          actorName: user.name,
+          type: 'channel.permissions',
+          summary: `Cambió la privacidad o los permisos del canal #${channel.name}.`,
+          data: {
+            channelId,
+            kind: nextKind,
+            accessRoleIds: input.accessRoleIds ?? null,
+            accessUserIds: input.accessUserIds ?? null,
+            permissionOverrides: nextOverrides,
+          },
+        },
+        timestamp,
+      )
+    })
+    hub.emitToWorkspace(channel.workspace_id, { type: 'workspace.refresh' })
     return getChannelSummary(db, channelId, user.id)
   })
 

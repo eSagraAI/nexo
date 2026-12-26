@@ -931,6 +931,82 @@ const migrations: Migration[] = [
         ADD COLUMN broadcast TEXT CHECK (broadcast IN ('here', 'channel'));
     `,
   },
+  {
+    version: 17,
+    sql: `
+      CREATE TABLE workspace_roles (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        color TEXT NOT NULL DEFAULT '#2f8f7a',
+        permissions TEXT NOT NULL DEFAULT '[]',
+        builtin_key TEXT CHECK (builtin_key IN ('owner', 'admin', 'member')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_workspace_roles_workspace ON workspace_roles(workspace_id);
+      CREATE UNIQUE INDEX idx_workspace_roles_builtin
+        ON workspace_roles(workspace_id, builtin_key)
+        WHERE builtin_key IS NOT NULL;
+      CREATE UNIQUE INDEX idx_workspace_roles_name
+        ON workspace_roles(workspace_id, lower(name));
+
+      INSERT INTO workspace_roles
+        (id, workspace_id, name, color, permissions, builtin_key, created_at, updated_at)
+      SELECT
+        'role-' || w.id || '-owner', w.id, 'Propietario', '#2f8f7a',
+        '["manageChannels","manageMembers","removeMembers","createInvites","manageAgents","moderateMessages","viewAudit","useCalls"]',
+        'owner', w.created_at, w.created_at
+      FROM workspaces w;
+      INSERT INTO workspace_roles
+        (id, workspace_id, name, color, permissions, builtin_key, created_at, updated_at)
+      SELECT
+        'role-' || w.id || '-admin', w.id, 'Administrador', '#5b7fc7',
+        '["manageChannels","manageMembers","removeMembers","createInvites","manageAgents","moderateMessages","viewAudit","useCalls"]',
+        'admin', w.created_at, w.created_at
+      FROM workspaces w;
+      INSERT INTO workspace_roles
+        (id, workspace_id, name, color, permissions, builtin_key, created_at, updated_at)
+      SELECT
+        'role-' || w.id || '-member', w.id, 'Miembro', '#6b7280', '["useCalls"]',
+        'member', w.created_at, w.created_at
+      FROM workspaces w;
+
+      CREATE TABLE workspace_member_roles (
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        role_id TEXT NOT NULL REFERENCES workspace_roles(id) ON DELETE CASCADE,
+        assigned_at TEXT NOT NULL,
+        PRIMARY KEY (workspace_id, user_id, role_id)
+      );
+      CREATE INDEX idx_workspace_member_roles_user ON workspace_member_roles(user_id);
+      CREATE INDEX idx_workspace_member_roles_role ON workspace_member_roles(role_id);
+
+      INSERT OR IGNORE INTO workspace_member_roles (workspace_id, user_id, role_id, assigned_at)
+      SELECT wm.workspace_id, wm.user_id, wr.id, wm.joined_at
+      FROM workspace_members wm
+      JOIN workspace_roles wr
+        ON wr.workspace_id = wm.workspace_id AND wr.builtin_key = wm.role;
+
+      ALTER TABLE channels ADD COLUMN permission_overrides TEXT NOT NULL DEFAULT '{}';
+
+      CREATE TABLE channel_access_roles (
+        channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+        role_id TEXT NOT NULL REFERENCES workspace_roles(id) ON DELETE CASCADE,
+        PRIMARY KEY (channel_id, role_id)
+      );
+      CREATE TABLE channel_access_users (
+        channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        PRIMARY KEY (channel_id, user_id)
+      );
+      INSERT OR IGNORE INTO channel_access_users (channel_id, user_id)
+      SELECT cm.channel_id, cm.user_id
+      FROM channel_members cm
+      JOIN channels c ON c.id = cm.channel_id
+      WHERE c.kind = 'private';
+    `,
+  },
 ]
 
 export function openDatabase(dbPath: string): Db {

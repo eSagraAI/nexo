@@ -28,6 +28,7 @@ import {
 import { z } from 'zod'
 import { all, type Db, get, run } from './db.js'
 import { HttpError } from './errors.js'
+import { setChannelAccess, syncPrivateChannelMembers } from './permissions.js'
 import { type ChannelRow, requireWorkspaceAdmin } from './store.js'
 import { normalizeChannelName } from './workspace-service.js'
 
@@ -432,6 +433,8 @@ export interface InsertChannelInput {
   postPermission: 'everyone' | 'moderators'
   pinnedMessages?: string[]
   guide?: string
+  accessRoleIds?: string[]
+  accessUserIds?: string[]
   now: string
 }
 
@@ -461,6 +464,13 @@ export function insertChannelRecords(db: Db, input: InsertChannelInput): string 
     input.actorId,
     input.now,
   )
+  if (input.kind === 'private') {
+    setChannelAccess(db, channelId, {
+      roleIds: input.accessRoleIds ?? [],
+      userIds: [...new Set([input.actorId, ...(input.accessUserIds ?? [])])],
+    })
+    syncPrivateChannelMembers(db, channelId, input.now)
+  }
   if (input.channelType === 'chat') {
     const welcome: string[] = [...(input.pinnedMessages ?? [])]
     const guide = input.guide?.trim()
