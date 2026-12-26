@@ -2,11 +2,12 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type {
-  AdminOverviewResponse,
-  AgentSummary,
-  ChannelSummary,
-  WorkspaceRoleInfo,
+import {
+  type AdminOverviewResponse,
+  type AgentSummary,
+  type ChannelSummary,
+  WORKSPACE_PERMISSION_KEYS,
+  type WorkspaceRoleInfo,
 } from '@nexo/shared'
 import type { FastifyInstance } from 'fastify'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -28,7 +29,7 @@ beforeEach(async () => {
   app = await buildApp({
     config: {
       dataDir: tempDir,
-      dbPath: ':memory:',
+      dbPath: path.join(tempDir, 'nexo-test.db'),
       uploadsDir: path.join(tempDir, 'uploads'),
       webDistDir: path.join(tempDir, 'missing-web'),
       logger: false,
@@ -347,6 +348,14 @@ describe('roles propios del espacio', () => {
     expect(overview.audit.map((entry) => entry.type)).toEqual(
       expect.arrayContaining(['role.created', 'role.updated', 'role.deleted', 'member.roles']),
     )
+  })
+
+  it('el propietario siempre conserva todos los permisos aunque tenga roles propios sin permisos', async () => {
+    const { alice } = await setup()
+    const empty = await createRole(alice, { name: 'Sin permisos', permissions: [] })
+    expect((await assignRoles(alice, alice.user.id, [empty.id])).statusCode).toBe(200)
+    const boot = await bootstrap(app, alice)
+    expect(boot.myPermissions).toEqual([...WORKSPACE_PERMISSION_KEYS])
   })
 
   it('transfiere la propiedad manteniendo el rol base correcto en las asignaciones', async () => {
@@ -751,6 +760,64 @@ describe('canales privados con personas y roles permitidos', () => {
       accessUserIds: ['no-existe'],
     })
     expect(invalidUser.statusCode).toBe(400)
+  })
+
+  it('permite expulsar de un canal privado a un miembro que tiene un rol con acceso', async () => {
+    const { alice, bob, carol } = await setup()
+    const design = await createRole(alice, { name: 'Diseño', permissions: [] })
+    expect((await assignRoles(alice, bob.user.id, [design.id])).statusCode).toBe(200)
+    const secret = await createChannel(alice, 'con-rol', {
+      kind: 'private',
+      accessRoleIds: [design.id],
+      accessUserIds: [carol.user.id],
+    })
+    expect(secret.memberIds).toEqual(
+      expect.arrayContaining([alice.user.id, bob.user.id, carol.user.id]),
+    )
+
+    const removeBob = await api(
+      app,
+      alice,
+      'DELETE',
+      `/api/channels/${secret.id}/members/${bob.user.id}`,
+    )
+    expect(removeBob.statusCode, removeBob.body).toBe(200)
+    expect((await api(app, bob, 'GET', `/api/channels/${secret.id}/messages`)).statusCode).toBe(404)
+    const summary = (await bootstrap(app, alice)).channels.find(
+      (channel) => channel.id === secret.id,
+    )
+    expect(summary?.memberIds).not.toContain(bob.user.id)
+    expect(summary?.memberIds).toEqual(expect.arrayContaining([alice.user.id, carol.user.id]))
+    // El acceso por rol sigue configurado para el resto de personas con ese rol.
+    expect(summary?.accessRoleIds).toContain(design.id)
+  })
+
+  it('añade a channel_members si la persona ya estaba en la lista de acceso de un canal privado', async () => {
+    const { alice, carol } = await setup()
+    const secret = await createChannel(alice, 'solo-acceso', {
+      kind: 'private',
+      accessUserIds: [carol.user.id],
+    })
+    // Simula una lista de acceso con la persona presente pero sin fila activa.
+    const raw = new DatabaseSync(path.join(tempDir, 'nexo-test.db'))
+    raw
+      .prepare('DELETE FROM channel_members WHERE channel_id = ? AND user_id = ?')
+      .run(secret.id, carol.user.id)
+    raw.close()
+    expect((await bootstrap(app, carol)).channels.some((channel) => channel.id === secret.id)).toBe(
+      false,
+    )
+
+    const added = await api(app, alice, 'POST', `/api/channels/${secret.id}/members`, {
+      userId: carol.user.id,
+    })
+    expect(added.statusCode, added.body).toBe(200)
+    const summary = added.json() as ChannelSummary
+    expect(summary.memberIds).toContain(carol.user.id)
+    expect(summary.accessUserIds).toContain(carol.user.id)
+    expect((await bootstrap(app, carol)).channels.some((channel) => channel.id === secret.id)).toBe(
+      true,
+    )
   })
 
   it('no da acceso automático al propietario en canales privados ajenos', async () => {

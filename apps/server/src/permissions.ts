@@ -244,6 +244,9 @@ export function getEffectiveWorkspacePermissions(
     userId,
   )
   if (!membership) return []
+  // El propietario del espacio siempre conserva todos los permisos. No se
+  // consultan sus roles propios ni el rol base `owner` (inmutable): esta regla
+  // garantiza que nunca pierda el control del espacio.
   if (membership.role === 'owner') return [...WORKSPACE_PERMISSION_KEYS]
   const permissions = new Set<WorkspacePermissionKey>()
   const roleIds = new Set(getMemberRoleIds(db, workspaceId, userId))

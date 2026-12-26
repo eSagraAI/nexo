@@ -13,7 +13,6 @@ import { logForumAudit } from '../forums.js'
 import { type AppDeps, param, parseBody, requireUser } from '../http.js'
 import {
   getChannelAccess,
-  getMemberRoleIds,
   hasWorkspacePermission,
   parseChannelPermissionOverrides,
   requireChannelPermission,
@@ -277,25 +276,31 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
       channelId,
       input.userId,
     )
-    if (!existing) {
-      const now = new Date().toISOString()
-      tx(db, () => {
+    const now = new Date().toISOString()
+    let addedMember = false
+    tx(db, () => {
+      if (channel.kind === 'private') {
+        // La lista de acceso y los miembros activos van juntos: si la persona ya
+        // estaba en channel_access_users, igualmente debe existir en channel_members.
         run(
           db,
-          `INSERT INTO channel_members (channel_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`,
+          'INSERT OR IGNORE INTO channel_access_users (channel_id, user_id) VALUES (?, ?)',
+          channelId,
+          input.userId,
+        )
+      }
+      if (!existing) {
+        const inserted = run(
+          db,
+          `INSERT OR IGNORE INTO channel_members (channel_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`,
           channelId,
           input.userId,
           now,
         )
-        if (channel.kind === 'private') {
-          run(
-            db,
-            'INSERT OR IGNORE INTO channel_access_users (channel_id, user_id) VALUES (?, ?)',
-            channelId,
-            input.userId,
-          )
-        }
-      })
+        addedMember = inserted.changes > 0
+      }
+    })
+    if (addedMember) {
       hub.emitToUsers([input.userId], { type: 'workspace.refresh' })
       hub.emitToChannel(channelId, { type: 'workspace.refresh' }, { exceptUserId: input.userId })
     }
@@ -374,16 +379,6 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
         'manageChannel',
         'No tienes permiso para quitar a esa persona.',
       )
-      if (channel.kind === 'private') {
-        const targetAccess = getChannelAccess(db, channelId)
-        const targetRoleIds = getMemberRoleIds(db, channel.workspace_id, targetUserId)
-        if (targetRoleIds.some((roleId) => targetAccess.roleIds.includes(roleId))) {
-          throw new HttpError(
-            400,
-            'Esa persona sigue teniendo acceso por un rol permitido. Cambia los roles del canal.',
-          )
-        }
-      }
     }
     if (targetUserId === user.id && channel.kind === 'public' && channel.name === 'general') {
       throw new HttpError(400, 'No puedes salir de #general.')
@@ -396,6 +391,8 @@ export function registerChannelRoutes(app: FastifyInstance, deps: AppDeps): void
         targetUserId,
       )
       if (channel.kind === 'private') {
+        // El acceso por rol es compartido: no se toca channel_access_roles.
+        // Se quita la pertenencia activa y el acceso individual si existía.
         run(
           db,
           'DELETE FROM channel_access_users WHERE channel_id = ? AND user_id = ?',
