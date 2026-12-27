@@ -19,7 +19,7 @@ Cada actualización se firma con una clave propia del updater de Tauri. Esa firm
 - **Errores legibles:** si falla la red, la descarga, la firma o la instalación, el modal muestra un mensaje claro, indica que no se ha tocado nada y ofrece un enlace a la release en GitHub para descargar el instalador a mano.
 - **Comprobación manual:** en **Ajustes** (menú del avatar → **Ajustes**, o `Ctrl/Cmd+K` → **Abrir ajustes**) aparece la versión instalada y el botón **Buscar actualizaciones**. También está en el menú nativo **Ayuda → Buscar actualizaciones** y en la paleta de comandos (`Ctrl/Cmd+K` → **Buscar actualizaciones**). En el navegador web la sección de actualizaciones explica que solo están disponibles en la app de escritorio.
 
-> **Primera vez:** el instalador 0.2.1 no incluye el updater. Quien tenga 0.2.1 debe instalar 0.3.0 una vez a mano; a partir de 0.3.0 las versiones siguientes se actualizan solas.
+> **Primera vez:** el instalador 0.2.1 no incluye el updater. Quien tenga 0.3.0 recibe la 0.4.0 por el updater; quien tenga 0.2.1 o anterior debe instalar la 0.4.0 una vez a mano. A partir de 0.3.0 las versiones siguientes se actualizan solas.
 
 ## Claves del updater
 
@@ -46,12 +46,13 @@ La clave pública generada se pega tal cual (contenido del `.key.pub`, una sola 
 
 ## Compilar y publicar una release
 
-El script `scripts/release.mjs` (`pnpm release`) hace el flujo completo. Antes de usarlo, la versión debe estar subida en todos los sitios (lo normal es preparar una PR de versión en `dev`, fusionarla en `main` y actualizar `main` en local):
+El script `scripts/release.mjs` (`pnpm release`) hace el flujo completo. Antes de usarlo, la versión debe estar subida a mano en todos los sitios (lo normal es preparar una PR de versión en `dev`, fusionarla en `main` y actualizar `main` en local). `pnpm release` no cambia estos archivos: valida las versiones que se indican abajo, salvo `Cargo.lock`, que se gestiona como se explica:
 
 - `package.json` raíz y `package.json` de `apps/server`, `apps/web`, `apps/desktop`, `apps/demo-agent`, `packages/shared` y `packages/acp`.
 - `NEXO_VERSION` en `packages/shared/src/index.ts` y `AGENT_VERSION` en `apps/demo-agent/src/index.ts`.
-- `version` en `apps/desktop/src-tauri/Cargo.toml`, `apps/desktop/src-tauri/Cargo.lock` y `apps/desktop/src-tauri/tauri.conf.json` (también el título de la ventana si se quiere coherente antes del primer arranque).
-- Notas de la release en `docs/releases/<versión>.md` (por ejemplo `docs/releases/0.3.0.md`). El script falla si falta o es demasiado corta.
+- `version` en `apps/desktop/src-tauri/Cargo.toml` y `apps/desktop/src-tauri/tauri.conf.json` (también el título de la ventana si se quiere coherente antes del primer arranque). El script valida las dos.
+- `version` del paquete `nexo-desktop` en `apps/desktop/src-tauri/Cargo.lock` (bloque `nexo-desktop`). Se sube a mano en la misma PR de versión. El script no modifica ni valida `Cargo.lock`: la versión de la app sale de `Cargo.toml`, y al compilar Cargo actualiza el lock si no coincide.
+- Notas de la release en `docs/releases/<versión>.md` (por ejemplo `docs/releases/0.4.0.md`). El script falla si falta o es demasiado corta.
 
 Entorno necesario: Node.js 24, pnpm 11, Rust con el target `x86_64-pc-windows-msvc`, Visual Studio Build Tools 2022 con «Desarrollo para escritorio con C++», Windows SDK, `gh` autenticado (`gh auth status`) y la clave privada del updater.
 
@@ -72,7 +73,7 @@ Si `TAURI_SIGNING_PRIVATE_KEY` no está definida, el script usa `%USERPROFILE%\.
 
 ### Qué hace `pnpm release`
 
-1. Comprueba que todas las versiones y el endpoint coinciden, que existen las notas y que hay clave de firma.
+1. Comprueba que coinciden las versiones de los siete `package.json`, `tauri.conf.json`, `Cargo.toml`, `NEXO_VERSION` y `AGENT_VERSION`, que el endpoint es el correcto, que existen las notas y que hay clave de firma. No revisa `Cargo.lock`: esa entrada se mantiene a mano en la PR de versión.
 2. Ejecuta `pnpm desktop:build` con `TAURI_SIGNING_PRIVATE_KEY`. Eso compila la web, el servidor, los recursos incrustados y Tauri con `createUpdaterArtifacts: true`.
 3. Copia a `releases/` el instalador y los artefactos firmados que genera Tauri (`copy-installer.mjs`).
 4. Genera `releases/latest.json` con la firma, la URL de descarga, el tamaño y las notas.
@@ -93,13 +94,13 @@ Con `createUpdaterArtifacts: true`, Tauri puede generar la firma junto al propio
 
 ```json
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "notes": "Notas de la release en Markdown…",
-  "pub_date": "2026-12-20T12:00:00.000Z",
+  "pub_date": "2026-12-27T12:00:00.000Z",
   "platforms": {
     "windows-x86_64": {
       "signature": "contenido del archivo .sig…",
-      "url": "https://github.com/eSagraAI/nexo/releases/download/v0.3.0/Nexo_0.3.0_x64-setup.exe",
+      "url": "https://github.com/eSagraAI/nexo/releases/download/v0.4.0/Nexo_0.4.0_x64-setup.exe",
       "size": 29000000
     }
   }
@@ -131,4 +132,4 @@ No borres la clave privada ni la pública al revertir: las versiones ya instalad
 - `apps/web/src/lib/updates.test.ts` cubre el formato de tamaño y fechas, la limpieza de notas Markdown, la URL de release, el porcentaje de progreso, la versión pospuesta, el manejo de errores del puente, las transiciones de estado (comprobando, disponible, descarga, instalación, error y al día) y el render del diálogo y de la sección de ajustes.
 - `pnpm check` ejecuta lint, tipos, pruebas, build, presupuesto del bundle, contraste, rendimiento y agentes.
 - `pnpm release:dry` valida el flujo de publicación sin compilar ni tocar GitHub.
-- En la máquina de desarrollo se comprobó `cargo check` de la app Tauri con el plugin updater. La compilación completa del instalador 0.3.0 y la prueba de una actualización real entre dos versiones quedan para el momento de publicar la release.
+- En la máquina de desarrollo se comprobó `cargo check` de la app Tauri con el plugin updater. La compilación completa del instalador 0.4.0 y la prueba de una actualización real entre dos versiones quedan para el momento de publicar la release.
