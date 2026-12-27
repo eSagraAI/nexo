@@ -288,6 +288,16 @@ export function hasWorkspacePermission(
   userId: string,
   permission: WorkspacePermissionKey,
 ): boolean {
+  const membership = get<{ role: WorkspaceRole }>(
+    db,
+    `SELECT role FROM workspace_members
+     WHERE workspace_id = ? AND user_id = ? AND suspended_at IS NULL`,
+    workspaceId,
+    userId,
+  )
+  if (!membership) return false
+  // El propietario del espacio siempre tiene todos los permisos.
+  if (membership.role === 'owner') return true
   return getEffectiveWorkspacePermissions(db, workspaceId, userId).includes(permission)
 }
 

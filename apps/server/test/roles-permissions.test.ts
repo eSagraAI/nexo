@@ -735,6 +735,44 @@ describe('permisos del espacio: concesión y denegación', () => {
     expect(overview.myPermissions).not.toContain('manageAgents')
   })
 
+  it('el propietario usa llamadas aunque su rol base no tenga useCalls y un miembro sin permiso no', async () => {
+    const { alice, bob, general } = await setup()
+    const roles = await rolesOf(alice)
+    const raw = new DatabaseSync(path.join(tempDir, 'nexo-test.db'))
+    raw
+      .prepare('UPDATE workspace_roles SET permissions = ? WHERE id = ?')
+      .run('[]', roleByKey(roles, 'owner').id)
+    raw
+      .prepare('UPDATE workspace_roles SET permissions = ? WHERE id = ?')
+      .run('[]', roleByKey(roles, 'member').id)
+    raw.close()
+    expect((await bootstrap(app, alice)).myPermissions).toEqual([...WORKSPACE_PERMISSION_KEYS])
+    expect((await bootstrap(app, bob)).myPermissions).not.toContain('useCalls')
+
+    const address = await app.listen({ host: '127.0.0.1', port: 0 })
+    const wsUrl = `${address.replace('http', 'ws')}/ws`
+    const aliceWs = new WsClient(wsUrl, alice.cookie)
+    await aliceWs.waitFor('hello')
+    aliceWs.send({ type: 'call.join', channelId: general.id })
+    const ownerJoined = await aliceWs.waitFor('call.joined')
+    expect(ownerJoined.call.channelId).toBe(general.id)
+    expect(
+      (ownerJoined.call.participants as Array<{ userId: string }>).some(
+        (participant) => participant.userId === alice.user.id,
+      ),
+    ).toBe(true)
+
+    const bobWs = new WsClient(wsUrl, bob.cookie)
+    await bobWs.waitFor('hello')
+    bobWs.send({ type: 'call.join', channelId: general.id })
+    const denied = await bobWs.waitFor('call.error')
+    expect(denied).toMatchObject({ channelId: general.id, code: 'forbidden' })
+
+    aliceWs.send({ type: 'call.leave', channelId: general.id })
+    aliceWs.close()
+    bobWs.close()
+  })
+
   it('useCalls controla llamadas en el servidor y el rol de miembro se puede editar', async () => {
     const { alice, bob, carol, general } = await setup()
     const roles = await rolesOf(alice)
