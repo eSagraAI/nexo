@@ -200,6 +200,148 @@ export const EMOJI_CHOICES = [
 ] as const
 
 export type WorkspaceRole = 'owner' | 'admin' | 'member'
+
+/** Permisos del espacio que se pueden asignar a un rol propio o base. */
+export type WorkspacePermissionKey =
+  | 'manageChannels'
+  | 'manageMembers'
+  | 'removeMembers'
+  | 'createInvites'
+  | 'manageAgents'
+  | 'moderateMessages'
+  | 'viewAudit'
+  | 'useCalls'
+
+export interface WorkspacePermissionDefinition {
+  key: WorkspacePermissionKey
+  label: string
+  description: string
+  group: 'organizacion' | 'contenido' | 'seguridad'
+}
+
+export const WORKSPACE_PERMISSIONS: readonly WorkspacePermissionDefinition[] = [
+  {
+    key: 'manageChannels',
+    label: 'Gestionar canales',
+    description: 'Crear, archivar, desarchivar y configurar canales y foros.',
+    group: 'organizacion',
+  },
+  {
+    key: 'manageMembers',
+    label: 'Gestionar miembros',
+    description: 'Suspender y reactivar a personas del espacio.',
+    group: 'organizacion',
+  },
+  {
+    key: 'removeMembers',
+    label: 'Expulsar miembros',
+    description: 'Expulsar a personas del espacio, salvo al propietario y a administradores.',
+    group: 'organizacion',
+  },
+  {
+    key: 'createInvites',
+    label: 'Crear invitaciones',
+    description: 'Crear, ver y revocar enlaces de invitación del espacio.',
+    group: 'organizacion',
+  },
+  {
+    key: 'manageAgents',
+    label: 'Gestionar agentes',
+    description: 'Crear y editar agentes, sus canales y sus tokens.',
+    group: 'contenido',
+  },
+  {
+    key: 'moderateMessages',
+    label: 'Moderar mensajes',
+    description: 'Eliminar mensajes ajenos y moderar foros y temas.',
+    group: 'contenido',
+  },
+  {
+    key: 'viewAudit',
+    label: 'Ver auditoría',
+    description: 'Consultar el registro de acciones administrativas del espacio.',
+    group: 'seguridad',
+  },
+  {
+    key: 'useCalls',
+    label: 'Usar llamadas',
+    description: 'Iniciar y unirse a llamadas de voz y vídeo en canales y mensajes directos.',
+    group: 'seguridad',
+  },
+] as const
+
+export const WORKSPACE_PERMISSION_KEYS: readonly WorkspacePermissionKey[] =
+  WORKSPACE_PERMISSIONS.map((permission) => permission.key)
+
+/** Permisos que se pueden configurar en un canal. */
+export type ChannelPermissionKey = 'write' | 'react' | 'openThreads' | 'invite' | 'manageChannel'
+
+export interface ChannelPermissionDefinition {
+  key: ChannelPermissionKey
+  label: string
+  description: string
+  inheritedLabel: string
+}
+
+export const CHANNEL_PERMISSIONS: readonly ChannelPermissionDefinition[] = [
+  {
+    key: 'write',
+    label: 'Escribir',
+    description: 'Enviar mensajes y archivos en el canal.',
+    inheritedLabel: 'Cualquier miembro con acceso al canal',
+  },
+  {
+    key: 'react',
+    label: 'Reaccionar',
+    description: 'Añadir y quitar reacciones en los mensajes.',
+    inheritedLabel: 'Cualquier miembro con acceso al canal',
+  },
+  {
+    key: 'openThreads',
+    label: 'Abrir hilos',
+    description: 'Responder en hilos y crear temas en foros.',
+    inheritedLabel: 'Cualquier miembro con acceso al canal',
+  },
+  {
+    key: 'invite',
+    label: 'Invitar',
+    description: 'Añadir personas al canal.',
+    inheritedLabel: 'Cualquier miembro con acceso al canal',
+  },
+  {
+    key: 'manageChannel',
+    label: 'Gestionar el canal',
+    description: 'Archivar, cambiar la privacidad, los permisos y quitar personas.',
+    inheritedLabel: 'Propietario, administradores y quien gestiona canales',
+  },
+] as const
+
+export const CHANNEL_PERMISSION_KEYS: readonly ChannelPermissionKey[] = CHANNEL_PERMISSIONS.map(
+  (permission) => permission.key,
+)
+
+export interface ChannelPermissionRule {
+  roleIds: string[]
+  userIds: string[]
+}
+
+export type ChannelPermissionOverrides = Partial<
+  Record<ChannelPermissionKey, ChannelPermissionRule>
+>
+
+export interface WorkspaceRoleInfo {
+  id: string
+  workspaceId: string
+  name: string
+  color: string
+  permissions: WorkspacePermissionKey[]
+  builtin: boolean
+  /** Rol base al que corresponde: owner, admin o member; null en roles propios. */
+  builtinKey: WorkspaceRole | null
+  createdAt: string
+  updatedAt: string
+}
+
 export type ChannelKind = 'public' | 'private' | 'dm'
 export type ChannelType = 'chat' | 'forum'
 export type ForumPostPermission = 'everyone' | 'moderators'
@@ -281,6 +423,8 @@ export interface AgentProfile {
 export interface WorkspaceMember extends UserSummary {
   email: string
   role: WorkspaceRole
+  /** IDs de todos los roles asignados: el rol base y los roles propios. */
+  roleIds: string[]
   joinedAt: string
   agent: AgentProfile | null
 }
@@ -332,6 +476,14 @@ export interface ChannelSummary {
   dmName?: string | null
   /** Persona que administra el grupo (puede quitar miembros). */
   dmOwnerId?: string | null
+  /** Permisos del canal sobrescritos; si falta una clave, hereda el valor del espacio. */
+  permissionOverrides?: ChannelPermissionOverrides
+  /** Roles con acceso directo cuando el canal es privado. */
+  accessRoleIds?: string[]
+  /** Personas con acceso directo cuando el canal es privado. */
+  accessUserIds?: string[]
+  /** Permisos efectivos de quien consulta en este canal. */
+  myPermissions?: Record<ChannelPermissionKey, boolean>
   lastMessagePreview: string | null
   lastMessageAt: string | null
   lastMessageAuthorId: string | null
@@ -718,6 +870,9 @@ export interface BootstrapResponse {
   dms: ChannelSummary[]
   discover: ChannelSummary[]
   members: WorkspaceMember[]
+  roles: WorkspaceRoleInfo[]
+  /** Permisos efectivos de quien consulta en el espacio. */
+  myPermissions: WorkspacePermissionKey[]
   onlineUserIds: string[]
   favorites: string[]
   emojis: CustomEmoji[]
@@ -897,6 +1052,8 @@ export interface CustomEmoji {
 export interface AdminOverviewResponse {
   workspace: WorkspaceInfo
   members: AdminMember[]
+  roles: WorkspaceRoleInfo[]
+  myPermissions: WorkspacePermissionKey[]
   invites: WorkspaceInvite[]
   emojis: CustomEmoji[]
   channels: ChannelSummary[]
@@ -1556,6 +1713,7 @@ export type CallErrorCode =
   | 'call_full'
   | 'already_in_call'
   | 'not_member'
+  | 'forbidden'
   | 'unsupported_channel'
   | 'not_in_call'
   | 'bad_signal'

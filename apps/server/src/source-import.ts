@@ -14,6 +14,7 @@ import { logWorkspaceAudit } from './audit.js'
 import type { AppConfig } from './config.js'
 import { all, type Db, get, run, tx } from './db.js'
 import { HttpError } from './errors.js'
+import { seedRolesForWorkspaceMembers } from './permissions.js'
 import type { RealtimeHub } from './realtime.js'
 import { hashPassword, pickAvatarColor } from './security.js'
 import { parseDiscordSource } from './source-import-discord.js'
@@ -813,6 +814,7 @@ export class SourceImportManager {
         nowIso,
       )
     }
+    seedRolesForWorkspaceMembers(db, workspaceId, nowIso)
 
     const takenNames = new Set(
       all<{ name: string }>(
@@ -972,6 +974,14 @@ export class SourceImportManager {
         )
       }
     }
+    run(
+      db,
+      `INSERT OR IGNORE INTO channel_access_users (channel_id, user_id)
+       SELECT cm.channel_id, cm.user_id FROM channel_members cm
+       JOIN channels c ON c.id = cm.channel_id
+       WHERE c.workspace_id = ? AND c.kind = 'private'`,
+      workspaceId,
+    )
 
     for (const plan of channelPlans) {
       const messages = plan.source.messages

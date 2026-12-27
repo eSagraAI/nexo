@@ -121,6 +121,7 @@ const NotificationInbox = lazy(() => import('./components/NotificationInbox'))
 const NotificationsPanel = lazy(() => import('./components/NotificationsPanel'))
 const ProfileModal = lazy(() => import('./components/ProfileModal'))
 const WorkspaceAdminPanel = lazy(() => import('./components/WorkspaceAdminPanel'))
+const ChannelPermissionsModal = lazy(() => import('./components/ChannelPermissionsModal'))
 const GroupPanel = lazy(() => import('./components/GroupPanel'))
 const AppearanceModal = lazy(() => import('./components/AppearanceModal'))
 const UpdateModal = lazy(() => import('./components/UpdateModal'))
@@ -148,7 +149,8 @@ type PanelState =
   | { type: 'lists'; listId?: string | null }
   | { type: 'scheduled' }
   | null
-type AdminTab = 'general' | 'members' | 'invites' | 'channels' | 'emojis' | 'backups' | 'audit'
+type AdminTab =
+  'general' | 'members' | 'roles' | 'invites' | 'channels' | 'emojis' | 'backups' | 'audit'
 
 type ModalState =
   | { type: 'create-channel' }
@@ -156,6 +158,7 @@ type ModalState =
   | { type: 'invite' }
   | { type: 'profile' }
   | { type: 'admin'; tab?: AdminTab }
+  | { type: 'channel-permissions'; channelId: string }
   | { type: 'explore' }
   | { type: 'add-members' }
   | { type: 'create-agent' }
@@ -3570,14 +3573,30 @@ export function App() {
     [approvals],
   )
 
-  const canManageAgents = useMemo(() => {
+  const myWorkspacePermissions = useMemo(() => boot?.myPermissions ?? [], [boot])
+  const isWorkspaceAdmin = useMemo(() => {
     if (!boot || !me) return false
     const role = boot.members.find((member) => member.id === me.id)?.role
     return role === 'owner' || role === 'admin'
   }, [boot, me])
 
-  const canManageWorkspace = canManageAgents
-  const canCreateChannel = canManageWorkspace || Boolean(boot?.workspace.allowMemberChannelCreation)
+  const canManageAgents = isWorkspaceAdmin || myWorkspacePermissions.includes('manageAgents')
+  const canManageWorkspace = isWorkspaceAdmin
+  const canOpenAdmin =
+    isWorkspaceAdmin ||
+    (
+      ['manageChannels', 'manageMembers', 'removeMembers', 'createInvites', 'viewAudit'] as const
+    ).some((permission) => myWorkspacePermissions.includes(permission))
+  const canInvite = isWorkspaceAdmin || myWorkspacePermissions.includes('createInvites')
+  const canCreateChannel =
+    isWorkspaceAdmin ||
+    myWorkspacePermissions.includes('manageChannels') ||
+    Boolean(boot?.workspace.allowMemberChannelCreation)
+  const canManageActiveChannel = activeChannel?.myPermissions?.manageChannel ?? canManageWorkspace
+  const permissionModalChannel =
+    modal?.type === 'channel-permissions' && boot
+      ? (boot.channels.find((channel) => channel.id === modal.channelId) ?? null)
+      : null
   const handleAdminChanged = useCallback(async () => {
     await refreshAll()
   }, [refreshAll])
@@ -3637,8 +3656,7 @@ export function App() {
         void handleOpenDm(userId)
       },
       onCreateChannel: () => setModal({ type: 'create-channel' }),
-      onInvite: () =>
-        setModal(canManageWorkspace ? { type: 'admin', tab: 'invites' } : { type: 'invite' }),
+      onInvite: () => setModal(canInvite ? { type: 'admin', tab: 'invites' } : { type: 'invite' }),
       onOpenAdmin: () => setModal({ type: 'admin' }),
       onExplore: () => setModal({ type: 'explore' }),
       onProfile: () => setModal({ type: 'profile' }),
@@ -3662,7 +3680,7 @@ export function App() {
     }),
     [
       activateChannel,
-      canManageWorkspace,
+      canInvite,
       handleOpenDm,
       logout,
       openActivity,
@@ -3688,8 +3706,7 @@ export function App() {
         void handleOpenDm(userId)
       },
       onCreateChannel: () => setModal({ type: 'create-channel' }),
-      onInvite: () =>
-        setModal(canManageWorkspace ? { type: 'admin', tab: 'invites' } : { type: 'invite' }),
+      onInvite: () => setModal(canInvite ? { type: 'admin', tab: 'invites' } : { type: 'invite' }),
       onOpenAdmin: () => setModal({ type: 'admin' }),
       onExplore: () => setModal({ type: 'explore' }),
       onProfile: () => setModal({ type: 'profile' }),
@@ -3719,7 +3736,7 @@ export function App() {
     }),
     [
       activateChannel,
-      canManageWorkspace,
+      canInvite,
       handleOpenDm,
       logout,
       openActivity,
@@ -3887,7 +3904,7 @@ export function App() {
             }}
             onCreateAgent={handlers.onCreateAgent}
             canManageAgents={canManageAgents}
-            canManageWorkspace={canManageWorkspace}
+            canManageWorkspace={canOpenAdmin}
             canCreateChannel={canCreateChannel}
             onOpenTemplates={() => setModal({ type: 'templates', kind: 'workspace' })}
             onOpenAdmin={handlers.onOpenAdmin}
@@ -3977,7 +3994,12 @@ export function App() {
                     isFavorite={favoriteIds.has(activeChannel.id)}
                     onToggleFavorite={() => toggleFavorite(activeChannel.id)}
                     onOpenSidebar={() => setSidebarOpen(true)}
-                    canManageChannel={canManageWorkspace}
+                    canManageChannel={canManageActiveChannel}
+                    onOpenChannelPermissions={() => {
+                      if (activeChannel.kind !== 'dm') {
+                        setModal({ type: 'channel-permissions', channelId: activeChannel.id })
+                      }
+                    }}
                     onToggleArchive={() => {
                       void toggleArchive(activeChannel)
                     }}
@@ -4028,7 +4050,12 @@ export function App() {
                     if (activeChannelId) toggleFavorite(activeChannelId)
                   }}
                   onOpenSidebar={() => setSidebarOpen(true)}
-                  canManageChannel={canManageWorkspace}
+                  canManageChannel={canManageActiveChannel}
+                  onOpenChannelPermissions={() => {
+                    if (activeChannel && activeChannel.kind !== 'dm') {
+                      setModal({ type: 'channel-permissions', channelId: activeChannel.id })
+                    }
+                  }}
                   onToggleArchive={() => {
                     if (activeChannel) void toggleArchive(activeChannel)
                   }}
@@ -4406,6 +4433,22 @@ export function App() {
             />
           </Suspense>
         )}
+        {modal?.type === 'channel-permissions' && boot && permissionModalChannel && (
+          <Suspense fallback={null}>
+            <ChannelPermissionsModal
+              workspaceId={boot.workspace.id}
+              channel={permissionModalChannel}
+              roles={boot.roles}
+              members={boot.members}
+              currentUserId={me.id}
+              onClose={() => setModal(null)}
+              onToast={toast}
+              onSaved={async () => {
+                await refreshAll()
+              }}
+            />
+          </Suspense>
+        )}
         {modal?.type === 'explore' && boot && (
           <ExploreModal
             discover={boot.discover}
@@ -4543,7 +4586,7 @@ export function App() {
             density={appearance.density}
             notificationsEnabled={notifyEnabled}
             canManageAgents={canManageAgents}
-            canManageWorkspace={canManageWorkspace}
+            canManageWorkspace={canOpenAdmin}
             canCreateChannel={canCreateChannel}
             actions={paletteActions}
             onClose={() => setPaletteOpen(false)}

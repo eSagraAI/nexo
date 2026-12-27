@@ -33,7 +33,7 @@ Notas completas de la versión: [docs/releases/0.3.0.md](docs/releases/0.3.0.md)
   <img src="docs/screenshots/automatizaciones-escritorio.png" alt="Panel de automatizaciones con reglas e historial" width="49%">
 </p>
 
-Hay más capturas en [docs/screenshots](docs/screenshots), incluidas de los cuatro temas (Papel, Noche, Alto contraste y Nexo), del selector de apariencia, de móvil, de la pasada de pulido 0.2.1 y de las notificaciones finas y no molestar.
+Hay más capturas en [docs/screenshots](docs/screenshots), incluidas de los cuatro temas (Papel, Noche, Alto contraste y Nexo), del selector de apariencia, de móvil, de la pasada de pulido 0.2.1, de las notificaciones finas y no molestar y de los roles y permisos por canal.
 
 ## Qué incluye
 
@@ -49,6 +49,7 @@ Hay más capturas en [docs/screenshots](docs/screenshots), incluidas de los cuat
 - **Notificaciones:** nivel por canal y por espacio (todo, solo menciones y palabras clave, o nada) desde el menú del canal, el del espacio y Ajustes; palabras clave sin distinguir tildes; `@aquí` y `@canal`; No molestar por persona con 30 min, 1 hora, hasta mañana (08:00 locales) u horas, días de la semana y zona horaria; una sola notificación agrupada por conversación con clic al mensaje y marcar como leído; contadores por canal y espacio, punto de menciones y badge del icono; sonidos propios por tipo con silencio total; agentes silenciados; centro de notificaciones, resumen al reconectar y avisos nativos del navegador o de Windows.
 - **Agentes ACP como miembros:** un agente tiene usuario, avatar, chip de agente y permisos por canal; lee el historial reciente, responde en streaming, pide aprobaciones humanas y se puede detener. Incluye puente WebSocket ↔ stdio, agente de demostración local y presets para Claude Code y Codex. Los límites de turnos, tokens y coste, el modo de prueba, las políticas de aprobación, la defensa ante instrucciones maliciosas y la auditoría viven en el servidor.
 - **Automatizaciones:** reglas por espacio con disparadores de mensaje, foro, lista y horario; acciones encadenadas para enviar mensajes, crear filas, abrir temas, avisar a personas y mencionar agentes; vista previa, historial, límite por minuto, anti-bucle, permisos de administrador y auditoría.
+- **Roles y permisos por canal:** roles propios con nombre, color y ocho permisos (canales, miembros, expulsar, invitaciones, agentes, moderar, auditoría y llamadas), varios roles por persona, permisos por canal de escribir, reaccionar, abrir hilos, invitar y gestionar con herencia y sobrescritura, canales privados por personas y roles, panel «quién puede hacer qué» con tarjetas y modal de permisos del canal; todo comprobado en el servidor.
 - **Administración del espacio:** ajustes, miembros, roles, invitaciones gestionadas con caducidad y usos, canales, emojis personalizados, perfil con avatar y estado, favoritos y auditoría de acciones administrativas.
 - **Copias, exportación e importación:** copias automáticas y manuales en caliente de SQLite y `uploads/`, restauración validada con copia previa, exportación ZIP portable del espacio sin secretos e importación desde Slack (ZIP estándar) o Discord (DiscordChatExporter).
 - **Acceso remoto:** Cloudflare Tunnel y Tailscale Serve/Funnel con proxies de confianza, cookies `Secure`, URL pública, CORS acotado y comprobación de origen en WebSocket.

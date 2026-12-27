@@ -35,6 +35,7 @@ import {
   RotateCcw,
   Search,
   Settings,
+  ShieldCheck,
   Star,
   Trash2,
   Users,
@@ -76,6 +77,7 @@ interface ForumViewProps {
   isFavorite: boolean
   onToggleFavorite: () => void
   canManageChannel: boolean
+  onOpenChannelPermissions: () => void
   onToggleArchive: () => void
   onOpenSidebar: () => void
   onOpenMembers: () => void
@@ -130,6 +132,7 @@ export default function ForumView({
   isFavorite,
   onToggleFavorite,
   canManageChannel,
+  onOpenChannelPermissions,
   onToggleArchive,
   onOpenSidebar,
   onOpenMembers,
@@ -787,6 +790,17 @@ export default function ForumView({
         {canManageChannel && (
           <button
             type="button"
+            className="icon-btn head-feature head-permissions"
+            onClick={onOpenChannelPermissions}
+            aria-label="Permisos del foro"
+            title="Permisos del foro"
+          >
+            <ShieldCheck size={17} aria-hidden="true" />
+          </button>
+        )}
+        {canManageChannel && (
+          <button
+            type="button"
             className={cn('icon-btn head-feature', archived && 'is-live')}
             onClick={onToggleArchive}
             aria-label={archived ? 'Desarchivar foro' : 'Archivar foro'}
@@ -836,6 +850,11 @@ export default function ForumView({
             },
             ...(canManageChannel
               ? [
+                  {
+                    label: 'Permisos del foro',
+                    icon: <ShieldCheck size={16} aria-hidden="true" />,
+                    onSelect: onOpenChannelPermissions,
+                  },
                   {
                     label: archived ? 'Desarchivar foro' : 'Archivar foro',
                     icon: archived ? (

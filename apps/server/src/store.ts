@@ -7,6 +7,8 @@ import {
   type Attachment,
   type BootstrapResponse,
   type ChannelKind,
+  type ChannelPermissionKey,
+  type ChannelPermissionOverrides,
   type ChannelSummary,
   type ChannelType,
   type ChatFontSize,
@@ -35,6 +37,14 @@ import {
 import { all, type Db, get, run } from './db.js'
 import { extractLinkPreviews, serializeEmbed } from './embeds.js'
 import { HttpError } from './errors.js'
+import {
+  getChannelAbilityMap,
+  getChannelAccess,
+  getEffectiveWorkspacePermissions,
+  getMemberRoleIds,
+  listWorkspaceRoles,
+  parseChannelPermissionOverrides,
+} from './permissions.js'
 
 export interface UserRow {
   id: string
@@ -92,6 +102,7 @@ export interface ChannelRow {
   last_seq: number
   archived_at: string | null
   archived_by: string | null
+  permission_overrides: string
   created_at: string
 }
 
@@ -573,6 +584,21 @@ export function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: strin
     'SELECT user_id FROM channel_members WHERE channel_id = ? ORDER BY joined_at ASC',
     row.id,
   ).map((member) => member.user_id)
+  const accessRoleIds: string[] = []
+  const accessUserIds: string[] = []
+  if (row.kind === 'private') {
+    const access = getChannelAccess(db, row.id)
+    accessRoleIds.push(...access.roleIds)
+    accessUserIds.push(...access.userIds)
+  }
+  const permissionOverrides: ChannelPermissionOverrides = parseChannelPermissionOverrides(
+    row.permission_overrides,
+  )
+  const myPermissions: Record<ChannelPermissionKey, boolean> = getChannelAbilityMap(
+    db,
+    row,
+    viewerId,
+  )
   const memberCount = memberIds.length
   const lastReadSeq = membership?.last_read_seq ?? 0
   const pinnedCount =
@@ -671,6 +697,10 @@ export function serializeChannelSummary(db: Db, row: ChannelRow, viewerId: strin
     dmColor: dmGroup ? (dmInfo?.color ?? null) : null,
     dmName: dmGroup ? row.dm_name.trim() || null : null,
     dmOwnerId: dmGroup ? dmOwnerIdOf(db, row.id) : null,
+    permissionOverrides,
+    accessRoleIds,
+    accessUserIds,
+    myPermissions,
     lastMessagePreview,
     lastMessageAt: lastMessage?.created_at ?? null,
     lastMessageAuthorId: lastMessage?.user_id ?? null,
@@ -820,6 +850,7 @@ export function listBootstrap(
       ...toUserSummary(row),
       email: row.email,
       role: row.member_role,
+      roleIds: getMemberRoleIds(db, workspace.id, row.id),
       joinedAt: row.joined_at,
       agent: profile
         ? {
@@ -868,6 +899,8 @@ export function listBootstrap(
     dms,
     discover: discoverRows.map((row) => serializeChannelSummary(db, row, viewerId)),
     members,
+    roles: listWorkspaceRoles(db, workspace.id),
+    myPermissions: getEffectiveWorkspacePermissions(db, workspace.id, viewerId),
     onlineUserIds: onlineUserIds.filter((id) => memberIds.has(id)),
     favorites,
     emojis: listCustomEmojis(db, workspace.id),

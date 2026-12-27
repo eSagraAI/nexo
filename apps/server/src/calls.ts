@@ -11,6 +11,7 @@ import type { AgentManager } from './agents/manager.js'
 import type { Db } from './db.js'
 import { HttpError } from './errors.js'
 import { createMessage } from './message-service.js'
+import { hasWorkspacePermission } from './permissions.js'
 import type { RealtimeHub } from './realtime.js'
 import { isTailscaleIp } from './remote.js'
 import { getChannelById, getUserById, isChannelMember, toUserSummary } from './store.js'
@@ -116,6 +117,7 @@ export class CallManager {
     const snapshots: CallSnapshot[] = []
     for (const call of this.calls.values()) {
       if (!isChannelMember(this.db, call.channelId, userId)) continue
+      if (!hasWorkspacePermission(this.db, call.workspaceId, userId, 'useCalls')) continue
       snapshots.push(this.snapshot(call))
     }
     return snapshots.sort((left, right) => left.startedAt.localeCompare(right.startedAt))
@@ -162,6 +164,15 @@ export class CallManager {
     const channel = getChannelById(this.db, channelId)
     if (!channel || !isChannelMember(this.db, channelId, userId)) {
       this.sendError(socket, channelId, 'not_member', 'No tienes acceso a este canal.')
+      return
+    }
+    if (!hasWorkspacePermission(this.db, channel.workspace_id, userId, 'useCalls')) {
+      this.sendError(
+        socket,
+        channelId,
+        'forbidden',
+        'No tienes permiso para usar llamadas en este espacio.',
+      )
       return
     }
     if (channel.channel_type !== 'chat') {

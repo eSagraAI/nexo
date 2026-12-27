@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { InviteInfo, InviteStatus, WorkspaceInvite } from '@nexo/shared'
 import { all, type Db, get, run } from './db.js'
+import { seedDefaultWorkspaceRoles, syncBuiltinRoleAssignment } from './permissions.js'
 import {
   type ChannelRow,
   dmGroupColor,
@@ -86,6 +87,8 @@ export function createWorkspaceRecords(
     owner.id,
     now,
   )
+  seedDefaultWorkspaceRoles(db, workspaceId, now)
+  syncBuiltinRoleAssignment(db, workspaceId, owner.id, 'owner')
   run(
     db,
     `INSERT INTO workspace_invites
@@ -138,7 +141,7 @@ export function createWorkspaceRecords(
 /** Añade a una persona al espacio y al canal #general si existe. El llamador abre la transacción. */
 export function joinWorkspaceRecords(db: Db, workspaceId: string, userId: string): void {
   const now = new Date().toISOString()
-  run(
+  const joined = run(
     db,
     `INSERT OR IGNORE INTO workspace_members (workspace_id, user_id, role, joined_at)
      VALUES (?, ?, 'member', ?)`,
@@ -146,6 +149,10 @@ export function joinWorkspaceRecords(db: Db, workspaceId: string, userId: string
     userId,
     now,
   )
+  if (joined.changes > 0) {
+    seedDefaultWorkspaceRoles(db, workspaceId)
+    syncBuiltinRoleAssignment(db, workspaceId, userId, 'member')
+  }
   const general = db
     .prepare(
       `SELECT id FROM channels WHERE workspace_id = ? AND kind = 'public' AND lower(name) = 'general'`,

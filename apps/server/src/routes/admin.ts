@@ -10,6 +10,8 @@ import {
   type CustomEmoji,
   INVITE_MAX_USES_LIMIT,
   WORKSPACE_ICON_MAX_BYTES,
+  WORKSPACE_PERMISSION_KEYS,
+  type WorkspacePermissionKey,
   type WorkspaceRole,
 } from '@nexo/shared'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
@@ -19,6 +21,23 @@ import { all, type Db, get, run, tx } from '../db.js'
 import { HttpError } from '../errors.js'
 import { type AppDeps, numericQuery, param, parseBody, requireUser } from '../http.js'
 import { detectImageMime } from '../images.js'
+import {
+  getEffectiveWorkspacePermissions,
+  getMemberRoleIds,
+  getWorkspaceRoleRow,
+  insertCustomRole,
+  listWorkspaceRoles,
+  parseWorkspacePermissionList,
+  removeRoleFromChannelConfigs,
+  requireWorkspacePermission,
+  serializeWorkspaceRole,
+  setMemberCustomRoles,
+  syncBuiltinRoleAssignment,
+  syncPrivateChannelMembers,
+  syncWorkspacePrivateChannels,
+  validateWorkspaceUserIds,
+  type WorkspaceRoleRow,
+} from '../permissions.js'
 import {
   type ChannelRow,
   type CustomEmojiRow,
@@ -84,6 +103,44 @@ const inviteSchema = z.object({
 const roleSchema = z.object({
   role: z.enum(['owner', 'admin', 'member']),
 })
+
+const memberRolesSchema = z.object({
+  roleIds: z.array(z.string().trim().min(1).max(120)).max(100),
+})
+
+const workspacePermissionSchema = z.enum(
+  WORKSPACE_PERMISSION_KEYS as [WorkspacePermissionKey, ...WorkspacePermissionKey[]],
+)
+
+const customRoleFieldsSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, 'El nombre del rol debe tener al menos 2 caracteres.')
+    .max(40, 'El nombre del rol es demasiado largo.'),
+  color: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, 'Usa un color con formato #RRGGBB.'),
+  permissions: z.array(workspacePermissionSchema).max(WORKSPACE_PERMISSION_KEYS.length),
+})
+
+const createRoleSchema = customRoleFieldsSchema
+
+const updateRoleSchema = z.object({
+  name: customRoleFieldsSchema.shape.name.optional(),
+  color: customRoleFieldsSchema.shape.color.optional(),
+  permissions: customRoleFieldsSchema.shape.permissions.optional(),
+})
+
+const ADMIN_OVERVIEW_PERMISSIONS: WorkspacePermissionKey[] = [
+  'manageChannels',
+  'manageMembers',
+  'removeMembers',
+  'createInvites',
+  'manageAgents',
+  'viewAudit',
+]
 
 const suspendSchema = z.object({
   suspended: z.boolean(),
@@ -153,11 +210,16 @@ function buildAdminOverview(
   deps: AppDeps,
   workspaceId: string,
   viewerId: string,
+  viewerRole: WorkspaceRole,
 ): AdminOverviewResponse {
   const { db, hub, now } = deps
   const workspace = getWorkspaceOrThrow(db, workspaceId)
   const online = new Set(hub.onlineUserIds())
   const nowDate = now()
+  const permissions = getEffectiveWorkspacePermissions(db, workspaceId, viewerId)
+  const isBuiltinAdmin = viewerRole === 'owner' || viewerRole === 'admin'
+  const canManageInvites = isBuiltinAdmin || permissions.includes('createInvites')
+  const canManageChannels = isBuiltinAdmin || permissions.includes('manageChannels')
   const memberRows = all<
     UserRow & { member_role: WorkspaceRole; joined_at: string; suspended_at: string | null }
   >(
@@ -187,6 +249,7 @@ function buildAdminOverview(
       ...toUserSummary(row),
       email: row.email,
       role: row.member_role,
+      roleIds: getMemberRoleIds(db, workspaceId, row.id),
       joinedAt: row.joined_at,
       agent: profile
         ? {
@@ -212,12 +275,33 @@ function buildAdminOverview(
   return {
     workspace: toWorkspaceInfo(workspace),
     members,
-    invites: listWorkspaceInvites(db, workspaceId, nowDate),
-    emojis: listCustomEmojis(db, workspaceId),
-    channels: channelRows.map((row) => serializeChannelSummary(db, row, viewerId)),
-    audit: listWorkspaceAudit(db, workspaceId, 100),
+    roles: listWorkspaceRoles(db, workspaceId),
+    myPermissions: permissions,
+    invites: canManageInvites ? listWorkspaceInvites(db, workspaceId, nowDate) : [],
+    emojis: canManageChannels ? listCustomEmojis(db, workspaceId) : [],
+    channels: canManageChannels
+      ? channelRows.map((row) => serializeChannelSummary(db, row, viewerId))
+      : [],
+    audit:
+      isBuiltinAdmin || permissions.includes('viewAudit')
+        ? listWorkspaceAudit(db, workspaceId, 100)
+        : [],
     onlineUserIds: hub.onlineUserIds().filter((id) => activeIds.has(id)),
   }
+}
+
+function requireAdminOverviewAccess(
+  db: Db,
+  workspaceId: string,
+  userId: string,
+): { role: WorkspaceRole } {
+  const membership = requireWorkspaceMember(db, workspaceId, userId)
+  if (membership.role === 'owner' || membership.role === 'admin') return membership
+  const permissions = getEffectiveWorkspacePermissions(db, workspaceId, userId)
+  if (!permissions.some((permission) => ADMIN_OVERVIEW_PERMISSIONS.includes(permission))) {
+    throw new HttpError(403, 'No tienes permiso para abrir la administración.', 'FORBIDDEN')
+  }
+  return membership
 }
 
 export function registerAdminRoutes(app: FastifyInstance, deps: AppDeps): void {
@@ -247,14 +331,20 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AppDeps): void {
   app.get('/api/workspaces/:id/admin', async (request) => {
     const user = requireUser(request, db)
     const workspaceId = param(request, 'id')
-    requireWorkspaceAdmin(db, workspaceId, user.id)
-    return buildAdminOverview(deps, workspaceId, user.id)
+    const actor = requireAdminOverviewAccess(db, workspaceId, user.id)
+    return buildAdminOverview(deps, workspaceId, user.id, actor.role)
   })
 
   app.get('/api/workspaces/:id/audit', async (request) => {
     const user = requireUser(request, db)
     const workspaceId = param(request, 'id')
-    requireWorkspaceAdmin(db, workspaceId, user.id)
+    requireWorkspacePermission(
+      db,
+      workspaceId,
+      user.id,
+      'viewAudit',
+      'No tienes permiso para ver la auditoría.',
+    )
     const query = request.query as Record<string, unknown>
     const limit = numericQuery(query.limit) ?? 100
     return { entries: listWorkspaceAudit(db, workspaceId, limit) }
@@ -414,14 +504,26 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AppDeps): void {
   app.get('/api/workspaces/:id/invites', async (request) => {
     const user = requireUser(request, db)
     const workspaceId = param(request, 'id')
-    requireWorkspaceAdmin(db, workspaceId, user.id)
+    requireWorkspacePermission(
+      db,
+      workspaceId,
+      user.id,
+      'createInvites',
+      'No tienes permiso para ver las invitaciones.',
+    )
     return { invites: listWorkspaceInvites(db, workspaceId, now()) }
   })
 
   app.post('/api/workspaces/:id/invites', async (request, reply) => {
     const user = requireUser(request, db)
     const workspaceId = param(request, 'id')
-    requireWorkspaceAdmin(db, workspaceId, user.id)
+    requireWorkspacePermission(
+      db,
+      workspaceId,
+      user.id,
+      'createInvites',
+      'No tienes permiso para crear invitaciones.',
+    )
     const input = parseBody(inviteSchema, request.body ?? {})
     const invite = createWorkspaceInvite(
       db,
@@ -451,7 +553,13 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AppDeps): void {
     const user = requireUser(request, db)
     const workspaceId = param(request, 'id')
     const inviteId = param(request, 'inviteId')
-    requireWorkspaceAdmin(db, workspaceId, user.id)
+    requireWorkspacePermission(
+      db,
+      workspaceId,
+      user.id,
+      'createInvites',
+      'No tienes permiso para revocar invitaciones.',
+    )
     const before = get<{ revoked_at: string | null; code: string }>(
       db,
       'SELECT revoked_at, code FROM workspace_invites WHERE id = ? AND workspace_id = ?',
@@ -499,6 +607,9 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AppDeps): void {
           workspaceId,
           user.id,
         )
+        syncBuiltinRoleAssignment(db, workspaceId, targetUserId, 'owner')
+        syncBuiltinRoleAssignment(db, workspaceId, user.id, 'admin')
+        syncWorkspacePrivateChannels(db, workspaceId)
         audit(
           user,
           workspaceId,
@@ -510,29 +621,81 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AppDeps): void {
       hub.emitToWorkspace(workspaceId, { type: 'workspace.refresh' })
       return { ok: true, role: 'owner' }
     }
-    run(
-      db,
-      'UPDATE workspace_members SET role = ? WHERE workspace_id = ? AND user_id = ?',
-      input.role,
-      workspaceId,
-      targetUserId,
-    )
-    audit(
-      user,
-      workspaceId,
-      'member.role',
-      `Cambió el rol de ${targetUser.name} de ${ROLE_LABELS[target.role]} a ${ROLE_LABELS[input.role]}.`,
-      { userId: targetUserId, from: target.role, to: input.role },
-    )
+    tx(db, () => {
+      run(
+        db,
+        'UPDATE workspace_members SET role = ? WHERE workspace_id = ? AND user_id = ?',
+        input.role,
+        workspaceId,
+        targetUserId,
+      )
+      syncBuiltinRoleAssignment(db, workspaceId, targetUserId, input.role)
+      syncWorkspacePrivateChannels(db, workspaceId)
+      audit(
+        user,
+        workspaceId,
+        'member.role',
+        `Cambió el rol de ${targetUser.name} de ${ROLE_LABELS[target.role]} a ${ROLE_LABELS[input.role]}.`,
+        { userId: targetUserId, from: target.role, to: input.role },
+      )
+    })
     hub.emitToWorkspace(workspaceId, { type: 'workspace.refresh' })
     return { ok: true, role: input.role }
+  })
+
+  app.put('/api/workspaces/:id/members/:userId/roles', async (request) => {
+    const user = requireUser(request, db)
+    const workspaceId = param(request, 'id')
+    const targetUserId = param(request, 'userId')
+    const actor = requireWorkspaceAdmin(db, workspaceId, user.id)
+    if (actor.role !== 'owner' && actor.role !== 'admin') {
+      throw new HttpError(403, 'Solo la administración puede asignar roles.')
+    }
+    const target = getMembershipAny(db, workspaceId, targetUserId)
+    if (!target) throw new HttpError(404, 'Esa persona no está en este espacio.')
+    const input = parseBody(memberRolesSchema, request.body ?? {})
+    validateWorkspaceUserIds(db, workspaceId, [targetUserId])
+    const roleIds = [...new Set(input.roleIds)]
+    for (const roleId of roleIds) {
+      const roleRow = getWorkspaceRoleRow(db, workspaceId, roleId)
+      if (!roleRow) throw new HttpError(400, 'Algún rol no pertenece a este espacio.')
+      if (roleRow.builtin_key) {
+        throw new HttpError(400, 'El rol base se cambia desde el rol de la persona, no aquí.')
+      }
+    }
+    const targetUser = getUserById(db, targetUserId)
+    if (!targetUser) throw new HttpError(404, 'Esa persona no está en este espacio.')
+    tx(db, () => {
+      setMemberCustomRoles(db, workspaceId, targetUserId, roleIds)
+      syncWorkspacePrivateChannels(db, workspaceId)
+      const names = roleIds
+        .map((roleId) => getWorkspaceRoleRow(db, workspaceId, roleId)?.name ?? '')
+        .filter(Boolean)
+      audit(
+        user,
+        workspaceId,
+        'member.roles',
+        names.length > 0
+          ? `Asignó los roles ${names.map((name) => `«${name}»`).join(', ')} a ${targetUser.name}.`
+          : `Quitó los roles propios de ${targetUser.name}.`,
+        { userId: targetUserId, roleIds },
+      )
+    })
+    hub.emitToWorkspace(workspaceId, { type: 'workspace.refresh' })
+    return { ok: true, roleIds: getMemberRoleIds(db, workspaceId, targetUserId) }
   })
 
   app.post('/api/workspaces/:id/members/:userId/suspend', async (request) => {
     const user = requireUser(request, db)
     const workspaceId = param(request, 'id')
     const targetUserId = param(request, 'userId')
-    const actor = requireWorkspaceAdmin(db, workspaceId, user.id)
+    const actor = requireWorkspacePermission(
+      db,
+      workspaceId,
+      user.id,
+      'manageMembers',
+      'No tienes permiso para suspender o reactivar miembros.',
+    )
     const target = getMembershipAny(db, workspaceId, targetUserId)
     if (!target) throw new HttpError(404, 'Esa persona no está en este espacio.')
     if (targetUserId === user.id) {
@@ -541,7 +704,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AppDeps): void {
     if (target.role === 'owner') {
       throw new HttpError(403, 'El propietario no puede ser suspendido.')
     }
-    if (actor.role === 'admin' && target.role === 'admin') {
+    if (actor.role !== 'owner' && target.role === 'admin') {
       throw new HttpError(403, 'Solo el propietario puede suspender a un administrador.')
     }
     const input = parseBody(suspendSchema, request.body ?? {})
@@ -576,6 +739,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AppDeps): void {
         workspaceId,
         targetUserId,
       )
+      syncWorkspacePrivateChannels(db, workspaceId)
       audit(user, workspaceId, 'member.reactivated', `Reactivó a ${targetUser.name}.`, {
         userId: targetUserId,
       })
@@ -588,7 +752,13 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AppDeps): void {
     const user = requireUser(request, db)
     const workspaceId = param(request, 'id')
     const targetUserId = param(request, 'userId')
-    const actor = requireWorkspaceAdmin(db, workspaceId, user.id)
+    const actor = requireWorkspacePermission(
+      db,
+      workspaceId,
+      user.id,
+      'removeMembers',
+      'No tienes permiso para expulsar miembros.',
+    )
     const target = getMembershipAny(db, workspaceId, targetUserId)
     if (!target) throw new HttpError(404, 'Esa persona no está en este espacio.')
     if (targetUserId === user.id) {
@@ -597,7 +767,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AppDeps): void {
     if (target.role === 'owner') {
       throw new HttpError(403, 'El propietario no puede ser expulsado.')
     }
-    if (actor.role === 'admin' && target.role === 'admin') {
+    if (actor.role !== 'owner' && target.role === 'admin') {
       throw new HttpError(403, 'Solo el propietario puede expulsar a un administrador.')
     }
     const targetUser = getUserById(db, targetUserId)
@@ -636,10 +806,24 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AppDeps): void {
       )
       run(
         db,
+        'DELETE FROM workspace_member_roles WHERE workspace_id = ? AND user_id = ?',
+        workspaceId,
+        targetUserId,
+      )
+      run(
+        db,
+        `DELETE FROM channel_access_users
+         WHERE user_id = ? AND channel_id IN (SELECT id FROM channels WHERE workspace_id = ?)`,
+        targetUserId,
+        workspaceId,
+      )
+      run(
+        db,
         'DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
         workspaceId,
         targetUserId,
       )
+      syncWorkspacePrivateChannels(db, workspaceId)
       audit(user, workspaceId, 'member.removed', `Expulsó a ${targetUser.name} del espacio.`, {
         userId: targetUserId,
       })
@@ -648,6 +832,117 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AppDeps): void {
       type: 'workspace.access_revoked',
       workspaceId,
       reason: 'removed',
+    })
+    hub.emitToWorkspace(workspaceId, { type: 'workspace.refresh' })
+    return { ok: true }
+  })
+
+  // Roles propios y permisos del espacio.
+  app.get('/api/workspaces/:id/roles', async (request) => {
+    const user = requireUser(request, db)
+    const workspaceId = param(request, 'id')
+    requireWorkspaceMember(db, workspaceId, user.id)
+    return { roles: listWorkspaceRoles(db, workspaceId) }
+  })
+
+  app.post('/api/workspaces/:id/roles', async (request, reply) => {
+    const user = requireUser(request, db)
+    const workspaceId = param(request, 'id')
+    requireWorkspaceAdmin(db, workspaceId, user.id)
+    const input = parseBody(createRoleSchema, request.body ?? {})
+    const name = input.name.trim()
+    const duplicate = get<{ id: string }>(
+      db,
+      'SELECT id FROM workspace_roles WHERE workspace_id = ? AND lower(name) = lower(?)',
+      workspaceId,
+      name,
+    )
+    if (duplicate) throw new HttpError(409, 'Ya existe un rol con ese nombre.')
+    const permissions = WORKSPACE_PERMISSION_KEYS.filter((key) => input.permissions.includes(key))
+    const role = insertCustomRole(db, {
+      workspaceId,
+      name,
+      color: input.color.toLowerCase(),
+      permissions,
+      now: now().toISOString(),
+    })
+    audit(user, workspaceId, 'role.created', `Creó el rol «${role.name}».`, {
+      roleId: role.id,
+      permissions: role.permissions,
+    })
+    hub.emitToWorkspace(workspaceId, { type: 'workspace.refresh' })
+    reply.code(201)
+    return { role }
+  })
+
+  app.patch('/api/workspaces/:id/roles/:roleId', async (request) => {
+    const user = requireUser(request, db)
+    const workspaceId = param(request, 'id')
+    const roleId = param(request, 'roleId')
+    requireWorkspaceAdmin(db, workspaceId, user.id)
+    const row = getWorkspaceRoleRow(db, workspaceId, roleId)
+    if (!row) throw new HttpError(404, 'Rol no encontrado.')
+    const input = parseBody(updateRoleSchema, request.body ?? {})
+    if (row.builtin_key === 'owner') {
+      throw new HttpError(400, 'El rol Propietario siempre tiene todos los permisos.')
+    }
+    if (row.builtin_key && (input.name !== undefined || input.color !== undefined)) {
+      throw new HttpError(400, 'El nombre y el color de los roles base no se pueden cambiar.')
+    }
+    const nextName = row.builtin_key ? row.name : (input.name?.trim() ?? row.name)
+    const nextColor = row.builtin_key ? row.color : (input.color?.toLowerCase() ?? row.color)
+    const nextPermissions = input.permissions
+      ? WORKSPACE_PERMISSION_KEYS.filter((key) => input.permissions?.includes(key))
+      : parseWorkspacePermissionList(row.permissions)
+    if (!row.builtin_key) {
+      const duplicate = get<{ id: string }>(
+        db,
+        'SELECT id FROM workspace_roles WHERE workspace_id = ? AND lower(name) = lower(?) AND id != ?',
+        workspaceId,
+        nextName,
+        roleId,
+      )
+      if (duplicate) throw new HttpError(409, 'Ya existe un rol con ese nombre.')
+    }
+    const timestamp = now().toISOString()
+    run(
+      db,
+      'UPDATE workspace_roles SET name = ?, color = ?, permissions = ?, updated_at = ? WHERE id = ? AND workspace_id = ?',
+      nextName,
+      nextColor,
+      JSON.stringify(nextPermissions),
+      timestamp,
+      roleId,
+      workspaceId,
+    )
+    const updated = getWorkspaceRoleRow(db, workspaceId, roleId)
+    if (!updated) throw new HttpError(404, 'Rol no encontrado.')
+    const role = serializeWorkspaceRole(updated)
+    audit(user, workspaceId, 'role.updated', `Actualizó el rol «${role.name}».`, {
+      roleId,
+      permissions: role.permissions,
+      builtin: role.builtin,
+    })
+    hub.emitToWorkspace(workspaceId, { type: 'workspace.refresh' })
+    return { role }
+  })
+
+  app.delete('/api/workspaces/:id/roles/:roleId', async (request) => {
+    const user = requireUser(request, db)
+    const workspaceId = param(request, 'id')
+    const roleId = param(request, 'roleId')
+    requireWorkspaceAdmin(db, workspaceId, user.id)
+    const row = getWorkspaceRoleRow(db, workspaceId, roleId)
+    if (!row) throw new HttpError(404, 'Rol no encontrado.')
+    if (row.builtin_key) throw new HttpError(400, 'Los roles base no se pueden eliminar.')
+    tx(db, () => {
+      const affectedChannels = removeRoleFromChannelConfigs(db, workspaceId, roleId)
+      run(db, 'DELETE FROM workspace_roles WHERE id = ? AND workspace_id = ?', roleId, workspaceId)
+      for (const channelId of affectedChannels) syncPrivateChannelMembers(db, channelId)
+      audit(user, workspaceId, 'role.deleted', `Eliminó el rol «${row.name}».`, {
+        roleId,
+        name: row.name,
+      })
     })
     hub.emitToWorkspace(workspaceId, { type: 'workspace.refresh' })
     return { ok: true }

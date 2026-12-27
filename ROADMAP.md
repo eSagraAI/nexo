@@ -51,6 +51,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Bandeja de actividad con menciones, hilos y no leídos.
 - [x] Notificaciones del sistema en la app de escritorio y en el navegador (si se concede permiso), con preferencias por persona, palabras clave, centro de notificaciones, No molestar, horario de silencio y resumen al volver sin conexión (hito de notificaciones).
 - [x] Notificaciones finas y no molestar: nivel por canal y por espacio (todo, solo menciones y palabras clave, o nada) desde el menú del canal, el menú del espacio y Ajustes; No molestar con horas, días, zona horaria y atajos de 30 min, 1 hora y hasta mañana; `@aquí`/`@canal`; notificación agrupada por conversación con clic al mensaje y marcar como leído; contadores por canal y espacio con punto de menciones y badge de la app; sonidos propios con silencio total; agentes silenciados (hito de notificaciones finas y no molestar).
+- [x] Roles y permisos por canal: roles propios con nombre, color y ocho permisos, varios roles por persona, permisos por canal con herencia y sobrescritura, canales privados por personas y roles, panel «quién puede hacer qué», comprobaciones en servidor y migración v17 (hito de roles y permisos por canal).
 - [x] Rediseño de la interfaz: barra lateral con secciones y favoritos, cabecera con miembros y búsqueda, mensajes agrupados, separadores de día, compositor con menciones y formato, paneles de hilo y búsqueda, paleta, menús contextuales, esqueletos y modo compacto real.
 - [x] Compositor con formato (negrita, cursiva, tachado, código, bloque de código, citas, títulos, enlaces), autocompletado de menciones y atajos de teclado.
 - [x] Mensajes directos de grupo con 2 o más personas, nombre generado o editable, color, añadir/quitar miembros, salir, permisos y panel propio (hito de DMs de grupo y borradores).
@@ -133,6 +134,19 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Pruebas automáticas de reglas, jerarquía, palabras clave, silencio, No molestar, agrupación, filtros y gating del sistema; prueba manual con dos cuentas reales y sondeo WebSocket en vivo.
 - [ ] Push móvil/escritorio, correo y sonido configurable (fuera del alcance de este hito).
 
+## Hito — Roles y permisos por canal (fases 1, 2 y 9)
+
+**Estado: completado en código, documentación y pruebas; verificado con `pnpm check` y prueba manual en navegador con servidor temporal.**
+
+- [x] Roles propios por espacio con nombre, color y permisos (`manageChannels`, `manageMembers`, `removeMembers`, `createInvites`, `manageAgents`, `moderateMessages`, `viewAudit`, `useCalls`), además de los roles base `owner`/`admin`/`member`; `owner` inmutable y permisos de `admin`/`member` editables.
+- [x] Varios roles propios por persona (unión de permisos con el rol base), asignación solo owner/admin, sincronización al cambiar rol base o transferir propiedad y limpieza al borrar un rol.
+- [x] Permisos por canal de escribir, reaccionar, abrir hilos, invitar y gestionar, con herencia del espacio y sobrescritura por roles y personas; el propietario siempre conserva todo.
+- [x] Canales privados con acceso por roles y personas, sincronización de `channel_members`, privacidad frente al propietario y comprobaciones en servidor para mensajes, reacciones, hilos, foros, archivo, administración, agentes y llamadas.
+- [x] Interfaz propia en Administrar espacio (pestaña **Roles y permisos** con guía, tarjetas por rol y por canal, editor de roles y roles por persona en Miembros) y modal **Permisos del canal** desde la cabecera y administración; aviso de solo lectura y llamada desactivada sin `useCalls`; tokens de tema y tarjetas, sin tablas apretadas.
+- [x] Migración v17 (`workspace_roles`, `workspace_member_roles`, `channel_access_roles`, `channel_access_users`, `channels.permission_overrides`) que siembra roles base, asignaciones y accesos privados en espacios existentes; `SUPPORTED_SCHEMA_VERSION = 17`.
+- [x] Pruebas: 15 nuevas de servidor en `roles-permissions.test.ts` (incluye denegaciones de los ocho permisos, agentes, canales privados, overrides, llamadas y migración v16→v17) y 3 de cliente en `lib/permissions.test.ts`; presupuesto revisado a 263/58/320 KB con justificación, documentación y seis capturas nuevas en `docs/screenshots/`.
+- [ ] Llamadas reales con dos clientes, invitaciones por correo, alias de roles y permisos por mensaje o por archivo (fuera del alcance de este hito).
+
 ## Hito — Notificaciones finas y no molestar (fases 2 y 9)
 
 **Estado: completado en código, documentación y pruebas; verificado con `pnpm check` y prueba manual en navegador con servidor temporal.**
@@ -159,7 +173,7 @@ Nexo avanza por fases. Cada fase termina con algo que se puede usar y verificar,
 - [x] Emojis personalizados: subida por administradores con validación real de formato (PNG/JPEG/GIF/WebP, 128 KB, hasta 100), búsqueda en el selector, uso en reacciones y `:nombre:`, copiar código y borrado seguro con limpieza de reacciones y archivo.
 - [x] Interfaz: `WorkspaceAdminPanel` y `ProfileModal` con `React.lazy` y CSS propio, trampa de foco en modales, revisión en escritorio y móvil, presupuesto del bundle revisado a 205/42/247 KB gzip con justificación en `docs/PLAN.md`.
 - [x] Pruebas automáticas de permisos, ajustes y auditoría, invitaciones, membresía con corte de acceso en directo, canales privados, archivado, favoritos, perfil/estado y emojis; prueba manual con dos cuentas reales y capturas; README, matriz de paridad y arquitectura actualizados.
-- [ ] Roles granulares personalizados, invitaciones por correo, emojis animados o alias por emoji y auditoría de mensajes/sesiones (fuera del alcance de este hito).
+- [ ] Invitaciones por correo, emojis animados o alias por emoji y auditoría de mensajes/sesiones (los roles granulares y los permisos por canal se completaron en el hito siguiente).
 
 ## Hito — Acceso remoto con Cloudflare Tunnel y Tailscale (fases 1 y 4)
 

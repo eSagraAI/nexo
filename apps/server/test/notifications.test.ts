@@ -773,10 +773,10 @@ describe('preferencias, palabras clave y centro de notificaciones', () => {
     db.close()
   })
 
-  it('migra a la versión 16 con preferencias finas y broadcast', () => {
+  it('migra a la versión 17 con preferencias finas, broadcast y roles', () => {
     const db = openDatabase(path.join(tempDir, 'notifications-migration.db'))
     const version = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(version.user_version).toBe(16)
+    expect(version.user_version).toBe(17)
     const prefColumns = db.prepare('PRAGMA table_info(notification_preferences)').all() as Array<{
       name: string
       dflt_value: string | null

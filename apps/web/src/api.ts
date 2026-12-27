@@ -26,6 +26,7 @@ import type {
   ChannelApprovalsResponse,
   ChannelAssets,
   ChannelMessagesResponse,
+  ChannelPermissionOverrides,
   ChannelSummary,
   ChannelTemplateData,
   ChannelType,
@@ -76,7 +77,9 @@ import type {
   User,
   WorkspaceInfo,
   WorkspaceInvite,
+  WorkspacePermissionKey,
   WorkspaceRole,
+  WorkspaceRoleInfo,
   WorkspaceSummary,
   WorkspaceTemplateData,
 } from '@nexo/shared'
@@ -279,6 +282,47 @@ export const api = {
       `/workspaces/${workspaceId}/members/${encodeURIComponent(userId)}`,
       { method: 'PATCH', body: { role } },
     ),
+  setMemberRoles: (workspaceId: string, userId: string, roleIds: string[]) =>
+    request<{ ok: true; roleIds: string[] }>(
+      `/workspaces/${workspaceId}/members/${encodeURIComponent(userId)}/roles`,
+      { method: 'PUT', body: { roleIds } },
+    ),
+  roles: (workspaceId: string) =>
+    request<{ roles: WorkspaceRoleInfo[] }>(`/workspaces/${workspaceId}/roles`),
+  createRole: (
+    workspaceId: string,
+    input: { name: string; color: string; permissions: WorkspacePermissionKey[] },
+  ) =>
+    request<{ role: WorkspaceRoleInfo }>(`/workspaces/${workspaceId}/roles`, {
+      method: 'POST',
+      body: input,
+    }),
+  updateRole: (
+    workspaceId: string,
+    roleId: string,
+    input: { name?: string; color?: string; permissions?: WorkspacePermissionKey[] },
+  ) =>
+    request<{ role: WorkspaceRoleInfo }>(
+      `/workspaces/${workspaceId}/roles/${encodeURIComponent(roleId)}`,
+      { method: 'PATCH', body: input },
+    ),
+  deleteRole: (workspaceId: string, roleId: string) =>
+    request<{ ok: true }>(`/workspaces/${workspaceId}/roles/${encodeURIComponent(roleId)}`, {
+      method: 'DELETE',
+    }),
+  updateChannelPermissions: (
+    channelId: string,
+    input: {
+      kind?: 'public' | 'private'
+      accessRoleIds?: string[]
+      accessUserIds?: string[]
+      permissionOverrides?: ChannelPermissionOverrides
+    },
+  ) =>
+    request<ChannelSummary>(`/channels/${encodeURIComponent(channelId)}/permissions`, {
+      method: 'PATCH',
+      body: input,
+    }),
   setMemberSuspended: (workspaceId: string, userId: string, suspended: boolean) =>
     request<{ ok: true; suspended: boolean }>(
       `/workspaces/${workspaceId}/members/${encodeURIComponent(userId)}/suspend`,

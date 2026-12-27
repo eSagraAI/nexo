@@ -104,10 +104,10 @@ const WORKSPACE_TEMPLATE_DATA: WorkspaceTemplateData = {
 }
 
 describe('plantillas de espacio y canal en el servidor', () => {
-  it('migra a la versión 16 con color de canal y tabla de plantillas', () => {
+  it('migra a la versión 17 con color de canal y tabla de plantillas', () => {
     const db = openDatabase(path.join(tempDir, 'migration.db'))
     const version = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(version.user_version).toBe(16)
+    expect(version.user_version).toBe(17)
     const columns = db.prepare('PRAGMA table_info(channels)').all() as Array<{
       name: string
       notnull: number

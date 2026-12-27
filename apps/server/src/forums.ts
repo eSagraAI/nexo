@@ -17,11 +17,11 @@ import type { AutomationEngine } from './automations.js'
 import { all, type Db, get, run, tx } from './db.js'
 import { HttpError } from './errors.js'
 import type { NotificationEngine } from './notifications.js'
+import { effectiveChannelPermission, isWorkspaceModerator } from './permissions.js'
 import {
   type ChannelRow,
   type FileRow,
   getChannelById,
-  getMembership,
   getUserById,
   type MessageRow,
   requireChannelMember,
@@ -80,13 +80,13 @@ export function normalizeTags(input: string[] | undefined): string[] {
 }
 
 export function isForumModerator(db: Db, channel: ChannelRow, userId: string): boolean {
-  const membership = getMembership(db, channel.workspace_id, userId)
-  if (membership && (membership.role === 'owner' || membership.role === 'admin')) return true
-  return channel.created_by === userId
+  if (channel.created_by === userId) return true
+  return isWorkspaceModerator(db, channel, userId)
 }
 
 export function canPostInForum(db: Db, channel: ChannelRow, userId: string): boolean {
   if (channel.channel_type !== 'forum') return false
+  if (!effectiveChannelPermission(db, channel, userId, 'write')) return false
   if (channel.post_permission !== 'moderators') return true
   return isForumModerator(db, channel, userId)
 }
@@ -423,7 +423,7 @@ export function createForumTopic(
     throw new HttpError(400, 'Este foro está archivado. Desarchívalo para publicar.')
   }
   if (!canPostInForum(db, channel, authorId)) {
-    throw new HttpError(403, 'Solo los moderadores pueden publicar temas en este foro.')
+    throw new HttpError(403, 'No tienes permiso para publicar temas en este foro.')
   }
   const title = input.title.replace(/\s+/g, ' ').trim()
   if (!title) throw new HttpError(400, 'Escribe un título para el tema.')

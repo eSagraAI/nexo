@@ -33,7 +33,7 @@ Full release notes: [docs/releases/0.3.0.md](docs/releases/0.3.0.md). Coming fro
   <img src="docs/screenshots/automatizaciones-escritorio.png" alt="Automations panel with rules and history" width="49%">
 </p>
 
-There are more screenshots in [docs/screenshots](docs/screenshots), including the four themes (Papel, Noche, Alto contraste and Nexo), the appearance selector, mobile ones, from the 0.2.1 polish pass and from fine notifications and do not disturb.
+There are more screenshots in [docs/screenshots](docs/screenshots), including the four themes (Papel, Noche, Alto contraste and Nexo), the appearance selector, mobile ones, from the 0.2.1 polish pass, from fine notifications and do not disturb, and from roles and channel permissions.
 
 ## What's included
 
@@ -49,6 +49,7 @@ There are more screenshots in [docs/screenshots](docs/screenshots), including th
 - **Notifications:** per-channel and per-workspace level (all, mentions and keywords only, or nothing) from the channel menu, the workspace menu and Settings; accent-insensitive keywords; `@aquí` and `@canal` mentions; per-person Do Not Disturb with 30 min, 1 hour, until tomorrow (08:00 local time) or custom hours, weekdays and time zone; one grouped notification per conversation with click to the exact message and mark as read; per-channel and per-workspace unread counters, separate mention dot and app icon badge; built-in sounds per notification kind with total silence; muted agents; notification center, summary on reconnect and native browser or Windows notifications.
 - **ACP agents as members:** an agent has a user, avatar, agent chip and per-channel permissions; it reads recent history, replies in streaming, requests human approvals and can be stopped. Includes a WebSocket ↔ stdio bridge, a local demo agent and presets for Claude Code and Codex. Turn, token and cost limits, test mode, approval policies, defense against malicious instructions and auditing all live on the server.
 - **Automations:** per-space rules with message, forum, list and schedule triggers; chained actions to send messages, create rows, open topics, notify people and mention agents; preview, history, per-minute limit, anti-loop protection, administrator permissions and auditing.
+- **Roles and channel permissions:** custom roles with name, color and eight permissions (channels, members, remove, invites, agents, moderate, audit and calls), several roles per person, per-channel permissions for writing, reacting, opening threads, inviting and managing with inheritance and overrides, private channels by people and roles, a "who can do what" panel with cards and a channel permissions modal; all enforced on the server.
 - **Space administration:** settings, members, roles, managed invitations with expiry and uses, channels, custom emojis, profile with avatar and status, favorites and audit of administrative actions.
 - **Backups, export and import:** automatic and manual hot backups of SQLite and `uploads/`, validated restore with a prior backup, portable ZIP export of the space without secrets and import from Slack (standard ZIP) or Discord (DiscordChatExporter).
 - **Remote access:** Cloudflare Tunnel and Tailscale Serve/Funnel with trusted proxies, `Secure` cookies, public URL, scoped CORS and origin checking on WebSocket.

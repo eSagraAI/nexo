@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { HttpError } from '../errors.js'
 import { type AppDeps, param, parseBody, requireUser } from '../http.js'
+import { requireWorkspacePermission } from '../permissions.js'
 import { requireChannelMember, requireWorkspaceMember } from '../store.js'
 
 const channelIdsSchema = z
@@ -74,14 +74,13 @@ const decideSchema = z.object({
 })
 
 function requireAgentAdmin(db: AppDeps['db'], workspaceId: string, userId: string): void {
-  const membership = requireWorkspaceMember(db, workspaceId, userId)
-  if (membership.role !== 'owner' && membership.role !== 'admin') {
-    throw new HttpError(
-      403,
-      'Solo los administradores del espacio pueden gestionar agentes.',
-      'FORBIDDEN',
-    )
-  }
+  requireWorkspacePermission(
+    db,
+    workspaceId,
+    userId,
+    'manageAgents',
+    'No tienes permiso para gestionar agentes en este espacio.',
+  )
 }
 
 export function registerAgentRoutes(app: FastifyInstance, deps: AppDeps): void {

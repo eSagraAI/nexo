@@ -12,6 +12,7 @@ import {
   isForumModerator,
 } from './forums.js'
 import type { NotificationEngine } from './notifications.js'
+import { requireChannelPermission } from './permissions.js'
 import type { RealtimeHub } from './realtime.js'
 import {
   type ChannelRow,
@@ -52,6 +53,24 @@ export function createMessage(
   const channel = requireChannelMember(db, channelId, user.id)
   if (channel.archived_at) {
     throw new HttpError(400, 'Este canal está archivado. Desarchívalo para escribir.')
+  }
+  if (channel.kind !== 'dm') {
+    requireChannelPermission(
+      db,
+      channel,
+      user.id,
+      'write',
+      'No tienes permiso para escribir en este canal.',
+    )
+    if (input.parentId) {
+      requireChannelPermission(
+        db,
+        channel,
+        user.id,
+        'openThreads',
+        'No tienes permiso para abrir hilos en este canal.',
+      )
+    }
   }
   const content = (input.content ?? '').trim()
   const fileIds = [...new Set(input.fileIds ?? [])]

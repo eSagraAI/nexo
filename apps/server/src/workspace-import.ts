@@ -13,6 +13,7 @@ import { logWorkspaceAudit } from './audit.js'
 import type { AppConfig } from './config.js'
 import { type Db, get, run, tx } from './db.js'
 import { HttpError } from './errors.js'
+import { seedRolesForWorkspaceMembers } from './permissions.js'
 import { hashPassword, pickAvatarColor } from './security.js'
 import {
   EXPORT_FILE_NAME,
@@ -1164,6 +1165,15 @@ export async function importWorkspace(
               membership.joinedAt,
             )
           }
+          seedRolesForWorkspaceMembers(db, data.workspace.id, nowIso)
+          run(
+            db,
+            `INSERT OR IGNORE INTO channel_access_users (channel_id, user_id)
+             SELECT cm.channel_id, cm.user_id FROM channel_members cm
+             JOIN channels c ON c.id = cm.channel_id
+             WHERE c.workspace_id = ? AND c.kind = 'private'`,
+            data.workspace.id,
+          )
           for (const favorite of data.channelFavorites) {
             run(
               db,
