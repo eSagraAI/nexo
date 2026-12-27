@@ -1,6 +1,11 @@
 # Cambios de Nexo
 
-## Sin publicar
+## 0.4.0 — 2026-12-27
+
+### Versión 0.4.0
+
+- Versión `0.4.0` en la raíz y en `apps/{web,server,desktop,demo-agent}`, `packages/{shared,acp}`, `Cargo.toml`, `Cargo.lock` (bloque `nexo-desktop`), `tauri.conf.json` (versión y título `Nexo 0.4.0`), `NEXO_VERSION` y `AGENT_VERSION`; `GET /api/health` devuelve `{"name":"Nexo","version":"0.4.0"}`.
+- Notas de la release en [docs/releases/0.4.0.md](docs/releases/0.4.0.md). El instalador `Nexo_0.4.0_x64-setup.exe`, el paquete firmado del updater y `latest.json` se generan y publican con `pnpm release` desde `main` (ver [docs/UPDATES.md](docs/UPDATES.md)). Quien venga de 0.3.0 recibe 0.4.0 por el updater; desde 0.2.1 o anterior hace falta una instalación manual con updater.
 
 ### Añadido — Roles y permisos por canal
 

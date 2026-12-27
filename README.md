@@ -8,17 +8,16 @@
 
 La idea es sencilla: las conversaciones y el contexto de tu equipo deberían vivir en un sitio que puedas entender, ejecutar y controlar. Nexo guarda todo en SQLite y en una carpeta local de archivos, se sirve desde un solo proceso y no necesita servicios externos obligatorios.
 
-**Estado:** alpha local `0.3.0`. Licencia [AGPL-3.0-only](LICENSE). Se instala en Windows con un instalador propio o se arranca desde el código con Node.js 24 y pnpm 11.
+**Estado:** alpha local `0.4.0`. Licencia [AGPL-3.0-only](LICENSE). Se instala en Windows con un instalador propio o se arranca desde el código con Node.js 24 y pnpm 11.
 
-## Novedades en 0.3.0
+## Novedades en 0.4.0
 
-- **Actualizaciones automáticas firmadas:** la app de escritorio comprueba al arrancar y cada 4 horas, muestra versión, notas, tamaño y progreso, instala en silencio con la firma del updater de Tauri 2 y reinicia sin tocar tus datos. Guía en [docs/UPDATES.md](docs/UPDATES.md).
-- **Visor de archivos propio:** imágenes con zoom, PDF con páginas y teclado, vídeo y audio con controles y velocidad, y texto, Markdown y CSV pequeños (hasta 256 KB), sin salir de la app. Guía en [docs/FILES.md](docs/FILES.md).
-- **Temas y apariencia:** cuatro temas (Papel, Noche, Alto contraste y Nexo), cuatro acentos, densidad cómoda o compacta, tamaño de letra y seguir al sistema, guardado por persona.
-- **Mensajes directos de grupo:** hasta 20 miembros, con nombre y color propios, añadir, quitar y salir.
-- **Borradores automáticos:** se guardan solos por persona en cada canal, DM o hilo.
+- **Roles y permisos por canal:** roles propios con nombre, color y ocho permisos, varios roles por persona, permisos por canal con herencia y sobrescritura, canales privados por personas y roles, panel **Roles y permisos** y modal **Permisos del canal**. Migración v17.
+- **Plantillas de espacio y canal:** catálogo incluido, biblioteca y editor propios, vista previa y opción **Empezar en blanco**. Guía en [docs/TEMPLATES.md](docs/TEMPLATES.md).
+- **Notificaciones finas y No molestar:** nivel por canal y por espacio, palabras clave, `@aquí` y `@canal`, No molestar con horas, días y zona horaria, aviso agrupado, contadores, sonidos propios y centro de notificaciones.
+- **También incluido desde 0.3.0:** mensajes directos de grupo y borradores automáticos, visor propio de archivos, temas y apariencia, y actualizaciones automáticas firmadas desde GitHub Releases.
 
-Notas completas de la versión: [docs/releases/0.3.0.md](docs/releases/0.3.0.md). Si vienes de 0.2.1, instala la 0.3.0 una vez a mano: la 0.2.1 no incluía el updater y a partir de 0.3.0 las siguientes versiones llegan solas.
+Notas completas de la versión: [docs/releases/0.4.0.md](docs/releases/0.4.0.md). Si vienes de 0.3.0, la actualización llega sola; si vienes de 0.2.1 o anterior, instala la 0.4.0 una vez a mano.
 
 ## Capturas
 
@@ -66,17 +65,17 @@ Nexo es honestamente una alpha. No incluye grabación, transcripción ni moderac
 
 La app de escritorio incluye Node.js, el servidor y la web compilada dentro del instalador: no hace falta instalar Node ni pnpm para usarla.
 
-1. Descarga `Nexo_0.3.0_x64-setup.exe` desde la página de **Releases** del repositorio (el instalador se adjunta como archivo de la release; no se versiona en git). Si compilas desde el código, `pnpm desktop:build` lo deja en `releases/Nexo_0.3.0_x64-setup.exe`.
+1. Descarga `Nexo_0.4.0_x64-setup.exe` desde la página de **Releases** del repositorio (el instalador se adjunta como archivo de la release; no se versiona en git). Si compilas desde el código, `pnpm desktop:build` lo deja en `releases/Nexo_0.4.0_x64-setup.exe`.
 2. Ejecuta el `.exe` con doble clic. Si Windows SmartScreen muestra «Windows protegió su PC», pulsa **Más información** y después **Ejecutar de todas formas**. El instalador no está firmado con un certificado de pago; es el aviso esperado si has descargado el archivo de una fuente fiable.
 3. Sigue el asistente (en español o inglés). La instalación es por usuario en `%LOCALAPPDATA%\Nexo`, sin pedir administrador, y crea accesos directos en el escritorio y el menú Inicio. También admite instalación silenciosa con `/S`.
 4. Abre **Nexo** y crea tu cuenta y tu espacio. Los datos se guardan en `%LOCALAPPDATA%\NexoData` y se conservan al actualizar, desinstalar o reinstalar.
 
 - **Requisitos:** Windows 10 u 11 de 64 bits. WebView2 viene con Windows 11 y Edge actualizado; si falta, el instalador descarga el bootstrapper oficial de Microsoft (requiere conexión en ese caso).
-- **Archivo:** `Nexo_0.3.0_x64-setup.exe`, adjunto en la release v0.3.0 junto al paquete firmado del updater y `latest.json`. GitHub muestra el tamaño de cada archivo adjunto.
+- **Archivo:** `Nexo_0.4.0_x64-setup.exe`, adjunto en la release v0.4.0 junto al paquete firmado del updater y `latest.json`. GitHub muestra el tamaño de cada archivo adjunto.
 - **Verificación:** no hay un SHA-256 fijo publicado en las notas de la release, porque el instalador se compila al publicar; el paquete de actualización sí va firmado con la clave del updater de Tauri y la app lo verifica antes de instalar.
-- **Actualizar y desinstalar:** desde 0.3.0 Nexo se actualiza solo desde GitHub Releases (0.2.1 no incluye el updater, así que la primera vez hay que instalar 0.3.0 a mano). La actualización manual sigue funcionando: cierra Nexo del todo (**Nexo → Salir de Nexo**), ejecuta el instalador nuevo encima y se conservan los datos. Para desinstalar, usa **Aplicaciones instaladas** o `%LOCALAPPDATA%\Nexo\uninstall.exe`; `%LOCALAPPDATA%\NexoData` no se borra automáticamente.
+- **Actualizar y desinstalar:** desde 0.3.0 Nexo se actualiza solo desde GitHub Releases (0.2.1 no incluye el updater, así que la primera vez hay que instalar 0.4.0 a mano). La actualización manual sigue funcionando: cierra Nexo del todo (**Nexo → Salir de Nexo**), ejecuta el instalador nuevo encima y se conservan los datos. Para desinstalar, usa **Aplicaciones instaladas** o `%LOCALAPPDATA%\Nexo\uninstall.exe`; `%LOCALAPPDATA%\NexoData` no se borra automáticamente.
 
-Guía completa de escritorio, compilación, SmartScreen, actualizaciones y desinstalación: [docs/DESKTOP.md](docs/DESKTOP.md) y [docs/UPDATES.md](docs/UPDATES.md). Notas de esta versión: [docs/releases/0.3.0.md](docs/releases/0.3.0.md).
+Guía completa de escritorio, compilación, SmartScreen, actualizaciones y desinstalación: [docs/DESKTOP.md](docs/DESKTOP.md) y [docs/UPDATES.md](docs/UPDATES.md). Notas de esta versión: [docs/releases/0.4.0.md](docs/releases/0.4.0.md).
 
 ## Arrancar desde el código
 
@@ -106,7 +105,7 @@ pnpm check   # o su alias pnpm verify
 
 La verificación se ejecuta siempre en tu máquina. Si quieres que se ejecute antes de cada commit, activa el hook opcional incluido con `git config core.hooksPath .githooks` (se salta con `git commit --no-verify`).
 
-Ramas y releases: la rama de trabajo es `dev`; los cambios entran en `main` solo con una pull request de `dev` a `main`, y `main` guarda únicamente versiones estables. Las releases salen de un tag anotado en `main` (`v0.3.0`, `v0.3.1`…). Consulta [CONTRIBUTING.md](CONTRIBUTING.md) y [AGENTS.md](AGENTS.md).
+Ramas y releases: la rama de trabajo es `dev`; los cambios entran en `main` solo con una pull request de `dev` a `main`, y `main` guarda únicamente versiones estables. Las releases salen de un tag anotado en `main` (`v0.4.0`, `v0.4.1`…). Consulta [CONTRIBUTING.md](CONTRIBUTING.md) y [AGENTS.md](AGENTS.md).
 
 Para compilar la app de escritorio y el instalador en Windows hacen falta Rust, Visual Studio Build Tools 2022 con «Desarrollo para escritorio con C++» y el Windows SDK. Después: `pnpm desktop:build`. Los detalles están en [docs/DESKTOP.md](docs/DESKTOP.md).
 
@@ -159,7 +158,7 @@ No hay Postgres, Valkey, S3, OpenSearch ni Docker en esta etapa. La decisión es
 
 ## Documentación
 
-- [Notas de release 0.3.0](docs/releases/0.3.0.md) y [cambios](CHANGELOG.md)
+- [Notas de release 0.4.0](docs/releases/0.4.0.md) y [cambios](CHANGELOG.md)
 - [App de escritorio para Windows](docs/DESKTOP.md)
 - [Actualizaciones automáticas: claves, publicación y reversión](docs/UPDATES.md)
 - [Acceso remoto con Cloudflare Tunnel y Tailscale](docs/REMOTE.md)

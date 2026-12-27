@@ -51,7 +51,7 @@ El script `scripts/release.mjs` (`pnpm release`) hace el flujo completo. Antes d
 - `package.json` raíz y `package.json` de `apps/server`, `apps/web`, `apps/desktop`, `apps/demo-agent`, `packages/shared` y `packages/acp`.
 - `NEXO_VERSION` en `packages/shared/src/index.ts` y `AGENT_VERSION` en `apps/demo-agent/src/index.ts`.
 - `version` en `apps/desktop/src-tauri/Cargo.toml`, `apps/desktop/src-tauri/Cargo.lock` y `apps/desktop/src-tauri/tauri.conf.json` (también el título de la ventana si se quiere coherente antes del primer arranque).
-- Notas de la release en `docs/releases/<versión>.md` (por ejemplo `docs/releases/0.3.0.md`). El script falla si falta o es demasiado corta.
+- Notas de la release en `docs/releases/<versión>.md` (por ejemplo `docs/releases/0.4.0.md`). El script falla si falta o es demasiado corta.
 
 Entorno necesario: Node.js 24, pnpm 11, Rust con el target `x86_64-pc-windows-msvc`, Visual Studio Build Tools 2022 con «Desarrollo para escritorio con C++», Windows SDK, `gh` autenticado (`gh auth status`) y la clave privada del updater.
 
@@ -93,13 +93,13 @@ Con `createUpdaterArtifacts: true`, Tauri puede generar la firma junto al propio
 
 ```json
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "notes": "Notas de la release en Markdown…",
-  "pub_date": "2026-12-20T12:00:00.000Z",
+  "pub_date": "2026-12-27T12:00:00.000Z",
   "platforms": {
     "windows-x86_64": {
       "signature": "contenido del archivo .sig…",
-      "url": "https://github.com/eSagraAI/nexo/releases/download/v0.3.0/Nexo_0.3.0_x64-setup.exe",
+      "url": "https://github.com/eSagraAI/nexo/releases/download/v0.4.0/Nexo_0.4.0_x64-setup.exe",
       "size": 29000000
     }
   }
@@ -131,4 +131,4 @@ No borres la clave privada ni la pública al revertir: las versiones ya instalad
 - `apps/web/src/lib/updates.test.ts` cubre el formato de tamaño y fechas, la limpieza de notas Markdown, la URL de release, el porcentaje de progreso, la versión pospuesta, el manejo de errores del puente, las transiciones de estado (comprobando, disponible, descarga, instalación, error y al día) y el render del diálogo y de la sección de ajustes.
 - `pnpm check` ejecuta lint, tipos, pruebas, build, presupuesto del bundle, contraste, rendimiento y agentes.
 - `pnpm release:dry` valida el flujo de publicación sin compilar ni tocar GitHub.
-- En la máquina de desarrollo se comprobó `cargo check` de la app Tauri con el plugin updater. La compilación completa del instalador 0.3.0 y la prueba de una actualización real entre dos versiones quedan para el momento de publicar la release.
+- En la máquina de desarrollo se comprobó `cargo check` de la app Tauri con el plugin updater. La compilación completa del instalador 0.4.0 y la prueba de una actualización real entre dos versiones quedan para el momento de publicar la release.
